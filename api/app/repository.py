@@ -7,8 +7,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .models import CvSection, JobSummary, Measure, RecommendedCv, StudioSnapshot
-from .v1_compat import parse_sections, term_coverage
+from .models import CvSection, JobSummary, KeywordTerm, Measure, RecommendedCv, StudioSnapshot
+from .v1_compat import parse_sections, term_coverage, term_details
 
 
 class SnapshotError(RuntimeError):
@@ -125,6 +125,9 @@ class V1SnapshotRepository:
                 ).fetchall()
             ]
             matched_terms, requested_terms = term_coverage(skills, profile["skills_json"])
+            keyword_terms = [
+                KeywordTerm.model_validate(item) for item in term_details(skills, profile["skills_json"])
+            ]
 
             selected_review = self._selected_review(result, selected_profile_id)
             criteria = result.get("criteria_snapshot") or []
@@ -226,6 +229,7 @@ class V1SnapshotRepository:
                     available=bool(requested_terms),
                     note="Deterministic term coverage; it does not demonstrate experience.",
                 ),
+                keyword_terms=keyword_terms,
                 sections=sections,
                 warnings=warnings,
                 review_saved_at=str(recommendation["created_at"] or "").strip() or None,

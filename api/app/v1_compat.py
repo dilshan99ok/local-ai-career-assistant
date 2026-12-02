@@ -111,6 +111,20 @@ def term_coverage(job_skills: Iterable[dict], profile_skills_json: str | None) -
     return len(requested & parse_profile_skills(profile_skills_json)), len(requested)
 
 
+def term_details(job_skills: Iterable[dict], profile_skills_json: str | None) -> list[dict]:
+    """Return deterministic term presence without implying evidence or proficiency."""
+    known = parse_profile_skills(profile_skills_json)
+    requested: dict[str, str] = {}
+    for row in job_skills:
+        label = normalize_skill_name(row.get("raw_skill"), row.get("specific_skill"))
+        if label:
+            requested.setdefault(label.casefold(), label)
+    return [
+        {"label": label, "state": "matched" if key in known else "missing"}
+        for key, label in sorted(requested.items(), key=lambda item: item[1].casefold())
+    ]
+
+
 def _without_editor_notes(content: str) -> str:
     lines = str(content or "").splitlines()
     marker = next(

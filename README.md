@@ -1,6 +1,6 @@
 # AI Job Assistant v2
 
-An isolated React + TypeScript and Python API foundation for a future interactive CV tailoring studio. The current release is read-only: it displays one saved job, its explicit saved CV recommendation, separate evidence and term-coverage measures, and the recommended CV's extracted sections.
+An isolated React + TypeScript and Python API for a focused, job-specific CV tailoring studio. It displays a saved job and its explicit CV recommendation, keeps evidence and term coverage separate, and stores proposal decisions only in v2-owned draft tables.
 
 V1 remains in the sibling `Local AI assistant` repository and is not modified or imported at runtime.
 
@@ -31,7 +31,7 @@ $env:AIJA_V1_LIVE_DB_PATH = "$env:LOCALAPPDATA\AI Career Assistant\career_intell
 .\.venv\Scripts\python -m uvicorn app.main:app --app-dir api --reload --port 8765
 ```
 
-The API refuses to start if the v2 path resolves to the live v1 database.
+The API refuses to start if the v2 path resolves to the live v1 database. On startup it creates only the `v2_*` draft tables in the isolated development copy; copied v1 source rows remain immutable.
 
 ## Run the frontend
 
@@ -44,6 +44,15 @@ npm run dev
 ```
 
 Open `http://localhost:5173/?job=1`. The Vite development proxy sends `/api` requests to `http://127.0.0.1:8765`.
+
+If that port is occupied, start the API on another port and set the proxy target explicitly:
+
+```powershell
+$env:VITE_API_TARGET = "http://127.0.0.1:8766"
+npm run dev -- --port 5174
+```
+
+The studio keeps source and working-copy text separate. A tailored DOCX download is enabled only when every accepted edit maps to one unique, safely editable text run in the uploaded source DOCX. Unsupported targets remain visible with a limitation instead of falling back to a regenerated document.
 
 ## Tests
 
