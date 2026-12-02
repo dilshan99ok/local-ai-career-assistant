@@ -52,7 +52,7 @@
 
 ## Next task
 
-Add a safe multi-run DOCX patch strategy and a bundled visual-render/page-count verification gate before enabling those broader targets. Keep unsupported structures manual-only.
+Implement the read-only inspection phase in `docs/CROSS_RUN_DOCX_EDITING_SPEC.md`. Cross-run and other unsupported structures remain blocked until the structural and visual verification gates pass.
 
 ## How to verify
 
