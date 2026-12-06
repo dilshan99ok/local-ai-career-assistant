@@ -105,3 +105,226 @@ class StudioSnapshot(StrictModel):
 class ApiError(StrictModel):
     code: str
     message: str
+
+
+class JobListItem(StrictModel):
+    id: int
+    title: str
+    company: str
+    location: str | None
+    application_status: str | None
+    state_territory: str | None = None
+    work_mode: str | None = None
+
+
+class JobListResponse(StrictModel):
+    items: list[JobListItem]
+    total: int
+
+
+class CvLibraryItem(StrictModel):
+    id: int
+    name: str
+    target_domain: str | None = None
+    source_type: str | None = None
+    source_filename: str | None = None
+    updated_at: str | None = None
+    has_source_document: bool
+
+
+class ResearchFinding(StrictModel):
+    id: int
+    category: str
+    status: str
+    proposed_use: str
+    approved_use: str | None = None
+    source_url: str | None = None
+    page_title: str | None = None
+    source_passage: str
+    retrieved_at: str | None = None
+
+
+class ResearchWorkspace(StrictModel):
+    job_id: int
+    official_url: str | None = None
+    confirmed_at: str | None = None
+    findings: list[ResearchFinding]
+
+
+class Application(StrictModel):
+    id: int
+    source_application_id: int | None = None
+    job_id: int
+    company: str
+    job_title: str
+    current_status: str
+    date_applied: str | None = None
+    follow_up_date: str | None = None
+    follow_up_source: str | None = None
+    contact_name: str | None = None
+    contact_role: str | None = None
+    contact_email: str | None = None
+    contact_phone: str | None = None
+    notes: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class ApplicationUpdate(StrictModel):
+    current_status: str | None = None
+    follow_up_date: str | None = None
+    contact_name: str | None = None
+    contact_role: str | None = None
+    contact_email: str | None = None
+    contact_phone: str | None = None
+    notes: str | None = None
+
+
+class ApplicationStatusEvent(StrictModel):
+    id: int
+    application_id: int
+    status: str
+    note: str
+    changed_at: str
+
+
+class FollowUpEvent(StrictModel):
+    id: int
+    application_id: int
+    event_type: str
+    expected_date: str | None = None
+    scheduled_for: str | None = None
+    created_at: str
+
+
+class JobDetail(JobListItem):
+    work_mode: str | None
+    source_url: str | None
+    raw_description: str | None
+
+
+class JobDetailUpdate(StrictModel):
+    title: str | None = None
+    company: str | None = None
+    location: str | None = None
+    work_mode: str | None = None
+    state_territory: str | None = None
+
+
+class Criterion(StrictModel):
+    id: str
+    text: str
+    summary: str | None = None
+    summary_state: Literal["ready", "review"] = "review"
+    strength: Literal["required", "preferred", "expected", "unclear"]
+    source_quote: str
+    passages: list[str] = []
+    basis: str = ""
+    details: list[str] = []
+    source_match: Literal["matched", "review"] = "review"
+    section_type: str | None = None
+    requirement_type: Literal["responsibility", "requirement", "preference", "company", "other"] | None = None
+    confidence: Literal["high", "medium", "low"] | None = None
+    source_block_id: str | None = None
+    ignored: bool = False
+
+
+class JobLocation(StrictModel):
+    city: str | None
+    state_territory: str
+    country: str
+    arrangement: Literal["On-site", "Hybrid", "Remote", "Unclear"]
+    source_quote: str
+
+
+class WorkRightsFinding(StrictModel):
+    category: Literal[
+        "citizenship", "permanent_residency", "citizenship_or_permanent_residency",
+        "general_work_rights", "sponsorship", "security_clearance", "no_requirement_stated",
+    ]
+    status: Literal["required", "preferred", "ambiguous", "not_stated"]
+    source_quote: str
+
+
+class JobAnalysis(StrictModel):
+    job_id: int
+    state: Literal["not_assessed", "ready"]
+    source_hash: str
+    criteria: list[Criterion]
+    locations: list[JobLocation]
+    work_arrangement: Literal["On-site", "Hybrid", "Remote", "Unclear"]
+    work_rights: list[WorkRightsFinding]
+    user_confirmed: bool
+    analysed_at: str | None
+    provenance: dict[str, str | int] = {}
+    checklist_version: str = ""
+    summary_refresh_required: bool = False
+
+
+class JobAnalysisUpdate(StrictModel):
+    criteria: list[Criterion] | None = None
+    locations: list[JobLocation] | None = None
+    work_arrangement: Literal["On-site", "Hybrid", "Remote", "Unclear"] | None = None
+    work_rights: list[WorkRightsFinding] | None = None
+
+
+class JobIntakeCreate(StrictModel):
+    input_method: Literal["url", "text"]
+    source_url: str | None = None
+    source_text: str | None = None
+    idempotency_key: str | None = None
+
+
+class JobIntakeUpdate(StrictModel):
+    input_method: Literal["url", "text"] | None = None
+    source_url: str | None = None
+    source_text: str | None = None
+    title: str | None = None
+    company: str | None = None
+    location: str | None = None
+    work_mode: str | None = None
+    state_territory: str | None = None
+    raw_description: str | None = None
+    description_reviewed: bool | None = None
+    contact_name: str | None = None
+    contact_role: str | None = None
+    contact_email: str | None = None
+    contact_phone: str | None = None
+
+
+class JobIntake(StrictModel):
+    id: int
+    input_method: Literal["url", "text"]
+    source_url: str | None
+    source_text: str | None
+    fetch_state: Literal["pending", "succeeded", "failed", "not_needed", "fallback"]
+    analysis_state: Literal["pending", "ready", "failed"]
+    failure_code: str | None
+    failure_message: str | None
+    title: str
+    company: str
+    location: str
+    work_mode: str
+    state_territory: str = ""
+    raw_description: str
+    description_quality: Literal["clean", "needs_review", "raw"] = "raw"
+    description_reviewed: bool = False
+    eligibility: list[WorkRightsFinding] = []
+    contact_name: str = ""
+    contact_role: str = ""
+    contact_email: str = ""
+    contact_phone: str = ""
+    confirmed_job_id: int | None
+    created_at: str
+    updated_at: str
+
+
+class DescriptionCorrection(StrictModel):
+    job_id: int
+    original_text: str
+    candidate_text: str
+    accepted: bool = False
+
+
+class JobConfirmation(StrictModel):
+    job_id: int
