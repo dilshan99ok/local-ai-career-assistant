@@ -187,6 +187,9 @@ def ensure_v2_schema(database_path: Path) -> None:
         job_columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
         if "field" not in job_columns:
             connection.execute("ALTER TABLE jobs ADD COLUMN field TEXT")
+        for name in ("arrangement_source", "field_source", "state_source"):
+            if name not in job_columns:
+                connection.execute(f"ALTER TABLE jobs ADD COLUMN {name} TEXT CHECK({name} IN ('auto','user'))")
         connection.execute(
             "INSERT OR IGNORE INTO v2_schema_migrations(version, applied_at) "
             "VALUES (?, CURRENT_TIMESTAMP)",

@@ -116,6 +116,10 @@ class JobListItem(StrictModel):
     state_territory: str | None = None
     work_mode: str | None = None
     field: str | None = None
+    field_source: Literal["auto", "user"] | None = None
+    arrangement_source: Literal["auto", "user"] | None = None
+    state_source: Literal["auto", "user"] | None = None
+    arrangement_note: str | None = None
     state_conflict: bool = False
     date_added: str | None = None
     follow_up_date: str | None = None
@@ -249,6 +253,8 @@ class JobDetail(JobListItem):
     contact_role: str | None = None
     contact_email: str | None = None
     contact_phone: str | None = None
+    application_id: int | None = None
+    has_application: bool = False
 
 
 class JobDetailUpdate(StrictModel):
@@ -257,7 +263,16 @@ class JobDetailUpdate(StrictModel):
     location: str | None = None
     work_mode: str | None = None
     state_territory: str | None = None
-    field: Literal["Networking", "Cloud", "Cybersecurity", "IT Support", "Other"] | None = None
+    field: Literal["Networking", "Cloud", "Cybersecurity", "IT Support", "Infrastructure and Systems", "Other"] | None = None
+
+class JobDetailsProposal(StrictModel):
+    state_territory: str | None = None
+    work_mode: str | None = None
+    field: str | None = None
+    state_reason: str
+    arrangement_reason: str
+    field_reason: str
+    methods: dict[str, str]
 
 
 class Criterion(StrictModel):
@@ -344,6 +359,7 @@ class JobIntakeUpdate(StrictModel):
     company: str | None = None
     location: str | None = None
     work_mode: str | None = None
+    field: str | None = None
     state_territory: str | None = None
     raw_description: str | None = None
     description_reviewed: bool | None = None
@@ -366,6 +382,7 @@ class JobIntake(StrictModel):
     company: str
     location: str
     work_mode: str
+    field: str = ""
     state_territory: str = ""
     raw_description: str
     description_quality: Literal["clean", "needs_review", "raw"] = "raw"

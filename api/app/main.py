@@ -22,6 +22,7 @@ from .models import (
     JobConfirmation,
     JobDetail,
     JobDetailUpdate,
+    JobDetailsProposal,
     JobAnalysis,
     JobAnalysisUpdate, GatedPassageRequest, GatedPassageProposal,
     DescriptionCorrection,
@@ -201,9 +202,20 @@ def create_app(
         )
         if payload.field is not None:
             request.app.state.job_intakes.update_field(job_id, payload.field)
+        request.app.state.job_intakes.mark_user_sources(job_id, set(payload.model_dump(exclude_unset=True)))
         return request.app.state.job_intakes.get_job(
             job_id, request.app.state.analysis.details_overrides(job_id)
         )
+
+    @app.post("/api/jobs/{job_id}/detect-details", response_model=JobDetailsProposal)
+    def detect_job_details(job_id: int, request: Request) -> JobDetailsProposal:
+        request.app.state.job_intakes.get_job(job_id)
+        return JobDetailsProposal(**request.app.state.job_intakes.detect_details(job_id))
+
+    @app.post("/api/jobs/{job_id}/apply-detected-details", response_model=JobDetail)
+    def apply_detected_job_details(job_id: int, request: Request) -> JobDetail:
+        request.app.state.job_intakes.get_job(job_id)
+        return request.app.state.job_intakes.apply_detected_details(job_id)
 
     @app.get("/api/jobs/{job_id}/analysis", response_model=JobAnalysis)
     def analysis(job_id: int, request: Request) -> JobAnalysis:

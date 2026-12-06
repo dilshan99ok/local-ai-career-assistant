@@ -46,6 +46,16 @@ Add 12–15 corpus postings and `labels` entries, marking 4–5 as `holdout: tru
 
 The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring contents, requirements extraction, Add Job, suggestions, scoring and DOCX behavior were not changed.
 
+## Task 5 Part A: job-detail detection and provenance
+
+- Step 0b reminder lifecycle coverage is committed separately in `9699f91`; the three added frontend tests pass.
+- Added shared, role-independent job-detail vocabularies and conservative detectors for Australian state, work arrangement and field. Ambiguous evidence remains unknown rather than being guessed.
+- Added additive `jobs.arrangement_source`, `jobs.field_source` and `jobs.state_source` columns. Existing rows are unchanged; explicit PATCH edits are marked `user` and detected applications are marked `auto`.
+- Job intake now fills only empty state, arrangement and field values from the stored posting. Existing values are not overwritten. The allowed field vocabulary now includes `Infrastructure and Systems`.
+- Added read/propose route `POST /api/jobs/{job_id}/detect-details` and explicit apply route `POST /api/jobs/{job_id}/apply-detected-details`. Apply has no payload and only fills currently empty fields.
+- Job detail responses now include `application_id`, `has_application`, and provenance fields. Contact read/write remains on `PATCH /api/applications/{application_id}` with `contact_name`, `contact_role`, `contact_email`, and `contact_phone`.
+- Verification: API suite 77 tests passed; frontend suite 30 tests and production build passed. No live database was opened or changed. Browser verification was not performed.
+
 ## Stage 2 Part 2 UI pass
 
 - Jobs now uses the backend `total`, supports the manual field filter and follow-up sort, and shows the field column plus a non-destructive state-conflict hint.

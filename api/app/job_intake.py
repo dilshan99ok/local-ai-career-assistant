@@ -18,6 +18,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .job_analysis import canonical_state
 from .models import DescriptionCorrection, JobDetail, JobIntake, JobIntakeCreate, JobIntakeUpdate, JobListItem, WorkRightsFinding
+from .job_details import detect_arrangement, detect_field, detect_state, normalise_arrangement
 
 
 FETCH_TIMEOUT_SECONDS = 8.0
@@ -462,7 +463,7 @@ class JobIntakeRepository:
             analysis_state=row["analysis_state"], failure_code=row["failure_code"],
             failure_message=row["failure_message"], title=details.get("title", ""),
             company=details.get("company", ""), location=details.get("location", ""),
-            state_territory=details.get("state_territory", ""), work_mode=details.get("work_mode", ""), raw_description=details.get("raw_description", ""),
+            state_territory=details.get("state_territory", ""), work_mode=details.get("work_mode", ""), field=details.get("field", ""), raw_description=details.get("raw_description", ""),
             description_quality=details.get("description_quality", "raw"),
             description_reviewed=bool(details.get("description_reviewed", False)),
             eligibility=[WorkRightsFinding.model_validate(item) for item in details.get("eligibility", [])],
@@ -510,6 +511,15 @@ class JobIntakeRepository:
                 from .job_analysis import analyse_job_description
                 details["eligibility"] = [item.model_dump() for item in analyse_job_description(str(details.get("raw_description", ""))).work_rights]
                 fetch_state = "not_needed" if intake.input_method == "text" else "fallback"
+            state = detect_state(details.get("location"), details.get("raw_description"))
+            arrangement = detect_arrangement(details.get("raw_description"))
+            field = detect_field(details.get("title"), details.get("raw_description"))
+            if not details.get("state_territory") and state.value:
+                details["state_territory"] = state.value
+            if not details.get("work_mode") and arrangement.value:
+                details["work_mode"] = arrangement.value
+            if not details.get("field") and field.value:
+                details["field"] = field.value
         except FetchError as error:
             logging.getLogger(__name__).warning("intake_fetch outcome=failed code=%s model_request=false", error.code)
             with self._connect() as connection:
@@ -532,7 +542,7 @@ class JobIntakeRepository:
         data = payload.model_dump(exclude_unset=True)
         details = {
             "title": intake.title, "company": intake.company, "location": intake.location,
-            "state_territory": intake.state_territory, "work_mode": intake.work_mode, "raw_description": intake.raw_description,
+            "state_territory": intake.state_territory, "work_mode": intake.work_mode, "field": intake.field, "raw_description": intake.raw_description,
             "source_url": intake.source_url or "",
             "description_quality": intake.description_quality,
             "description_reviewed": intake.description_reviewed,
@@ -540,7 +550,7 @@ class JobIntakeRepository:
             "contact_name": intake.contact_name, "contact_role": intake.contact_role,
             "contact_email": intake.contact_email, "contact_phone": intake.contact_phone,
         }
-        for key in ("title", "company", "location", "state_territory", "work_mode", "raw_description", "description_reviewed", "contact_name", "contact_role", "contact_email", "contact_phone"):
+        for key in ("title", "company", "location", "state_territory", "work_mode", "field", "raw_description", "description_reviewed", "contact_name", "contact_role", "contact_email", "contact_phone"):
             if key in data:
                 details[key] = data[key] or ""
         details["state_territory"] = canonical_state(details.get("state_territory", ""))
@@ -590,7 +600,7 @@ class JobIntakeRepository:
             columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
             values = {
                 "job_title": intake.title.strip(), "company": intake.company.strip(),
-                "state_territory": intake.state_territory.strip() or None, "location": intake.location.strip() or None, "work_mode": intake.work_mode.strip() or None,
+                "state_territory": intake.state_territory.strip() or None, "location": intake.location.strip() or None, "work_mode": intake.work_mode.strip() or None, "field": intake.field.strip() or None,
                 "raw_description": intake.raw_description.strip(), "source_url": intake.source_url,
                 "created_at": _utc_now(), "analyzed_at": _utc_now(),
                 # Older V2 schemas enforce uniqueness on jobs.source_file. Keep
@@ -639,7 +649,8 @@ class JobIntakeRepository:
             app_role = "(SELECT a.contact_role FROM v2_applications a WHERE a.job_id=j.id ORDER BY a.id DESC LIMIT 1)" if "v2_applications" in tables else "NULL"
             app_email = "(SELECT a.contact_email FROM v2_applications a WHERE a.job_id=j.id ORDER BY a.id DESC LIMIT 1)" if "v2_applications" in tables else "NULL"
             app_phone = "(SELECT a.contact_phone FROM v2_applications a WHERE a.job_id=j.id ORDER BY a.id DESC LIMIT 1)" if "v2_applications" in tables else "NULL"
-            query = f"SELECT j.id, COALESCE(j.{title}, '') AS title, COALESCE(j.company, '') AS company, j.location, {state_expr} AS state_territory, {mode} AS work_mode, {field_expr} AS field, {status_expression} AS application_status, {app_date} AS date_added, {app_follow} AS follow_up_date, {app_contact} AS contact_name, {app_role} AS contact_role, {app_email} AS contact_email, {app_phone} AS contact_phone FROM jobs j"
+            source_expr = lambda name: f"j.{name}" if name in job_columns else "NULL"
+            query = f"SELECT j.id, COALESCE(j.{title}, '') AS title, COALESCE(j.company, '') AS company, j.location, {state_expr} AS state_territory, {mode} AS work_mode, {field_expr} AS field, {source_expr('field_source')} AS field_source, {source_expr('arrangement_source')} AS arrangement_source, {source_expr('state_source')} AS state_source, {status_expression} AS application_status, {app_date} AS date_added, {app_follow} AS follow_up_date, {app_contact} AS contact_name, {app_role} AS contact_role, {app_email} AS contact_email, {app_phone} AS contact_phone FROM jobs j"
             clauses = []
             params: list[str] = []
             if search.strip():
@@ -679,6 +690,7 @@ class JobIntakeRepository:
         for row in rows:
             values = dict(row)
             values["state_conflict"] = state_conflict(values.get("location"), values.get("state_territory"))[0]
+            values["arrangement_note"] = values.get("work_mode") if values.get("work_mode") not in {None, "On-site", "Hybrid", "Remote", "Unknown"} else None
             items.append(JobListItem(**values))
         return items
 
@@ -688,6 +700,8 @@ class JobIntakeRepository:
             title = "job_title" if "job_title" in columns else "title"
             state = "state_territory" if "state_territory" in columns else "NULL AS state_territory"
             selected = ["id", f"COALESCE({title}, '') AS title", "COALESCE(company, '') AS company", "location", state, "field" if "field" in columns else "NULL AS field"]
+            for name in ("field_source", "arrangement_source", "state_source"):
+                selected.append(name if name in columns else f"NULL AS {name}")
             for name in ("work_mode", "source_url", "raw_description"):
                 selected.append(name if name in columns else f"NULL AS {name}")
             row = connection.execute(f"SELECT {', '.join(selected)} FROM jobs WHERE id=?", (job_id,)).fetchone()
@@ -702,13 +716,44 @@ class JobIntakeRepository:
         with self._connect() as connection:
             tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             if "v2_applications" in tables:
-                application = connection.execute("SELECT follow_up_date, contact_name, contact_role, contact_email, contact_phone FROM v2_applications WHERE job_id=? ORDER BY id DESC LIMIT 1", (job_id,)).fetchone()
+                application = connection.execute("SELECT id AS application_id, follow_up_date, contact_name, contact_role, contact_email, contact_phone FROM v2_applications WHERE job_id=? ORDER BY id DESC LIMIT 1", (job_id,)).fetchone()
         values.update(dict(application) if application else {})
         values["state_conflict"] = state_conflict(values.get("location"), values.get("state_territory"))[0]
+        values["has_application"] = bool(application)
+        values["arrangement_note"] = values.get("work_mode") if values.get("work_mode") not in {None, "On-site", "Hybrid", "Remote", "Unknown"} else None
         return JobDetail(**values, application_status=application_status, source="Imported from URL" if values.get("source_url") else "Pasted description")
+
+    def detect_details(self, job_id: int) -> dict:
+        job = self.get_job(job_id)
+        state = detect_state(job.location, job.raw_description)
+        arrangement = detect_arrangement(job.raw_description)
+        field = detect_field(job.title, job.raw_description)
+        return {"state_territory": state.value, "work_mode": arrangement.value, "field": field.value, "state_reason": state.reason, "arrangement_reason": arrangement.reason, "field_reason": field.reason, "methods": {"state": "rules", "arrangement": arrangement.method, "field": field.method}}
+
+    def apply_detected_details(self, job_id: int) -> JobDetail:
+        proposal = self.detect_details(job_id)
+        with self._connect() as connection:
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
+            current = connection.execute("SELECT state_territory, work_mode, field FROM jobs WHERE id=?", (job_id,)).fetchone()
+            updates = {}
+            for key, source in (("state_territory", "state_source"), ("work_mode", "arrangement_source"), ("field", "field_source")):
+                if key in columns and not (current[key] or "").strip() and proposal[key]:
+                    updates[key] = proposal[key]
+                    if source in columns: updates[source] = "auto"
+            if updates:
+                connection.execute(f"UPDATE jobs SET {', '.join(f'{key}=?' for key in updates)} WHERE id=?", (*updates.values(), job_id))
+        return self.get_job(job_id)
 
     def update_field(self, job_id: int, value: str | None) -> None:
         with self._connect() as connection:
             columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
             if "field" in columns:
                 connection.execute("UPDATE jobs SET field=? WHERE id=?", (value, job_id))
+
+    def mark_user_sources(self, job_id: int, keys: set[str]) -> None:
+        source_by_key = {"state_territory": "state_source", "work_mode": "arrangement_source", "field": "field_source"}
+        with self._connect() as connection:
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
+            names = [source_by_key[key] for key in keys if key in source_by_key and source_by_key[key] in columns]
+            if names:
+                connection.execute(f"UPDATE jobs SET {', '.join(f'{name}=?' for name in names)} WHERE id=?", (*(["user"] * len(names)), job_id))
