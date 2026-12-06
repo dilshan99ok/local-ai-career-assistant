@@ -108,4 +108,5 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Added accessible shared BarRow rendering for the fixed application pipeline and sorted applications-by-field chart, including zero-width tracks and field empty states.
 - Removed Recent jobs and Recent applications from Overview. Loading now uses stable stat, attention-row and chart skeletons.
 - Frontend tests cover BarRow widths, pipeline order, field empty state and removal of Recent cards. Browser desktop/narrow visual review remains outstanding.
+- Revalidated without code changes: frontend suite 20 passed, production build passed, and API suite 65 passed. This repeat checkpoint confirms no backend change is needed.
 
