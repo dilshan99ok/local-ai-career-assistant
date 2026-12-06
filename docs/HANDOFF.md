@@ -110,3 +110,9 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Frontend tests cover BarRow widths, pipeline order, field empty state and removal of Recent cards. Browser desktop/narrow visual review remains outstanding.
 - Revalidated without code changes: frontend suite 20 passed, production build passed, and API suite 65 passed. This repeat checkpoint confirms no backend change is needed.
 
+## Stage 2 Task 3b — Overview and Jobs polish
+
+- Upcoming attention dates now use muted text while overdue/today remain red; plain links use the teal accent in visited and unvisited states.
+- Jobs controls are width-bounded within the shared content shell, and obsolete Recent-card styles were removed.
+- Added tests for zero-job field state, loading skeletons and upcoming-date colour. Verification: API 65 passed, frontend 22 passed, build passed. Browser visual verification remains outstanding.
+

@@ -8,6 +8,7 @@ const summary = (attention = true) => ({
   needs_attention: attention ? [
     { job_id: 1, application_id: 11, job_title: "Older role", company: "Employer A", status: "Applied", follow_up_date: "2026-12-05", due_state: "overdue", contact_name: null, contact_email: null, contact_phone: null },
     { job_id: 2, application_id: 12, job_title: "Today role", company: "Employer B", status: "Interview", follow_up_date: "2026-12-07", due_state: "today", contact_name: "Recruiter", contact_email: "recruiter@example.test", contact_phone: "0400" },
+    { job_id: 3, application_id: 13, job_title: "Upcoming role", company: "Employer C", status: "Applied", follow_up_date: "2026-12-10", due_state: "upcoming", contact_name: "Recruiter C", contact_email: null, contact_phone: null },
   ] : [], needs_attention_total: attention ? 2 : 0,
 });
 
@@ -31,10 +32,11 @@ describe("Overview summary", () => {
     expect(await screen.findByText("Older role")).toBeInTheDocument();
     expect(screen.getByText("Today role")).toBeInTheDocument();
     expect(screen.getByText("Add contact")).toBeInTheDocument();
-    expect(screen.getByText("No recruiter saved")).toBeInTheDocument();
+    expect(screen.getAllByText("No recruiter saved").length).toBeGreaterThan(0);
     expect(screen.getByText("Follow-ups due").previousElementSibling).toHaveTextContent("2");
     expect(screen.getByText("Overdue by 2 days")).toBeInTheDocument();
     expect(screen.getByText("Due today")).toBeInTheDocument();
+    expect(screen.getByText("In 3 days (10 Dec)")).not.toHaveClass("attention-date--due");
     expect(screen.getAllByRole("img").slice(0, 5).map((item) => item.getAttribute("aria-label"))).toEqual(["Saved, 1", "Applied, 1", "Interview, 1", "Offer, 0", "Rejected, 0"]);
     expect(screen.getByRole("img", { name: "Saved, 1" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Applied, 1" })).toBeInTheDocument();
@@ -49,6 +51,25 @@ describe("Overview summary", () => {
     const { unmount } = render(<BarRow label="Applied" count={3} largest={3} />);
     expect(screen.getByRole("img", { name: "Applied, 3" })).toBeInTheDocument();
     unmount();
+  });
+
+  it("renders the zero-job field state", async () => {
+    vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("/api/dashboard/summary")) return Promise.resolve(new Response(JSON.stringify({ counts: { saved_jobs: 0, active_applications: 0, interviews: 0, followups_due: 0 }, pipeline: { Saved: 0, Applied: 0, Interview: 0, Offer: 0, Rejected: 0 }, by_field: {}, needs_attention: [], needs_attention_total: 0 }), { status: 200 }));
+      if (url.startsWith("/api/applications")) return Promise.resolve(new Response("[]", { status: 200 }));
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    });
+    render(<OverviewPage />);
+    expect(await screen.findByText("Add a job to get started.")).toBeInTheDocument();
+  });
+
+  it("renders stat, attention, and chart skeletons while loading", () => {
+    vi.mocked(fetch).mockImplementation(() => new Promise(() => {}));
+    const { container } = render(<OverviewPage />);
+    expect(container.querySelectorAll(".overview-metric-skeleton")).toHaveLength(4);
+    expect(container.querySelectorAll(".skeleton--row")).toHaveLength(3);
+    expect(container.querySelectorAll(".overview-loading-bars")).toHaveLength(2);
   });
 
   it("refetches the summary after marking followed up and shows the empty state", async () => {
