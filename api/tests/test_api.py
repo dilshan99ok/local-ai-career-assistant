@@ -4,6 +4,7 @@ import json
 import hashlib
 import io
 import re
+import socket
 import sqlite3
 import tempfile
 import unittest
@@ -14,6 +15,15 @@ from fastapi.testclient import TestClient
 
 from app.config import ConfigurationError, Settings
 from app.main import create_app
+from app.job_intake import (
+    FetchError,
+    FetchResponse,
+    SAFE_REQUEST_HEADERS,
+    SafeUrlFetcher,
+    validate_public_url,
+)
+from app.tailoring import TailoringRepository
+from app.tailoring_policy import POLICY_VERSION
 
 
 def make_docx(paragraph: str, *, split_at: int | None = None) -> bytes:
@@ -60,7 +70,8 @@ def build_database(path: Path, *, recommendation=True, profile=True) -> None:
         """
         CREATE TABLE jobs (
             id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT,
-            created_at TEXT, analyzed_at TEXT
+            created_at TEXT, analyzed_at TEXT, raw_description TEXT,
+            source_url TEXT, work_mode TEXT
         );
         CREATE TABLE applications (
             id INTEGER PRIMARY KEY, job_id INTEGER, current_status TEXT, location TEXT
@@ -83,8 +94,10 @@ def build_database(path: Path, *, recommendation=True, profile=True) -> None:
         """
     )
     connection.execute(
-        "INSERT INTO jobs VALUES (1, 'Support Engineer', 'Example Health', 'Melbourne, VIC', "
-        "'2026-01-01 09:00:00', '2026-01-01 09:00:00')"
+        "INSERT INTO jobs(id, job_title, company, location, created_at, analyzed_at, raw_description) "
+        "VALUES (1, 'Support Engineer', 'Example Health', 'Melbourne, VIC', "
+        "'2026-01-01 09:00:00', '2026-01-01 09:00:00', "
+        "'Support production systems and Microsoft 365 users.')"
     )
     connection.execute("INSERT INTO applications VALUES (1, 1, 'Applied', 'Melbourne, VIC')")
     connection.execute(
@@ -179,6 +192,106 @@ class ApiTestCase(unittest.TestCase):
         settings = Settings(self.database, self.live, ("http://localhost:5173",))
         return TestClient(create_app(settings))
 
+    def intake_client(self, fetcher) -> TestClient:
+        settings = Settings(self.database, self.live, ("http://localhost:5173",))
+        return TestClient(create_app(settings, intake_fetcher=fetcher))
+
+    def test_url_intake_review_confirm_and_list_job(self) -> None:
+        build_database(self.database)
+        html = """
+        <html><head><script type="application/ld+json">
+        {"@type":"JobPosting","title":"Network Support Officer",
+         "hiringOrganization":{"name":"Synthetic Health"},
+         "jobLocation":{"address":{"addressLocality":"Sydney","addressRegion":"NSW","addressCountry":"Australia"}},
+         "description":"<p>Support network services and hospital users.</p>"}
+        </script></head><body>Job page</body></html>
+        """
+
+        class FixtureFetcher:
+            def fetch(self, url):
+                self.url = url
+                return url, html
+
+        fetcher = FixtureFetcher()
+        with self.intake_client(fetcher) as client:
+            created = client.post("/api/job-intakes", json={
+                "input_method": "url", "source_url": "https://jobs.example.test/network"
+            })
+            self.assertEqual(created.status_code, 201)
+            intake_id = created.json()["id"]
+            analysed = client.post(f"/api/job-intakes/{intake_id}/analyse")
+            self.assertEqual(analysed.status_code, 200)
+            self.assertEqual(analysed.json()["title"], "Network Support Officer")
+            self.assertEqual(analysed.json()["company"], "Synthetic Health")
+            self.assertEqual(analysed.json()["location"], "Sydney, NSW, Australia")
+            self.assertEqual(analysed.json()["eligibility"][0]["category"], "no_requirement_stated")
+            updated = client.patch(f"/api/job-intakes/{intake_id}", json={"work_mode": "Hybrid", "contact_name": "Synthetic Recruiter", "contact_email": "recruiter@example.test"})
+            self.assertEqual(updated.json()["work_mode"], "Hybrid")
+            confirmed = client.post(f"/api/job-intakes/{intake_id}/confirm")
+            self.assertEqual(confirmed.status_code, 200)
+            job_id = confirmed.json()["job_id"]
+            repeated = client.post(f"/api/job-intakes/{intake_id}/confirm")
+            self.assertEqual(repeated.json()["job_id"], job_id)
+            listed = client.get("/api/jobs").json()
+            saved = next(item for item in listed["items"] if item["id"] == job_id)
+            self.assertEqual(saved["title"], "Network Support Officer")
+            applications = client.get("/api/applications").json()
+            created_application = next(item for item in applications if item["job_id"] == job_id)
+            self.assertEqual(created_application["current_status"], "Applied")
+            self.assertEqual(created_application["job_title"], "Network Support Officer")
+            self.assertEqual(created_application["contact_name"], "Synthetic Recruiter")
+            self.assertEqual(created_application["contact_email"], "recruiter@example.test")
+            self.assertEqual(client.post(f"/api/job-intakes/{intake_id}/confirm").json()["job_id"], job_id)
+            self.assertEqual(len([item for item in client.get("/api/applications").json() if item["job_id"] == job_id]), 1)
+            detail = client.get(f"/api/jobs/{job_id}")
+            self.assertEqual(detail.status_code, 200)
+            self.assertEqual(detail.json()["raw_description"], "Support network services and hospital users.")
+            self.assertEqual(detail.json()["work_mode"], "Hybrid")
+            self.assertEqual(detail.json()["source_url"], "https://jobs.example.test/network")
+            self.assertEqual(detail.json()["application_status"], "Applied")
+
+    def test_url_failure_preserves_intake_and_uses_paste_fallback(self) -> None:
+        build_database(self.database)
+
+        class FailedFetcher:
+            def fetch(self, _url):
+                raise FetchError("URL_RETRIEVAL_FAILED", "The job page could not be retrieved.")
+
+        with self.intake_client(FailedFetcher()) as client:
+            source_url = "https://blocked.example.test/job/42"
+            created = client.post("/api/job-intakes", json={"input_method": "url", "source_url": source_url}).json()
+            failed = client.post(f"/api/job-intakes/{created['id']}/analyse").json()
+            self.assertEqual(failed["analysis_state"], "failed")
+            self.assertEqual(failed["source_url"], source_url)
+            pasted = "Job Title: Service Desk Analyst\nCompany: Fallback Co\nLocation: Brisbane, QLD\nResolve incidents and support end users."
+            client.patch(f"/api/job-intakes/{created['id']}", json={"input_method": "text", "source_text": pasted})
+            ready = client.post(f"/api/job-intakes/{created['id']}/analyse").json()
+            self.assertEqual(ready["analysis_state"], "ready")
+            self.assertEqual(ready["fetch_state"], "not_needed")
+            self.assertEqual(ready["source_url"], source_url)
+            self.assertEqual(ready["title"], "Service Desk Analyst")
+
+    def test_url_safety_blocks_unsafe_schemes_addresses_and_redirects(self) -> None:
+        public_resolver = lambda _host, port: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
+        private_resolver = lambda _host, port: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.8", port))]
+        for url in ("file:///etc/passwd", "http://localhost/job", "http://127.0.0.1/job", "http://user:pass@example.com/job"):
+            with self.subTest(url=url), self.assertRaises(FetchError):
+                validate_public_url(url, public_resolver)
+        with self.assertRaises(FetchError):
+            validate_public_url("https://jobs.example.test/role", private_resolver)
+
+        calls = []
+        def redirect_once(url, timeout, max_bytes):
+            calls.append((url, timeout, max_bytes))
+            return FetchResponse(302, {"location": "http://169.254.169.254/latest/meta-data"}, b"")
+        fetcher = SafeUrlFetcher(resolver=public_resolver, request_once=redirect_once)
+        with self.assertRaises(FetchError) as context:
+            fetcher.fetch("https://jobs.example.test/role")
+        self.assertEqual(context.exception.code, "PRIVATE_DESTINATION")
+        self.assertEqual(len(calls), 1)
+        self.assertNotIn("Authorization", SAFE_REQUEST_HEADERS)
+        self.assertNotIn("Cookie", SAFE_REQUEST_HEADERS)
+
     def test_loads_saved_job_recommendation_measures_and_sections(self) -> None:
         build_database(self.database)
         with self.client() as client:
@@ -197,6 +310,150 @@ class ApiTestCase(unittest.TestCase):
         )
         self.assertIn("Experience", [section["name"] for section in payload["sections"]])
 
+    def test_role_independent_policy_context_and_suggestions_cover_distinct_job_families(self) -> None:
+        cases = [
+            (
+                "networking",
+                "Maintain resilient network services and troubleshoot connectivity.",
+                "Maintain network services",
+                "Maintained network services, including routing tables and firewall rules.",
+                "Network services",
+            ),
+            (
+                "cloud",
+                "Operate secure cloud platforms and support identity services.",
+                "Operate cloud platforms",
+                "Supported cloud environments, including identity and access services.",
+                "Cloud platforms",
+            ),
+            (
+                "systems-administration",
+                "Administer business systems and maintain reliable server operations.",
+                "Administer business systems",
+                "Maintained business systems, including patching and log review.",
+                "Business systems",
+            ),
+            (
+                "it-support",
+                "Resolve user issues and maintain clear support documentation.",
+                "Resolve user issues",
+                "Resolved user issues, including account access and workstation setup.",
+                "User support",
+            ),
+            (
+                "uncategorized-museum-role",
+                "Catalogue a community museum collection and maintain accurate records.",
+                "Catalogue museum collections",
+                "Catalogued museum collections, including photographs and oral-history records.",
+                "Collection cataloguing",
+            ),
+        ]
+        for index, (family, description, criterion, evidence, job_term) in enumerate(cases, start=1):
+            with self.subTest(family=family):
+                database = self.root / f"family-{index}.db"
+                build_database(database)
+                connection = sqlite3.connect(database)
+                connection.execute(
+                    "UPDATE jobs SET raw_description = ? WHERE id = 1", (description,)
+                )
+                connection.execute("DELETE FROM job_skills WHERE job_id = 1")
+                connection.execute(
+                    "INSERT INTO job_skills VALUES (1, ?, ?)", (job_term, job_term)
+                )
+                resume = f"# Candidate Name\n## Experience\n- {evidence}"
+                connection.execute(
+                    "UPDATE resume_profiles SET resume_text = ?, source_file = ? WHERE id = 7",
+                    (resume, make_docx(evidence)),
+                )
+                result = json.loads(connection.execute(
+                    "SELECT result_json FROM job_resume_recommendations WHERE job_id = 1"
+                ).fetchone()[0])
+                result["criteria_snapshot"] = [
+                    {"id": "c1", "kind": "Required", "criterion": criterion}
+                ]
+                result["cv_reviews"][0]["assessments"] = [{
+                    "criterion_id": "c1",
+                    "status": "Partially demonstrated",
+                    "evidence_state": "related_insufficient",
+                    "evidence": evidence,
+                    "reason": "The passage is relevant but does not establish the full requirement.",
+                }]
+                result["suggestions"] = []
+                connection.execute(
+                    "UPDATE job_resume_recommendations SET result_json = ? WHERE job_id = 1",
+                    (json.dumps(result),),
+                )
+                connection.commit()
+                connection.close()
+
+                repository = TailoringRepository(database)
+                connection = repository._connect()
+                try:
+                    context = repository._source_context(connection, 1)
+                    proposals = repository._proposal_rows(context)
+                finally:
+                    connection.close()
+
+                self.assertEqual(context.generation.policy_version, POLICY_VERSION)
+                self.assertIn("Never assume a job family", context.generation.shared_instructions)
+                self.assertEqual(context.generation.job_description, description)
+                self.assertEqual(context.generation.cv_text, resume)
+                self.assertIn(evidence, context.generation.evidence_passages)
+                self.assertIn(job_term, context.generation.job_terms)
+                self.assertEqual(len(proposals), 1)
+                self.assertEqual(proposals[0]["support_state"], "supported")
+                self.assertEqual(proposals[0]["job_target"], criterion)
+                self.assertEqual(proposals[0]["original_text"], evidence)
+                self.assertNotEqual(proposals[0]["proposed_text"], evidence)
+                self.assertEqual(proposals[0]["section_name"], "Experience")
+
+    def test_current_jobs_requirement_types_drive_priority(self) -> None:
+        build_database(self.database)
+        required_evidence = "Coordinated service delivery, including schedules and issue tracking."
+        preferred_evidence = "Prepared team reports, including weekly progress summaries."
+        resume = (
+            "# Candidate Name\n## Experience\n"
+            f"- {preferred_evidence}\n- {required_evidence}"
+        )
+        connection = sqlite3.connect(self.database)
+        connection.execute(
+            "UPDATE resume_profiles SET resume_text = ?, source_file = ? WHERE id = 7",
+            (resume, make_docx(required_evidence)),
+        )
+        result = json.loads(connection.execute(
+            "SELECT result_json FROM job_resume_recommendations WHERE job_id = 1"
+        ).fetchone()[0])
+        result["criteria_snapshot"] = [
+            {"id": "preferred", "kind": "Preferred", "criterion": "Prepare team reports"},
+            {"id": "required", "kind": "Required", "criterion": "Coordinate service delivery"},
+        ]
+        result["cv_reviews"][0]["assessments"] = [
+            {
+                "criterion_id": "preferred", "status": "Demonstrated",
+                "evidence_state": "direct", "evidence": preferred_evidence,
+                "reason": "Direct evidence.",
+            },
+            {
+                "criterion_id": "required", "status": "Partially demonstrated",
+                "evidence_state": "related_insufficient", "evidence": required_evidence,
+                "reason": "Related evidence with a remaining scope gap.",
+            },
+        ]
+        result["suggestions"] = []
+        connection.execute(
+            "UPDATE job_resume_recommendations SET result_json = ? WHERE job_id = 1",
+            (json.dumps(result),),
+        )
+        connection.commit()
+        connection.close()
+        repository = TailoringRepository(self.database)
+        connection = repository._connect()
+        try:
+            proposals = repository._proposal_rows(repository._source_context(connection, 1))
+        finally:
+            connection.close()
+        self.assertEqual([item["criterion_id"] for item in proposals], ["required", "preferred"])
+
     def test_cosmetic_or_rearrangement_only_suggestion_is_not_supported(self) -> None:
         build_database(self.database)
         connection = sqlite3.connect(self.database)
@@ -213,12 +470,10 @@ class ApiTestCase(unittest.TestCase):
         connection.commit()
         connection.close()
         with self.client() as client:
-            suggestion = client.post("/api/jobs/1/draft").json()["suggestions"][0]
-        self.assertEqual(suggestion["support_state"], "needs_input")
-        self.assertEqual(suggestion["proposed_text"], suggestion["original_text"])
-        self.assertIn("cosmetic", suggestion["reason"].lower())
+            suggestions = client.post("/api/jobs/1/draft").json()["suggestions"]
+        self.assertEqual(suggestions, [])
 
-    def test_present_term_with_unproven_experience_level_requests_evidence(self) -> None:
+    def test_partial_evidence_can_produce_a_bounded_clarity_suggestion(self) -> None:
         build_database(self.database)
         connection = sqlite3.connect(self.database)
         result = json.loads(connection.execute(
@@ -236,12 +491,73 @@ class ApiTestCase(unittest.TestCase):
         connection.close()
         with self.client() as client:
             suggestion = client.post("/api/jobs/1/draft").json()["suggestions"][0]
-        self.assertEqual(suggestion["support_state"], "needs_input")
-        self.assertIn("does not establish", suggestion["reason"])
+        self.assertEqual(suggestion["support_state"], "supported")
+        self.assertNotEqual(suggestion["proposed_text"], suggestion["original_text"])
+        self.assertIn("without claiming", suggestion["reason"])
+        self.assertIn("fully proves", suggestion["reason"])
+        self.assertEqual(suggestion["section_name"], "Skills")
+        self.assertEqual(
+            suggestion["original_text"],
+            "Productivity support: Microsoft 365 administration and user support.",
+        )
+        self.assertEqual(suggestion["evidence_text"], suggestion["original_text"])
         self.assertEqual(
             suggestion["clarification"],
             "What Microsoft 365 administration tasks did you perform?",
         )
+
+    def test_unsupported_claim_and_existing_clear_keyword_do_not_create_suggestions(self) -> None:
+        build_database(self.database)
+        connection = sqlite3.connect(self.database)
+        result = json.loads(connection.execute(
+            "SELECT result_json FROM job_resume_recommendations WHERE job_id = 1"
+        ).fetchone()[0])
+        result["suggestions"][0]["suggested_wording"] = (
+            "Led enterprise Microsoft 365 migrations for 10,000 users."
+        )
+        result["suggestions"].append({
+            "criterion_id": "c2",
+            "edit_section": "Skills",
+            "suggested_wording": "Administered Active Directory and Group Policy.",
+            "clarify": "",
+        })
+        connection.execute(
+            "UPDATE job_resume_recommendations SET result_json = ? WHERE job_id = 1",
+            (json.dumps(result),),
+        )
+        connection.commit()
+        connection.close()
+        with self.client() as client:
+            suggestions = client.post("/api/jobs/1/draft").json()["suggestions"]
+        self.assertEqual(suggestions, [])
+
+    def test_duplicate_criteria_for_the_same_passage_create_one_suggestion(self) -> None:
+        build_database(self.database)
+        connection = sqlite3.connect(self.database)
+        result = json.loads(connection.execute(
+            "SELECT result_json FROM job_resume_recommendations WHERE job_id = 1"
+        ).fetchone()[0])
+        result["criteria_snapshot"].append({
+            "id": "c3", "kind": "Required", "criterion": "Support Microsoft 365 users"
+        })
+        result["cv_reviews"][0]["assessments"].append({
+            "criterion_id": "c3",
+            "status": "Partially demonstrated",
+            "evidence_state": "related_insufficient",
+            "evidence": "Productivity support: Microsoft 365 administration and user support.",
+            "reason": "The passage is relevant but does not establish the full scope.",
+            "clarification": "Which Microsoft 365 support tasks did you perform?",
+        })
+        connection.execute(
+            "UPDATE job_resume_recommendations SET result_json = ? WHERE job_id = 1",
+            (json.dumps(result),),
+        )
+        connection.commit()
+        connection.close()
+        with self.client() as client:
+            suggestions = client.post("/api/jobs/1/draft").json()["suggestions"]
+        self.assertEqual(len(suggestions), 1)
+        self.assertEqual(suggestions[0]["criterion_id"], "c1")
 
     def test_legacy_generated_edit_is_repaired_when_evidence_no_longer_supports_it(self) -> None:
         build_database(self.database)
@@ -253,8 +569,9 @@ class ApiTestCase(unittest.TestCase):
             "SELECT result_json FROM job_resume_recommendations WHERE job_id = 1"
         ).fetchone()[0])
         assessment = result["cv_reviews"][0]["assessments"][0]
-        assessment["status"] = "Partially demonstrated"
-        assessment["evidence_state"] = "related_insufficient"
+        assessment["status"] = "Not shown"
+        assessment["evidence_state"] = "none"
+        assessment["evidence"] = ""
         connection.execute(
             "UPDATE job_resume_recommendations SET result_json = ? WHERE job_id = 1",
             (json.dumps(result),),
@@ -452,6 +769,51 @@ class ApiTestCase(unittest.TestCase):
         self.assertEqual(response.json()["code"], "UNSAFE_EDIT")
         self.assertEqual(current["suggestions"][0]["action_state"], "pending")
 
+    def test_user_edit_cannot_remove_a_source_claim_qualifier(self) -> None:
+        build_database(self.database)
+        connection = sqlite3.connect(self.database)
+        resume = (
+            "# Candidate Name\n## Projects\n"
+            "Simulated support tickets involving VPN issues and access problems."
+        )
+        connection.execute(
+            "UPDATE resume_profiles SET resume_text = ?, source_file = ? WHERE id = 7",
+            (resume, make_docx("Simulated support tickets involving VPN issues and access problems.")),
+        )
+        result = json.loads(connection.execute(
+            "SELECT result_json FROM job_resume_recommendations WHERE job_id = 1"
+        ).fetchone()[0])
+        result["criteria_snapshot"][0]["criterion"] = "Have a sound understanding of VPNs"
+        assessment = result["cv_reviews"][0]["assessments"][0]
+        assessment.update({
+            "status": "Partially demonstrated",
+            "evidence_state": "related_insufficient",
+            "evidence": "Simulated support tickets involving VPN issues and access problems.",
+            "reason": "This is simulated practice, not workplace VPN support.",
+        })
+        result["suggestions"][0].update({
+            "suggested_wording": "Simulated support tickets for VPN issues and access problems.",
+            "clarify": "What checks did you perform?",
+        })
+        connection.execute(
+            "UPDATE job_resume_recommendations SET result_json = ? WHERE job_id = 1",
+            (json.dumps(result),),
+        )
+        connection.commit()
+        connection.close()
+        with self.client() as client:
+            suggestion = client.post("/api/jobs/1/draft").json()["suggestions"][0]
+            response = client.patch(
+                f"/api/jobs/1/draft/suggestions/{suggestion['id']}",
+                json={
+                    "action_state": "accepted",
+                    "edited_text": "Support tickets for VPN issues and access problems.",
+                },
+            )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["code"], "UNSAFE_EDIT")
+        self.assertIn("source qualifier", response.json()["message"])
+
     def test_ambiguous_source_target_is_visible_but_cannot_be_accepted(self) -> None:
         build_database(self.database)
         connection = sqlite3.connect(self.database)
@@ -542,6 +904,26 @@ class ApiTestCase(unittest.TestCase):
         self.assertNotIn("BLOB_SECRET_MUST_NOT_LEAK", serialized)
         self.assertNotIn("RAW_SECRET_MUST_NOT_LEAK", serialized)
         self.assertNotIn("TRACE_SECRET_MUST_NOT_LEAK", serialized)
+
+    def test_jobs_support_server_filters_and_cv_library_hides_document_bytes(self) -> None:
+        build_database(self.database)
+        with self.client() as client:
+            jobs = client.get("/api/jobs", params={"search": "Example Health", "state": "Unknown", "sort": "title"})
+            self.assertEqual(jobs.status_code, 200)
+            self.assertEqual(jobs.json()["total"], 1)
+            cvs = client.get("/api/cvs")
+        self.assertEqual(cvs.status_code, 200)
+        self.assertEqual(cvs.json()[0]["name"], "Support CV")
+        self.assertTrue(cvs.json()[0]["has_source_document"])
+        self.assertNotIn("source_file", cvs.json()[0])
+        self.assertNotIn("resume_text", cvs.json()[0])
+
+    def test_research_route_returns_empty_workspace_when_no_research_exists(self) -> None:
+        build_database(self.database)
+        with self.client() as client:
+            response = client.get("/api/jobs/1/research")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"job_id": 1, "official_url": None, "confirmed_at": None, "findings": []})
 
     def test_refuses_live_v1_database_path(self) -> None:
         self.live.write_bytes(b"database")

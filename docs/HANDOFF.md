@@ -1,0 +1,70 @@
+# Stage 1b requirements-analysis handoff
+
+## Direction change
+
+Further work must be corpus-driven and role-independent. No company name, job title or fixture phrase may be added to parser code or prompts. A parser change needs a one-sentence general justification and must be checked across at least three different layouts. The ASSA ABLOY and Data3 fixtures are evaluation inputs, not target counts.
+
+## Implemented in this pass
+
+- Added `tests/corpus/labels.json` and corpus documentation. The harness currently references the existing structured ASSA ABLOY fixture and a sanitized Data3 fixture; hand-labelled items are still empty until the requested larger corpus is supplied.
+- Added `scripts/eval_requirements.py`. It reports items, text coverage, explicitly excluded items, gated items/rate and label agreement, with development rows first and holdout rows last.
+- Added corpus property tests for source provenance, oversized-item gating, company classification and fixture-specific-string scanning.
+- Changed the optional checklist provider contract to send deterministic numbered blocks and require one structured model item per block containing only `block_id`, type, strength and a summary of at most 120 characters. Source text is reconstructed locally.
+- Validation rejects unknown, duplicate or skipped block IDs and overlong summaries. A failed model contract falls back to the conservative rule classifier and records `method=rules`, `fallback=model_validation_failed` and the configured model name. Successful model analysis records `method=model` and the model name.
+- Oversized and multi-heading source blocks are forced to low-confidence review regardless of model output.
+
+## Current evaluation
+
+With the two available development postings and no hand labels yet:
+
+```text
+set  posting     items  coverage  excluded  gated  gated_rate  agreement
+dev  assa_abloy  17     0.643     0         0      0.0         0/0
+dev  data3       8      0.562     6         6      0.75        0/0
+```
+
+These are structural results only; they are not a quality claim. No holdout postings exist yet, so no holdout result is reported.
+
+## Verification
+
+- Focused corpus, parser, extraction and Stage 1b action tests: 24 passed.
+- Full API suite: 60 passed.
+- No UI, tailoring, suggestions, scoring, DOCX, Overview or Jobs work was performed.
+- No V1 files, source CVs, live records or live databases were modified.
+
+## Waiting for next input
+
+Add 12–15 corpus postings and `labels` entries, marking 4–5 as `holdout: true`. Development rules and prompts must be changed only against non-holdout postings. After the corpus is supplied, run the evaluation harness, report development results first and holdout results last, then decide whether the parser is ready for Stage 1c.
+
+## Stage 2 Part 1 backend additions
+
+- `GET /api/jobs` now accepts `page`, `page_size`, `field` and `follow_up` sorting while preserving existing filters and response fields. The response total is the filtered total before pagination.
+- Migration 10 adds nullable `jobs.field`; it is manual-only and accepts Networking, Cloud, Cybersecurity, IT Support or Other. Job updates persist it without changing the analyser.
+- `state_conflict(location, stored_state)` is a pure helper. Job list/detail responses expose `state_conflict` without changing stored state.
+- Job detail responses expose the latest V2 application follow-up date and contact name, role, email and phone. Contact ownership remains in `v2_applications` and existing application PATCH routes remain the write path.
+- Focused Stage 2 backend tests pass; full API suite: 62 tests passed.
+
+The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring contents, requirements extraction, Add Job, suggestions, scoring and DOCX behavior were not changed.
+
+## Stage 2 Part 2 UI pass
+
+- Jobs now uses the backend `total`, supports the manual field filter and follow-up sort, and shows the field column plus a non-destructive state-conflict hint.
+- Job detail editing now exposes the manual field. Detail display shows field, existing application contact data, and a review notice when location and stored state conflict without changing either value.
+- Legacy CV/research/application deep links still resolve to the job Overview route while the old routes remain available; the job tab bar is limited to Overview and Tailor CV.
+- Frontend verification: 11 Vitest tests passed and the production TypeScript/Vite build passed using temporary Vite output/cache paths because the synced project directory can reject Vite cache writes.
+- No Tailor CV contents, analyser, suggestions, scoring, DOCX, Add Job flow, V1 files, source CVs, live records or live databases were changed.
+
+## Jobs table refinement
+
+- The Jobs table now presents the denser tracking view: Job, Field, Location, Arrangement, Status, Contact, Added, Fit and Next follow-up.
+- Contact values come from the latest V2 application record. Missing contact, fit or dates display a dash/Not reviewed rather than fabricated data.
+- The API list model now returns date applied, follow-up and contact fields for each job. Existing filters, pagination and row navigation remain intact.
+- Verification: API suite 62 passed; frontend suite 11 passed; TypeScript/Vite production build passed.
+
+## Pagination consumer audit and Part 3 follow-up
+
+- `JobsPage` intentionally uses the default paginated response for the table.
+- `OverviewPage` now requests `page_size=100` because its saved-job metric and recent-job list need the complete bounded development set; it uses the API `total` for the saved-job count.
+- Jobs status-filter options are now the fixed status vocabulary rather than being derived from only the current page. No dropdown silently loses values because of pagination.
+- `ApplicationsPage`, job detail, Tailor CV and Research do not consume the list endpoint for their data.
+- Added `docs/visual-check.md` because browser inspection was unavailable.

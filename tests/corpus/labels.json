@@ -1,0 +1,6 @@
+{
+  "postings": [
+    {"name": "assa_abloy", "path": "../fixtures/assa_abloy_structured.txt", "holdout": false, "labels": []},
+    {"name": "data3", "path": "../fixtures/data3_raw.txt", "holdout": false, "labels": []}
+  ]
+}

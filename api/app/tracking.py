@@ -1,0 +1,183 @@
+from __future__ import annotations
+
+import sqlite3
+import os
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from .models import Application, ApplicationStatusEvent, FollowUpEvent
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _today_in_configured_timezone() -> date:
+    zone = os.getenv("AIJA_APP_TIMEZONE", "Australia/Sydney")
+    try:
+        return datetime.now(ZoneInfo(zone)).date()
+    except ZoneInfoNotFoundError:
+        # Windows may not ship the IANA zone database. In that case use the
+        # machine's configured local timezone instead of failing application creation.
+        return datetime.now().astimezone().date()
+
+
+def add_business_days(start: date, days: int) -> date:
+    current = start
+    remaining = days
+    while remaining:
+        current += timedelta(days=1)
+        if current.weekday() < 5:
+            remaining -= 1
+    return current
+
+
+class TrackingError(RuntimeError):
+    code = "TRACKING_ERROR"
+
+
+class ApplicationNotFound(TrackingError):
+    code = "APPLICATION_NOT_FOUND"
+
+
+class TrackingRepository:
+    def __init__(self, database_path: Path):
+        self.database_path = database_path
+
+    def _connect(self):
+        connection = sqlite3.connect(self.database_path)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys=ON")
+        return connection
+
+    @staticmethod
+    def _application(row) -> Application:
+        if row is None:
+            raise ApplicationNotFound("The application was not found.")
+        return Application(**dict(row))
+
+    def list_applications(self, search: str = "", status: str = "", sort: str = "date") -> list[Application]:
+        query = "SELECT * FROM v2_applications WHERE 1=1"
+        params: list[object] = []
+        if search.strip():
+            query += " AND (LOWER(company) LIKE ? OR LOWER(job_title) LIKE ?)"
+            value = f"%{search.strip().lower()}%"
+            params.extend([value, value])
+        if status.strip():
+            query += " AND current_status = ?"
+            params.append(status.strip())
+        order = {"title": "job_title COLLATE NOCASE ASC", "company": "company COLLATE NOCASE ASC", "location": "company COLLATE NOCASE ASC", "date": "COALESCE(date_applied, created_at) DESC", "follow_up": "follow_up_date ASC"}.get(sort, "COALESCE(date_applied, created_at) DESC")
+        connection = self._connect()
+        try:
+            rows = connection.execute(query + " ORDER BY " + order + ", id DESC", params).fetchall()
+        finally:
+            connection.close()
+        return [self._application(row) for row in rows]
+
+    def ensure_for_job(self, job_id: int, *, status: str = "Applied") -> Application:
+        """Create the V2 tracking row for a newly confirmed job once."""
+        connection = self._connect()
+        try:
+            existing = connection.execute(
+                "SELECT id FROM v2_applications WHERE job_id=? ORDER BY id DESC LIMIT 1",
+                (job_id,),
+            ).fetchone()
+            if existing:
+                return self.get(int(existing["id"]))
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
+            title_column = "job_title" if "job_title" in columns else "title"
+            row = connection.execute(
+                f"SELECT {title_column} AS title, company FROM jobs WHERE id=?",
+                (job_id,),
+            ).fetchone()
+            if not row:
+                raise TrackingError("The saved job was not found.")
+            now = _now()
+            submitted = _today_in_configured_timezone()
+            follow_up = add_business_days(submitted, 5).isoformat()
+            with connection:
+                cursor = connection.execute(
+                    "INSERT INTO v2_applications "
+                    "(job_id, company, job_title, current_status, date_applied, follow_up_date, follow_up_source, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (job_id, row["company"] or "", row["title"] or "", status, submitted.isoformat(), follow_up, "generated_default", now, now),
+                )
+                application_id = int(cursor.lastrowid)
+                connection.execute(
+                    "INSERT INTO v2_application_status_events(application_id,status,changed_at) VALUES (?,?,?)",
+                    (application_id, status, now),
+                )
+            return self.get(application_id)
+        finally:
+            connection.close()
+
+    def get(self, application_id: int) -> Application:
+        connection = self._connect()
+        row = connection.execute("SELECT * FROM v2_applications WHERE id=?", (application_id,)).fetchone()
+        connection.close()
+        return self._application(row)
+
+    def update(self, application_id: int, payload: dict) -> Application:
+        current = self.get(application_id)
+        fields = {key: payload[key] for key in ("current_status", "follow_up_date", "contact_name", "contact_role", "contact_email", "contact_phone", "notes") if key in payload}
+        if not fields:
+            return current
+        connection = self._connect()
+        with connection:
+            values = list(fields.values()) + [_now(), application_id]
+            connection.execute(f"UPDATE v2_applications SET {', '.join(f'{key}=?' for key in fields)}, updated_at=? WHERE id=?", values)
+            if "current_status" in fields and fields["current_status"] != current.current_status:
+                connection.execute("INSERT INTO v2_application_status_events(application_id,status,changed_at) VALUES (?,?,?)", (application_id, fields["current_status"], _now()))
+        connection.close()
+        return self.get(application_id)
+
+    def mark_followed_up(self, application_id: int, expected_date: str) -> Application:
+        current = self.get(application_id)
+        connection = self._connect()
+        with connection:
+            fresh = connection.execute("SELECT follow_up_date FROM v2_applications WHERE id=?", (application_id,)).fetchone()
+            if not fresh or (fresh[0] or "") != (expected_date or ""):
+                return self.get(application_id)
+            try:
+                followed = date.fromisoformat(expected_date)
+            except ValueError:
+                followed = date.today()
+            next_date = (followed + timedelta(days=7)).isoformat()
+            inserted = connection.execute("INSERT OR IGNORE INTO v2_follow_up_events(application_id,event_type,expected_date,scheduled_for,created_at) VALUES (?,?,?,?,?)", (application_id, "followed_up", expected_date, next_date, _now())).rowcount
+            if inserted:
+                connection.execute("UPDATE v2_applications SET follow_up_date=?, updated_at=? WHERE id=? AND follow_up_date=?", (next_date, _now(), application_id, expected_date))
+        connection.close()
+        return self.get(application_id)
+
+    def clear_follow_up(self, application_id: int, expected_date: str) -> Application:
+        self.get(application_id)
+        connection = self._connect()
+        with connection:
+            row = connection.execute("SELECT follow_up_date FROM v2_applications WHERE id=?", (application_id,)).fetchone()
+            if row and (row[0] or "") == (expected_date or ""):
+                connection.execute("INSERT OR IGNORE INTO v2_follow_up_events(application_id,event_type,expected_date,created_at) VALUES (?,?,?,?)", (application_id, "cleared", expected_date, _now()))
+                connection.execute("UPDATE v2_applications SET follow_up_date=NULL, updated_at=? WHERE id=? AND follow_up_date=?", (_now(), application_id, expected_date))
+        connection.close()
+        return self.get(application_id)
+
+    def delete(self, application_id: int) -> None:
+        self.get(application_id)
+        connection = self._connect()
+        with connection:
+            connection.execute("DELETE FROM v2_applications WHERE id=?", (application_id,))
+        connection.close()
+
+    def status_history(self, application_id: int) -> list[ApplicationStatusEvent]:
+        self.get(application_id)
+        connection = self._connect()
+        rows = connection.execute("SELECT id, application_id, status, note, changed_at FROM v2_application_status_events WHERE application_id=? ORDER BY changed_at DESC, id DESC", (application_id,)).fetchall()
+        connection.close()
+        return [ApplicationStatusEvent(**dict(row)) for row in rows]
+
+    def follow_up_history(self, application_id: int) -> list[FollowUpEvent]:
+        self.get(application_id)
+        connection = self._connect()
+        rows = connection.execute("SELECT id, application_id, event_type, expected_date, scheduled_for, created_at FROM v2_follow_up_events WHERE application_id=? ORDER BY created_at DESC, id DESC", (application_id,)).fetchall()
+        connection.close()
+        return [FollowUpEvent(**dict(row)) for row in rows]

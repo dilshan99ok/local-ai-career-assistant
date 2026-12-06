@@ -8,6 +8,7 @@ import logging
 import httpx
 import sqlite3
 import unicodedata
+from difflib import SequenceMatcher
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,14 @@ class JobAnalysisError(RuntimeError):
 
 class AnalysisJobNotFound(JobAnalysisError):
     code = "JOB_NOT_FOUND"
+
+
+class _ClosingConnection(sqlite3.Connection):
+    def __exit__(self, exc_type, exc_value, traceback):
+        try:
+            return super().__exit__(exc_type, exc_value, traceback)
+        finally:
+            self.close()
 
 
 STATES = {
@@ -291,6 +300,7 @@ def analyse_job_description(description: str, job_id: int = 0) -> JobAnalysis:
         locations=locations,
         work_arrangement=_arrangement(text),
         work_rights=_work_rights(text),
+        provenance={"provider": "local", "method": "rules", "policy": "requirements-2"},
         user_confirmed=False,
         analysed_at=_now(),
     )
@@ -298,7 +308,9 @@ def analyse_job_description(description: str, job_id: int = 0) -> JobAnalysis:
 
 def _merge(base: JobAnalysis, overrides: dict[str, Any]) -> JobAnalysis:
     data = base.model_dump()
-    data.update(overrides)
+    for key in ("criteria", "locations", "work_arrangement", "work_rights"):
+        if key in overrides:
+            data[key] = overrides[key]
     data["user_confirmed"] = bool(overrides)
     return JobAnalysis.model_validate(data)
 
@@ -338,12 +350,55 @@ def _refresh_criterion_summaries(analysis: JobAnalysis) -> JobAnalysis:
     return analysis.model_copy(update={"criteria": criteria, "summary_refresh_required": False})
 
 
+def _criterion_key(criterion: Criterion) -> str:
+    return criterion.source_block_id or criterion.id
+
+
+def _remap_corrections(old: list[Criterion], new: list[Criterion], overrides: dict[str, Any]) -> tuple[list[Criterion], dict[str, Any]]:
+    """Apply corrections by stable block, then exact text; never discard misses."""
+    corrections = dict(overrides.get("criteria_overrides") or {})
+    legacy = overrides.get("criteria") if isinstance(overrides.get("criteria"), list) else []
+    old_by_id = {_criterion_key(item): item for item in old}
+    new_by_block = {_criterion_key(item): item for item in new}
+    new_by_text = {_normalised(item.text): item for item in new}
+    unresolved: list[dict[str, Any]] = []
+    for key, correction in corrections.items():
+        target = new_by_block.get(key)
+        if target is None and key in old_by_id:
+            target = new_by_text.get(_normalised(old_by_id[key].text))
+            if target is None:
+                old_text = _normalised(old_by_id[key].text)
+                target = max(new, key=lambda item: SequenceMatcher(None, old_text, _normalised(item.text)).ratio(), default=None)
+                if target is not None and SequenceMatcher(None, old_text, _normalised(target.text)).ratio() < 0.65:
+                    target = None
+        if target is None:
+            unresolved.append({"key": key, "correction": correction, "status": "needs a decision"})
+            continue
+        new_by_block[_criterion_key(target)] = target.model_copy(update=correction)
+    for item in legacy:
+        if not isinstance(item, dict):
+            continue
+        target = new_by_block.get(str(item.get("source_block_id") or item.get("id"))) or new_by_text.get(_normalised(str(item.get("text") or "")))
+        if target is None:
+            unresolved.append({"key": item.get("id") or item.get("text"), "correction": item, "status": "needs a decision"})
+            continue
+        updates = {key: value for key, value in item.items() if key in {"summary", "strength", "ignored"}}
+        new_by_block[_criterion_key(target)] = target.model_copy(update=updates)
+    applied = [new_by_block.get(_criterion_key(item), item) for item in new]
+    return applied, {**overrides, "criteria_overrides": corrections, "unresolved_corrections": unresolved}
+
+
+def _split_heading_text(passage: str) -> str:
+    pattern = r"(?i)(?=(?:what you.{0,3}ll do|what you.{0,3}ll bring|why join us|the role|what you.{0,3}ll be doing|responsibilities|requirements|nice to have|benefits|about us|who we are)\b)"
+    return re.sub(pattern, "\n", passage).strip()
+
+
 class JobAnalysisRepository:
     def __init__(self, database_path: Path):
         self.database_path = database_path.expanduser().resolve(strict=True)
 
     def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.database_path)
+        connection = sqlite3.connect(self.database_path, factory=_ClosingConnection)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys=ON")
         return connection
@@ -379,6 +434,12 @@ class JobAnalysisRepository:
         description = self._job_description(job_id)
         existing = self._record(job_id)
         overrides = json.loads(existing["analysis_overrides_json"] or "{}") if existing else {}
+        old_criteria = []
+        if existing:
+            try:
+                old_criteria = [Criterion.model_validate(item) for item in json.loads(existing["analysis_json"]).get("criteria", [])]
+            except (TypeError, ValueError, json.JSONDecodeError):
+                old_criteria = []
         base = analyse_job_description(description, job_id)
         from .job_intake import propose_text_correction
         _, correction_candidate = propose_text_correction(description)
@@ -392,11 +453,18 @@ class JobAnalysisRepository:
             try:
                 base.criteria, base.provenance = checklist_provider.extract(description, model)
             except (ValueError, TypeError, KeyError, AttributeError, httpx.HTTPError) as error:
-                logging.getLogger(__name__).warning("requirements outcome=failed exception=%s fallback=false", type(error).__name__)
-                raise JobAnalysisError("Checklist extraction failed. Check provider configuration and retry.") from error
+                logging.getLogger(__name__).warning("requirements outcome=failed exception=%s fallback=rules", type(error).__name__)
+                base.provenance = {"provider": "local", "method": "rules", "fallback": "model_validation_failed", "model": model, "policy": "requirements-2"}
         else:
-            base.provenance = {"provider": "local", "policy": "requirements-2"}
+            base.provenance = {"provider": "local", "method": "rules", "policy": "requirements-2"}
+        for index, criterion in enumerate(base.criteria):
+            source = criterion.source_quote or criterion.text
+            multi_heading = len(re.findall(r"\b(?:what you'll do|what you'll bring|why join us|responsibilities|requirements|benefits|about us)\b", source, re.I)) >= 2
+            if len(source) > 240 or multi_heading:
+                base.criteria[index] = criterion.model_copy(update={"strength": "unclear", "requirement_type": "other", "confidence": "low", "summary_state": "review", "source_match": "review", "basis": "Passage needs review"})
         logging.getLogger(__name__).info("requirements outcome=completed provider=%s model=%s", base.provenance.get("provider"), base.provenance.get("model", "none"))
+        remapped, overrides = _remap_corrections(old_criteria, base.criteria, overrides)
+        base.criteria = remapped
         analysis = _refresh_criterion_summaries(_merge(base, overrides))
         analysis.checklist_version = _hash(json.dumps([analysis.source_hash, [c.model_dump() for c in analysis.criteria]], sort_keys=True))
         now = _now()
@@ -410,6 +478,35 @@ class JobAnalysisRepository:
                 (job_id, analysis.source_hash, json.dumps(analysis.model_dump()), json.dumps(json.loads(existing["detail_overrides_json"] or "{}") if existing else {}), json.dumps(overrides), job_id, now, now),
             )
         return _annotate_saved_criteria(analysis, description)
+
+    def _history(self, job_id: int) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                "INSERT INTO v2_job_analysis_history(job_id, source_hash, analysis_json, overrides_json) SELECT job_id, source_hash, analysis_json, analysis_overrides_json FROM v2_job_analysis WHERE job_id=?",
+                (job_id,),
+            )
+
+    def split_by_headings(self, job_id: int, passage: str):
+        proposed = analyse_job_description(_split_heading_text(passage), job_id)
+        return {"job_id": job_id, "passage": passage, "items": proposed.criteria, "saved": False}
+
+    def confirm_split(self, job_id: int, passage: str, items: list[Criterion]) -> JobAnalysis:
+        current = self.get(job_id)
+        self._history(job_id)
+        criteria = [item for item in current.criteria if _normalised(item.source_quote) != _normalised(passage)] + items
+        return self.update_analysis(job_id, JobAnalysisUpdate(criteria=criteria))
+
+    def ignore_passage(self, job_id: int, passage: str) -> JobAnalysis:
+        current = self.get(job_id)
+        self._history(job_id)
+        criteria = [item.model_copy(update={"ignored": True}) if _normalised(item.source_quote) == _normalised(passage) else item for item in current.criteria]
+        return self.update_analysis(job_id, JobAnalysisUpdate(criteria=criteria))
+
+    def edit_manually(self, job_id: int, passage: str, items: list[Criterion]) -> JobAnalysis:
+        current = self.get(job_id)
+        self._history(job_id)
+        criteria = [item for item in current.criteria if _normalised(item.source_quote) != _normalised(passage)] + items
+        return self.update_analysis(job_id, JobAnalysisUpdate(criteria=criteria))
 
     def update_details(self, job_id: int, values: dict[str, str]) -> dict[str, str]:
         existing = self._record(job_id)

@@ -25,7 +25,13 @@
 - Long or multi-heading flattened passages are retained as low-confidence `unclear` review items rather than being silently assigned Required or Preferred. The saved job description is not rewritten.
 - Heading detection was tightened so words such as `skills` inside an ordinary sentence do not reset the active section. Generic `What You'll Be Doing` content remains excluded from criteria.
 
-Step 3 correction remapping and Step 4 gated-passage API actions were not started in this pass.
+## Stage 1b Steps 3–5
+
+- Step 3 now accepts correction data under `criteria_overrides`, keyed by `source_block_id`. Reanalysis also reads legacy criterion-list overrides. It remaps by block ID first, then exact normalized text, then a conservative small-wording similarity match. Unmapped corrections remain in `unresolved_corrections` with status `needs a decision`.
+- Step 4 adds backend-only actions: `POST /api/jobs/{job_id}/analysis/split-by-headings`, `/confirm-split`, `/ignore-passage`, and `/edit-manually`. Split is proposal-only; the other actions record the prior analysis in `v2_job_analysis_history` before saving. Ignored criteria remain persisted but are marked `ignored` for matching exclusion.
+- Step 5 exported the saved Data3 Systems Engineer job read-only (`id=2`, company `Data3`). Its raw description contains headings and bullets. The current generic analyser produced 8 criteria: two preferred signals and six unclear/unclassified items. The opening role statement and responsibility paragraph are currently gated rather than classified; this is reported for a later parser pass and was not changed to fit this posting.
+- The ASSA ABLOY flattened acceptance check was run through the new split action. Because its stored text has no reliable item boundaries and several headings are flattened into adjacent text, the proposal remains a review-gated passage rather than being forced to the structured 9/4/3/1 grouping. The structured fixture remains the verified 9/4/3/1 result.
+- Focused Step 3/4 tests and the full API suite pass: 57 tests. No UI, suggestions, tailoring, scoring, DOCX, Overview or Jobs work was started.
 
 ## Not yet implemented
 

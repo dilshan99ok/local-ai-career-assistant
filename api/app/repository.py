@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .models import CvSection, JobSummary, KeywordTerm, Measure, RecommendedCv, StudioSnapshot
+from .models import CvLibraryItem, CvSection, JobSummary, KeywordTerm, Measure, RecommendedCv, ResearchFinding, ResearchWorkspace, StudioSnapshot
 from .v1_compat import parse_sections, term_coverage, term_details
 
 
@@ -52,6 +52,51 @@ class V1SnapshotRepository:
         connection.execute("PRAGMA foreign_keys=ON")
         return connection
 
+    def list_cv_library(self) -> list[CvLibraryItem]:
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                "SELECT id, profile_name, target_domain, source_type, source_filename, updated_at, "
+                "CASE WHEN source_file IS NOT NULL AND length(source_file) > 0 THEN 1 ELSE 0 END AS has_source_document "
+                "FROM resume_profiles ORDER BY updated_at DESC, id DESC"
+            ).fetchall()
+        return [CvLibraryItem(
+            id=int(row["id"]), name=str(row["profile_name"] or "Unnamed CV"),
+            target_domain=str(row["target_domain"] or "").strip() or None,
+            source_type=str(row["source_type"] or "").strip() or None,
+            source_filename=str(row["source_filename"] or "").strip() or None,
+            updated_at=str(row["updated_at"] or "").strip() or None,
+            has_source_document=bool(row["has_source_document"]),
+        ) for row in rows]
+
+    def load_research(self, job_id: int) -> ResearchWorkspace:
+        with closing(self._connect()) as connection:
+            tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "company_research" not in tables or "company_research_findings" not in tables:
+                return ResearchWorkspace(job_id=job_id, findings=[])
+            research_columns = {row[1] for row in connection.execute("PRAGMA table_info(company_research)")}
+            findings_columns = {row[1] for row in connection.execute("PRAGMA table_info(company_research_findings)")}
+            job_column = "job_id" if "job_id" in research_columns else "application_id"
+            workspace = connection.execute(
+                f"SELECT official_url, confirmed_at FROM company_research WHERE {job_column}=? ORDER BY updated_at DESC LIMIT 1",
+                (job_id,),
+            ).fetchone()
+            rows = connection.execute(
+                "SELECT id, category, status, proposed_use, approved_use, source_url, page_title, source_passage, retrieved_at "
+                "FROM company_research_findings WHERE job_id=? ORDER BY id",
+                (job_id,),
+            ).fetchall()
+        return ResearchWorkspace(
+            job_id=job_id,
+            official_url=(str(workspace["official_url"] or "").strip() or None) if workspace else None,
+            confirmed_at=(str(workspace["confirmed_at"] or "").strip() or None) if workspace else None,
+            findings=[ResearchFinding(
+                id=int(row["id"]), category=str(row["category"] or "company"), status=str(row["status"] or "candidate"),
+                proposed_use=str(row["proposed_use"] or ""), approved_use=str(row["approved_use"] or "").strip() or None,
+                source_url=str(row["source_url"] or "").strip() or None, page_title=str(row["page_title"] or "").strip() or None,
+                source_passage=str(row["source_passage"] or ""), retrieved_at=str(row["retrieved_at"] or "").strip() or None,
+            ) for row in rows],
+        )
+
     @staticmethod
     def _columns(connection: sqlite3.Connection, table: str) -> set[str]:
         return {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
@@ -65,6 +110,46 @@ class V1SnapshotRepository:
                 if int(review.get("profile_id") or -1) == profile_id
             ),
             None,
+        )
+
+    def _load_v2_recommendation_snapshot(
+        self, connection: sqlite3.Connection, job: sqlite3.Row,
+        application: sqlite3.Row | None, recommendation: sqlite3.Row,
+    ) -> StudioSnapshot:
+        result = json.loads(recommendation["result_json"])
+        selected_id = result.get("selected_profile_id")
+        if selected_id is None:
+            raise RecommendationMissing("The V2 recommendation did not identify a CV.")
+        profile = connection.execute(
+            "SELECT id, profile_name, target_domain, source_filename, source_type, resume_text, skills_json "
+            "FROM resume_profiles WHERE id=?", (int(selected_id),)
+        ).fetchone()
+        if profile is None:
+            raise RecommendedCvUnavailable("The recommended source CV is unavailable.")
+        candidates = result.get("candidates") or []
+        selected = next((item for item in candidates if int(item.get("profile_id", -1)) == int(selected_id)), None)
+        if selected is None:
+            raise RecommendationMissing("The saved V2 recommendation is incomplete.")
+        skills = [dict(row) for row in connection.execute(
+            "SELECT raw_skill, specific_skill FROM job_skills WHERE job_id=?", (int(job["id"]),)
+        ).fetchall()]
+        matched_terms, requested_terms = term_coverage(skills, profile["skills_json"] if "skills_json" in profile.keys() else "[]")
+        keyword_terms = [KeywordTerm.model_validate(item) for item in term_details(skills, profile["skills_json"] if "skills_json" in profile.keys() else "[]")]
+        from .job_analysis import JobAnalysisRepository
+        checklist = JobAnalysisRepository(self.database_path).get(int(job["id"]))
+        stale = bool(checklist.checklist_version and checklist.checklist_version != result.get("checklist_version"))
+        evidence = selected["evidence"]
+        keywords = selected["keywords"]
+        return StudioSnapshot(
+            state="stale" if stale else "ready",
+            job=JobSummary(id=int(job["id"]), title=str(job["job_title"] or "Untitled role"), company=str(job["company"] or "Unknown company"), location=str(job["location"] or "").strip() or None, application_status=(str(application["current_status"] or "").strip() or None) if application else None),
+            recommended_cv=RecommendedCv(id=int(profile["id"]), name=str(profile["profile_name"] or "Unnamed CV"), target_domain=str(profile["target_domain"] or "").strip() or None, source_type=str(profile["source_type"] or "").strip() or None, source_filename=str(profile["source_filename"] or "").strip() or None, explanation=str(result.get("reason") or "")),
+            evidence_measure=Measure(label="Required criteria with CV evidence", value=evidence.get("value"), numerator=evidence.get("numerator"), denominator=evidence.get("denominator"), available=evidence.get("value") is not None and not stale, note="A criterion evidence review is needed for the current checklist."),
+            keyword_measure=Measure(label="Skill coverage · term detection", value=keywords.get("value"), numerator=keywords.get("numerator"), denominator=keywords.get("denominator"), available=bool(keywords.get("denominator")), note="Deterministic term coverage; it does not demonstrate experience."),
+            keyword_terms=keyword_terms,
+            sections=[CvSection.model_validate(section) for section in parse_sections(profile["resume_text"] or "")],
+            warnings=["Check the recommended CV against the current job requirements before applying edits."],
+            review_saved_at=str(recommendation["updated_at"] or "").strip() or None,
         )
 
     def load_studio_snapshot(self, job_id: int) -> StudioSnapshot:
@@ -84,6 +169,13 @@ class V1SnapshotRepository:
                 "FROM applications WHERE job_id = ? ORDER BY id DESC LIMIT 1",
                 (job_id,),
             ).fetchone()
+
+            v2_recommendation = connection.execute(
+                "SELECT result_json, updated_at FROM v2_cv_recommendations WHERE job_id=?",
+                (job_id,),
+            ).fetchone()
+            if v2_recommendation is not None:
+                return self._load_v2_recommendation_snapshot(connection, job, application, v2_recommendation)
 
             recommendation = connection.execute(
                 "SELECT profile_id, context_hash, result_json, created_at "
