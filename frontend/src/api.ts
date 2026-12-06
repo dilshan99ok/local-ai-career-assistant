@@ -65,7 +65,8 @@ async function readError(
 ): Promise<StudioApiError> {
   try {
     const payload = (await response.json()) as ApiError;
-    return new StudioApiError(payload.code, payload.message);
+    const detail = (payload as ApiError & { detail?: string }).detail;
+    return new StudioApiError(response.status === 409 ? "REMINDER_CONFLICT" : payload.code, payload.message || detail || fallbackMessage);
   } catch {
     return new StudioApiError("REQUEST_FAILED", fallbackMessage);
   }
@@ -115,6 +116,9 @@ export function markFollowedUp(id: number, expectedDate: string): Promise<Applic
 export function removeFollowUp(id: number, expectedDate: string): Promise<Application> {
   return jsonRequest<Application>(`/api/applications/${id}/follow-up?expected_date=${encodeURIComponent(expectedDate)}`, { method: "DELETE" });
 }
+
+export function setReminder(id: number): Promise<Application> { return jsonRequest<Application>(`/api/applications/${id}/reminder`, { method: "POST" }); }
+export function removeReminder(id: number): Promise<Application> { return jsonRequest<Application>(`/api/applications/${id}/reminder`, { method: "DELETE" }); }
 
 export async function deleteApplication(id: number): Promise<void> {
   const response = await fetchWithTimeout(`/api/applications/${id}`, { method: "DELETE" });

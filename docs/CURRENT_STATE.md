@@ -20,6 +20,8 @@
 
 - Task 4 Part A reminder rules now use five business days, date-only configured-local dates, injectable date providers, reminder states, status stop/clear behavior, reversible set/remove actions, and validated custom reminder dates. Existing reminder dates are preserved without backfill.
 
+- Task 4 Part B adds shared reminder controls to Overview and Applications, including weekday due labels, change-date and set/remove actions, stale-date conflict refreshes, and explicit active/removed/stopped states.
+
 - Separate sibling Git repository with React + TypeScript and FastAPI.
 - Independent environment-based configuration.
 - Guard that refuses the live v1 database path.

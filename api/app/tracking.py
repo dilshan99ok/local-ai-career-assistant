@@ -15,7 +15,7 @@ def _now() -> str:
 
 
 def _today_in_configured_timezone() -> date:
-    zone = os.getenv("AIJA_APP_TIMEZONE", "Australia/Sydney")
+    zone = os.getenv("AIJA_APP_TIMEZONE", "Australia/Melbourne")
     try:
         return datetime.now(ZoneInfo(zone)).date()
     except ZoneInfoNotFoundError:

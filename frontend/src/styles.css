@@ -170,6 +170,17 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .attention-row .compact-actions { display: flex; justify-content: flex-end; gap: 8px; white-space: nowrap; }
 .compact-actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
 .compact-actions .button { padding: 7px 9px; font-size: .78rem; }
+.reminder-controls { position: relative; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.reminder-menu-wrap { position: relative; }
+.reminder-menu { position: absolute; z-index: 3; right: 0; top: calc(100% + 4px); display: grid; min-width: 150px; padding: 5px; border: 1px solid var(--border); border-radius: 8px; background: #FFFFFF; box-shadow: 0 8px 22px rgba(31,41,55,.14); }
+.reminder-menu button { border: 0; background: transparent; text-align: left; padding: 8px; color: #1F2937; cursor: pointer; }
+.reminder-menu button:hover, .reminder-menu button:focus-visible { background: var(--accent-soft); color: var(--accent); }
+.reminder-popover, .reminder-confirm { position: absolute; z-index: 4; right: 0; top: calc(100% + 6px); display: grid; gap: 8px; min-width: 250px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: #FFFFFF; box-shadow: 0 8px 22px rgba(31,41,55,.14); white-space: normal; }
+.reminder-popover label { display: grid; gap: 4px; font-weight: 700; }
+.reminder-popover p { margin: 0; display: grid; gap: 3px; }
+.reminder-weekend { color: var(--warning); font-weight: 700; }
+.reminder-undo, .reminder-message { color: var(--muted); font-size: .8rem; }
+.reminder-message { color: var(--danger); }
 .bar-list { display: grid; gap: 0; }
 .bar-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) 28px; align-items: center; gap: 12px; margin: 10px 0; }
 .bar-row__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

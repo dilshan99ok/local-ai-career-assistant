@@ -17,7 +17,7 @@ describe("Jobs table formatting", () => {
     const date = new Date(`${today}T00:00:00`);
     const offset = (days: number) => { const value = new Date(`${today}T12:00:00Z`); value.setUTCDate(value.getUTCDate() + days); return value.toISOString().slice(0, 10); };
     expect(dueLabel(today)).toBe("Due today");
-    expect(dueLabel(offset(-2))).toBe("Overdue by 2 days");
+    expect(dueLabel(offset(-2))).toMatch(/^Overdue by 2 days \(/);
     expect(dueLabel(offset(5))).toMatch(/^In 5 days \(/);
   });
 });

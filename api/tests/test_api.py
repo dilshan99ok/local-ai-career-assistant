@@ -270,6 +270,18 @@ class ApiTestCase(unittest.TestCase):
             self.assertEqual(set_again.status_code, 200)
             self.assertEqual(set_again.json()["reminder_state"], "active")
 
+    def test_stale_follow_up_returns_conflict(self) -> None:
+        build_database(self.database)
+        ensure_v2_schema(self.database)
+        connection = sqlite3.connect(self.database)
+        connection.execute("INSERT INTO v2_applications (job_id, company, job_title, current_status, follow_up_date, created_at, updated_at) VALUES (1, 'Example Health', 'Support Engineer', 'Applied', '2026-12-03', '2026-12-01', '2026-12-01')")
+        connection.commit(); connection.close()
+        with self.client() as client:
+            application_id = client.get("/api/applications").json()[0]["id"]
+            response = client.post(f"/api/applications/{application_id}/follow-up", params={"expected_date": "2026-12-02"})
+            self.assertEqual(response.status_code, 409)
+            self.assertIn("reminder changed", response.json()["detail"])
+
     def test_url_failure_preserves_intake_and_uses_paste_fallback(self) -> None:
         build_database(self.database)
 

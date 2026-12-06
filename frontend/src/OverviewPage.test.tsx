@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BarRow, OverviewPage, barWidth } from "./Dashboard";
+import { ApplicationsPage, BarRow, OverviewPage, ReminderControls, barWidth } from "./Dashboard";
 
 const summary = (attention = true) => ({
   counts: { saved_jobs: 35, active_applications: 3, interviews: 1, followups_due: 2 },
@@ -34,9 +34,9 @@ describe("Overview summary", () => {
     expect(screen.getByText("Add contact")).toBeInTheDocument();
     expect(screen.getAllByText("No recruiter saved").length).toBeGreaterThan(0);
     expect(screen.getByText("Follow-ups due").previousElementSibling).toHaveTextContent("2");
-    expect(screen.getByText("Overdue by 2 days")).toBeInTheDocument();
+    expect(screen.getByText(/Overdue by 2 days/)).toBeInTheDocument();
     expect(screen.getByText("Due today")).toBeInTheDocument();
-    expect(screen.getByText("In 3 days (10 Dec)")).not.toHaveClass("attention-date--due");
+    expect(screen.getByText(/In 3 days \(Thu 10 Dec\)/)).not.toHaveClass("attention-date--due");
     expect(screen.getAllByRole("img").slice(0, 5).map((item) => item.getAttribute("aria-label"))).toEqual(["Saved, 1", "Applied, 1", "Interview, 1", "Offer, 0", "Rejected, 0"]);
     expect(screen.getByRole("img", { name: "Saved, 1" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Applied, 1" })).toBeInTheDocument();
@@ -103,6 +103,39 @@ describe("Overview summary", () => {
     expect(open).not.toHaveClass("plain-link");
     const addContact = screen.getByRole("link", { name: "Add contact" });
     expect(addContact).not.toHaveClass("button");
+  });
+
+  it("opens the reminder menu, supports date editing, weekend notes, and conflict refresh", async () => {
+    const onConflict = vi.fn();
+    render(<ReminderControls applicationId={11} followUpDate="2026-12-05" reminderState="active" onChanged={vi.fn()} onConflict={onConflict} />);
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByRole("menuitem", { name: "Change date" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Change date" }));
+    fireEvent.change(screen.getByLabelText("Follow-up date"), { target: { value: "2026-12-06" } });
+    expect(screen.getByText("This is a Sunday")).toBeInTheDocument();
+
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ detail: "This reminder changed. Refresh and try again." }), { status: 409 }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark followed up" }));
+    await waitFor(() => expect(screen.getByText("This reminder changed, refreshing")).toBeInTheDocument());
+    expect(onConflict).toHaveBeenCalled();
+  });
+
+  it("shows active, removed, and stopped reminder states on Applications", async () => {
+    vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) => {
+      if (String(input).startsWith("/api/applications")) return Promise.resolve(new Response(JSON.stringify([
+        { id: 1, job_id: 1, company: "A", job_title: "Active", current_status: "Applied", follow_up_date: "2026-12-10", reminder_state: "active", contact_name: null, contact_role: null, contact_email: null, contact_phone: null, notes: null, date_applied: null, created_at: "", updated_at: "" },
+        { id: 2, job_id: 2, company: "B", job_title: "Removed", current_status: "Applied", follow_up_date: null, reminder_state: "removed", contact_name: null, contact_role: null, contact_email: null, contact_phone: null, notes: null, date_applied: null, created_at: "", updated_at: "" },
+        { id: 3, job_id: 3, company: "C", job_title: "Stopped", current_status: "Offer", follow_up_date: null, reminder_state: "stopped", contact_name: null, contact_role: null, contact_email: null, contact_phone: null, notes: null, date_applied: null, created_at: "", updated_at: "" },
+      ]), { status: 200 }));
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    });
+    render(<ApplicationsPage />);
+    expect(await screen.findByText(/In .*\(Thu 10 Dec\)/)).toBeInTheDocument();
+    expect(screen.getByText("No reminder")).toBeInTheDocument();
+    expect(screen.getAllByText("Reminders stopped")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "More" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Set reminder" })).toBeInTheDocument();
   });
 
   it("refetches the summary after marking followed up and shows the empty state", async () => {

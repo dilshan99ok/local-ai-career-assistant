@@ -134,3 +134,9 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Routes for the UI: `PATCH /api/applications/{application_id}` accepts `{ "follow_up_date": "YYYY-MM-DD" }` plus the existing application fields and rejects invalid dates with 422; `POST /api/applications/{application_id}/follow-up?expected_date=YYYY-MM-DD` marks the current reminder followed up and schedules the next five-business-day reminder; `DELETE /api/applications/{application_id}/follow-up?expected_date=YYYY-MM-DD` removes it; `POST /api/applications/{application_id}/reminder` sets a five-business-day reminder from today; `DELETE /api/applications/{application_id}/reminder` removes the current reminder. All return the updated application.
 - Tests print/verify: Sat 2026-12-05 → Fri 2026-12-11; Sun 2026-12-06 → Fri 2026-12-11; Mon 2026-12-07 → Mon 2026-12-14; Wed 2026-12-09 → Wed 2026-12-16; Fri 2026-12-11 → Fri 2026-12-18; zero days, month/year boundaries and optional holidays are covered. Verification: API 71 passed, frontend 24 passed, build passed.
 
+## Task 4 Part B — Reminder UI
+
+- Step 0: the legacy DELETE follow-up route and DELETE reminder route share removal behavior; PATCH dates activate reminders; local today now defaults to `Australia/Melbourne`; stale follow-up dates return HTTP 409 with a refresh-safe message.
+- Overview and Applications now share reminder controls: Mark followed up, keyboard-accessible More menu, Change date with weekday/weekend/past-date feedback, five-business-day shortcut, confirmation before removal, Set reminder, and active/removed/stopped labels. Due labels include weekdays everywhere through the shared helper.
+- Added frontend coverage for menu/date/weekend/conflict behavior and Applications reminder states. Verification: API 73 passed, frontend 26 passed, build passed. Browser verification remains outstanding.
+

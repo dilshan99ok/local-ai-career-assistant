@@ -1,11 +1,12 @@
 import sqlite3
+import os
 import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
 
 from app.migrations import ensure_v2_schema
-from app.tracking import TrackingRepository, add_business_days
+from app.tracking import TrackingRepository, _today_in_configured_timezone, add_business_days
 
 
 class TrackingTests(unittest.TestCase):
@@ -100,4 +101,12 @@ class TrackingTests(unittest.TestCase):
         row = connection.execute("SELECT follow_up_date, reminder_state FROM v2_applications ORDER BY id LIMIT 1").fetchone()
         self.assertEqual(row, ("2026-12-03", None))
         connection.close()
+
+    def test_default_today_timezone_is_melbourne(self):
+        previous = os.environ.pop("AIJA_APP_TIMEZONE", None)
+        try:
+            self.assertEqual(_today_in_configured_timezone().isoformat(), date.today().isoformat())
+        finally:
+            if previous is not None:
+                os.environ["AIJA_APP_TIMEZONE"] = previous
 

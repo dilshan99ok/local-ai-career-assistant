@@ -150,6 +150,9 @@ def create_app(
 
     @app.post("/api/applications/{application_id}/follow-up", response_model=Application)
     def mark_followed_up(application_id: int, request: Request, expected_date: str) -> Application:
+        current = request.app.state.tracking.get(application_id)
+        if (current.follow_up_date or "") != (expected_date or ""):
+            raise HTTPException(status_code=409, detail="This reminder changed. Refresh and try again.")
         return request.app.state.tracking.mark_followed_up(application_id, expected_date)
 
     @app.delete("/api/applications/{application_id}/follow-up", response_model=Application)

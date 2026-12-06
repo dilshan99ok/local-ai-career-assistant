@@ -115,6 +115,7 @@ export type Application = {
   current_status: string;
   date_applied: string | null;
   follow_up_date: string | null;
+  reminder_state?: "active" | "removed" | "stopped" | null;
   contact_name: string | null;
   contact_role: string | null;
   contact_email: string | null;
