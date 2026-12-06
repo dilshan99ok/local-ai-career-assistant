@@ -328,7 +328,12 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .jobs-table tbody tr:hover, .jobs-table tbody tr:focus-visible { background: #F0FDFA; outline: none; }
 .jobs-table tbody tr:last-child td { border-bottom: 0; }
 .jobs-table td:first-child { min-width: 280px; white-space: normal; }
-.jobs-table th:nth-child(6), .jobs-table td:nth-child(6) { display: none; }
+.jobs-table th, .jobs-table td { white-space: nowrap; }
+.jobs-table th:first-child, .jobs-table td:first-child { white-space: normal; }
+.state-conflict-chip { display: inline-block; margin-left: 8px; padding: 2px 6px; border-radius: 999px; color: #92400e; background: #fef3c7; font-size: .72rem; font-weight: 700; white-space: nowrap; }
+.table-sort-button { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; font-weight: inherit; cursor: pointer; }
+.table-sort-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.jobs-pager { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 16px; color: var(--muted); font-size: .85rem; }
 .jobs-table td:first-child strong, .jobs-table td:first-child span { display: block; }
 .jobs-table td:first-child span { margin-top: 2px; color: var(--muted); }
 .status-chip--saved { color: #374151; background: #E5E7EB; border-color: #D1D5DB; }

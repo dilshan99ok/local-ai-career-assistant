@@ -68,3 +68,19 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Jobs status-filter options are now the fixed status vocabulary rather than being derived from only the current page. No dropdown silently loses values because of pagination.
 - `ApplicationsPage`, job detail, Tailor CV and Research do not consume the list endpoint for their data.
 - Added `docs/visual-check.md` because browser inspection was unavailable.
+
+## Stage 2 Jobs-only helper pass
+
+- Commits created before this pass: `ee8d86d` (Stage 1b follow-up), `67f5b81` (Stage 2 backend), `61f902e` (Stage 2 frontend), and `c990f2e` (documentation/other).
+- The Jobs table no longer renders a Contact column. Contact data remains available on job detail responses.
+- Jobs formatting now has shared location, short-date and due-label helpers. Locations remove country/region words, dates avoid unnecessary years, and missing values use muted presentation.
+- Focused frontend formatting tests pass. The Fit column remains because the current list model carries a nullable `fit` value; no default score is generated. Current records without saved fit data display `Not reviewed`.
+- Not implemented in this pass: URL-synchronised Jobs filters, sortable clickable table headers/arrows, and the pager UI. The backend pagination remains available and Jobs table behavior was otherwise preserved.
+- Browser verification remains unavailable; use `docs/visual-check.md` for the required screenshot state.
+
+## Stage 2 Task 1b — Jobs page finished
+
+- Pager, URL query state, debounced search, filter reset, sortable Job/Added/Next follow-up headers, keyboard row navigation and filtered empty state are implemented.
+- Contact and Fit columns are removed from the Jobs table. Fit column returns once best CV score is exposed on the jobs list.
+- State-conflict chips include detected and stored state values in a keyboard-focusable tooltip.
+- Full API suite: 62 passed. Frontend suite: 15 passed. Production build passed. Browser verification was unavailable.

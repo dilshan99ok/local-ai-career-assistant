@@ -101,61 +101,103 @@ function PageError({ error, retry }: { error: string; retry?: () => void }) {
 }
 
 export function JobsPage() {
+  const pageSize = 25;
+  const readQuery = () => new URLSearchParams(window.location.search);
+  const initial = readQuery();
   const [jobs, setJobs] = useState<JobListItem[] | null>(null);
   const [total, setTotal] = useState(0);
-  const [search, setSearch] = useState(() => sessionStorage.getItem("jobs.search") ?? "");
-  const [state, setState] = useState(() => sessionStorage.getItem("jobs.state") ?? "");
-  const [workMode, setWorkMode] = useState(() => sessionStorage.getItem("jobs.workMode") ?? "");
-  const [status, setStatus] = useState(() => sessionStorage.getItem("jobs.status") ?? "");
-  const [sort, setSort] = useState(() => sessionStorage.getItem("jobs.sort") ?? "date");
-  const [field, setField] = useState(() => sessionStorage.getItem("jobs.field") ?? "");
+  const [search, setSearch] = useState(initial.get("search") || "");
+  const [state, setState] = useState(initial.get("state") || "");
+  const [workMode, setWorkMode] = useState(initial.get("work_mode") || "");
+  const [field, setField] = useState(initial.get("field") || "");
+  const [status, setStatus] = useState(initial.get("status") || "");
+  const [sort, setSort] = useState(initial.get("sort") || "date");
+  const [page, setPage] = useState(Number(initial.get("page") || "1"));
   const [error, setError] = useState<string | null>(null);
   const requestRef = useRef<AbortController | null>(null);
-  const reload = () => {
+  const writeQuery = (next: Record<string, string>, reset = false) => {
+    const query = new URLSearchParams(window.location.search);
+    Object.entries(next).forEach(([key, value]) => value ? query.set(key, value) : query.delete(key));
+    if (reset) query.delete("page");
+    const target = query.toString() ? `/jobs?${query.toString()}` : "/jobs";
+    window.history.pushState({}, "", target);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  };
+  useEffect(() => {
+    const sync = () => {
+      const query = readQuery();
+      setSearch(query.get("search") || ""); setState(query.get("state") || ""); setWorkMode(query.get("work_mode") || "");
+      setField(query.get("field") || ""); setStatus(query.get("status") || ""); setSort(query.get("sort") || "date"); setPage(Number(query.get("page") || "1"));
+    };
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const querySearch = readQuery().get("search") || "";
+      if (querySearch !== search) writeQuery({ search }, true);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+  useEffect(() => {
     requestRef.current?.abort();
     const controller = new AbortController();
-    requestRef.current = controller;
-    setError(null); setJobs(null);
-    Object.entries({search, state, workMode, status, sort, field}).forEach(([key,value]) => sessionStorage.setItem("jobs." + key, value));
-    loadJobs({ search, state, work_mode: workMode, status, sort, field }, controller.signal)
+    requestRef.current = controller; setJobs(null); setError(null);
+    loadJobs({ search, state, work_mode: workMode, field, status, sort, page, page_size: pageSize }, controller.signal)
       .then((result) => { if (!controller.signal.aborted) { setJobs(result.items); setTotal(result.total); } })
       .catch((reason: unknown) => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Jobs could not be loaded."); });
+    return () => { controller.abort(); };
+  }, [search, state, workMode, field, status, sort, page]);
+  const active = !!(search || state || workMode || field || status || sort !== "date");
+  const clear = () => { window.history.pushState({}, "", "/jobs"); window.dispatchEvent(new PopStateEvent("popstate")); };
+  const changeFilter = (key: string, value: string) => writeQuery({ [key]: value }, true);
+  const changeSort = (key: string) => {
+    const next = sort === key ? (readQuery().get("direction") === "asc" ? "desc" : "asc") : "asc";
+    writeQuery({ sort: key, direction: next }, true);
   };
-  useEffect(() => { reload(); return () => requestRef.current?.abort(); }, [search, state, workMode, status, sort, field]);
-  useEffect(() => {
-    if (!jobs) return;
-    const scroll = sessionStorage.getItem("jobs.scroll");
-    if (scroll) { window.scrollTo(0, Number(scroll)); sessionStorage.removeItem("jobs.scroll"); }
-  }, [jobs]);
-  if (error) return <main className="page-shell"><PageError error={error} retry={reload} /></main>;
+  if (error) return <main className="page-shell"><PageError error={error} retry={() => window.location.reload()} /></main>;
   if (!jobs) return <PageStatus label="Loading jobs" />;
   return <main className="page-shell dashboard-page">
     <section className="page-heading"><div><h1>Jobs</h1></div><button className="button button--primary" onClick={() => navigate("/jobs/new")}>Add job</button></section>
-    <div className="list-controls"><input aria-label="Search jobs" placeholder="Search title, company or location" value={search} onChange={(event) => setSearch(event.target.value)} /><select aria-label="Filter state" value={state} onChange={(event) => setState(event.target.value)}><option value="">All states</option>{["ACT", "NSW", "NT", "QLD", "SA", "TAS", "VIC", "WA", "Unknown"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter work arrangement" value={workMode} onChange={(event) => setWorkMode(event.target.value)}><option value="">All arrangements</option>{["On-site", "Hybrid", "Remote", "Unclear", "Unknown"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter field" value={field} onChange={(event) => setField(event.target.value)}><option value="">All fields</option>{["Networking", "Cloud", "Cybersecurity", "IT Support", "Other"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter application status" value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All statuses</option>{["Saved", "Applied", "In progress", "Interview", "Offer", "Rejected", "Withdrawn", "Archived", "Not started"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Sort jobs" value={sort} onChange={(event) => setSort(event.target.value)}><option value="date">Newest</option><option value="title">Title</option><option value="company">Company</option><option value="follow_up">Follow-up</option></select>{(search || state || workMode || status || field) && <button className="button button--quiet" onClick={() => { setSearch(""); setState(""); setWorkMode(""); setStatus(""); setField(""); }}>Clear filters</button>}</div>
+    <div className="list-controls"><input aria-label="Search jobs" placeholder="Search title, company or location" value={search} onChange={(event) => setSearch(event.target.value)} /><select aria-label="Filter state" value={state} onChange={(event) => changeFilter("state", event.target.value)}><option value="">All states</option>{["ACT", "NSW", "NT", "QLD", "SA", "TAS", "VIC", "WA", "Unknown"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter work arrangement" value={workMode} onChange={(event) => changeFilter("work_mode", event.target.value)}><option value="">All arrangements</option>{["On-site", "Hybrid", "Remote", "Unclear", "Unknown"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter field" value={field} onChange={(event) => changeFilter("field", event.target.value)}><option value="">All fields</option>{["Networking", "Cloud", "Cybersecurity", "IT Support", "Other"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter application status" value={status} onChange={(event) => changeFilter("status", event.target.value)}><option value="">All statuses</option>{["Saved", "Applied", "In progress", "Interview", "Offer", "Rejected", "Withdrawn", "Archived", "Not started"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Sort jobs" value={sort} onChange={(event) => changeSort(event.target.value)}><option value="date">Newest</option><option value="title">Title</option><option value="follow_up">Follow-up</option></select>{active && <button className="button button--quiet" onClick={clear}>Clear filters</button>}</div>
     <p className="muted result-count">{total} matching job{total === 1 ? "" : "s"}</p>
-    {jobs.length === 0 ? <section className="empty-state jobs-empty"><h2>No jobs yet</h2><p>Add a job URL or paste a description to get started.</p><button className="button button--primary" onClick={() => navigate("/jobs/new")}>Add your first job</button></section> :
-      <div className="jobs-table-wrap"><table className="jobs-table"><thead><tr><th>Job</th><th>Field</th><th>Location</th><th>Arrangement</th><th>Status</th><th>Contact</th><th>Added</th><th>Fit</th><th>Next follow-up</th></tr></thead><tbody>{jobs.map((job) => { const contact = shortContact(job); return <tr key={job.id} tabIndex={0} onClick={() => { sessionStorage.setItem("jobs.scroll", String(window.scrollY)); navigate(`/jobs/${job.id}`); }} onKeyDown={(event) => { if (event.key === "Enter") navigate(`/jobs/${job.id}`); }}><td><strong>{job.title}</strong><span>{job.company}</span></td><td>{job.field || "—"}</td><td>{job.location || "Unknown"}{job.state_territory ? `, ${job.state_territory}` : ""}{job.state_conflict && <span className="muted"> · review state</span>}</td><td>{job.work_mode || "Unknown"}</td><td><span className={`status-chip status-chip--${(job.application_status || "Saved").toLowerCase().replace(/\s+/g, "-")}`}>{job.application_status || "Saved"}</span></td><td>{contact.length ? contact.map((value) => <span key={value}>{value}</span>) : <span className="muted">—</span>}</td><td>{job.date_added ? formatDate(job.date_added) : <span className="muted">—</span>}</td><td>{job.fit || <span className="muted">Not reviewed</span>}</td><td>{job.follow_up_date ? dueLabel(job.follow_up_date) : <span className="muted">—</span>}</td></tr>; })}</tbody></table></div>}
+    {jobs.length === 0 ? active ? <section className="empty-state jobs-empty"><h2>No jobs match these filters</h2><button className="button button--quiet" onClick={clear}>Clear filters</button></section> : <section className="empty-state jobs-empty"><h2>No jobs yet</h2><p>Add a job URL or paste a description to get started.</p><button className="button button--primary" onClick={() => navigate("/jobs/new")}>Add your first job</button></section> : <JobsTable jobs={jobs} sort={sort} direction={readQuery().get("direction") || "asc"} onSort={changeSort} />}
+    {total > pageSize && <nav className="jobs-pager" aria-label="Jobs pages"><button className="button" disabled={page <= 1} onClick={() => writeQuery({ page: String(page - 1) })}>Previous</button><span>Showing {Math.min((page - 1) * pageSize + 1, total)} to {Math.min(page * pageSize, total)} of {total}</span><button className="button" disabled={page * pageSize >= total} onClick={() => writeQuery({ page: String(page + 1) })}>Next</button></nav>}
   </main>;
 }
 
-function formatDate(value: string | null) {
-  if (!value) return "Not scheduled";
+function JobsTable({ jobs, sort, direction, onSort }: { jobs: JobListItem[]; sort: string; direction: string; onSort: (key: string) => void }) {
+  const header = (label: string, key?: string) => key ? <button className="table-sort-button" onClick={() => onSort(key)} aria-sort={sort === key ? (direction === "asc" ? "ascending" : "descending") : "none"}>{label}{sort === key && <span aria-hidden="true">{direction === "asc" ? " ↑" : " ↓"}</span>}</button> : label;
+  return <div className="jobs-table-wrap"><table className="jobs-table"><thead><tr><th>{header("Job", "title")}</th><th>Field</th><th>Location</th><th>Arrangement</th><th>Status</th><th>{header("Added", "date")}</th><th>{header("Next follow-up", "follow_up")}</th></tr></thead><tbody>{jobs.map((job) => { const location = formatJobLocation(job); return <tr key={job.id} tabIndex={0} onClick={() => navigate(`/jobs/${job.id}`)} onKeyDown={(event) => { if (event.key === "Enter") navigate(`/jobs/${job.id}`); }}><td><strong>{job.title}</strong><span>{job.company}</span></td><td>{job.field || <span className="muted">—</span>}</td><td>{location.label}{job.state_conflict && <span className="state-conflict-chip" tabIndex={0} title={`Location says ${location.detected || "a different state"}, saved state is ${job.state_territory || "unknown"}`}>Check state</span>}</td><td>{job.work_mode || <span className="muted">Unknown</span>}</td><td><span className={`status-chip status-chip--${(job.application_status || "Saved").toLowerCase().replace(/\s+/g, "-")}`}>{job.application_status || "Saved"}</span></td><td>{job.date_added ? formatDate(job.date_added) : <span className="muted">—</span>}</td><td>{job.follow_up_date ? dueLabel(job.follow_up_date) : <span className="muted">None</span>}</td></tr>; })}</tbody></table></div>;
+}
+
+export function formatJobLocation(job: JobListItem) {
+  const raw = (job.location || "").trim();
+  const state = (job.state_territory || "").trim().toUpperCase();
+  const cleaned = raw.replace(/,?\s*(Australia|Oceania)\b/gi, "").replace(/\s*,\s*/g, ", ").trim();
+  const city = cleaned.split(",").map((part) => part.trim()).filter(Boolean)[0] || raw || "Unknown";
+  const detected = /\b(ACT|NSW|NT|QLD|SA|TAS|VIC|WA|Australian Capital Territory|New South Wales|Northern Territory|Queensland|South Australia|Tasmania|Victoria|Western Australia)\b/i.exec(raw)?.[1] || "";
+  return { city, label: state ? `${city} ${state}` : city, detected };
+}
+
+export function formatDate(value: string | null) {
+  if (!value) return "—";
   const parsed = new Date(`${value}T00:00:00`);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
+  if (Number.isNaN(parsed.getTime())) return value;
+  const currentYear = new Date().getFullYear();
+  return parsed.toLocaleDateString("en-AU", { day: "numeric", month: "short", ...(parsed.getFullYear() !== currentYear ? { year: "numeric" } : {}) });
 }
 
-function shortContact(job: JobListItem) {
-  const name = job.contact_name || "";
-  const role = job.contact_role ? ` · ${job.contact_role}` : "";
-  const email = job.contact_email || "";
-  const phone = job.contact_phone || "";
-  return [name + role, email, phone].filter(Boolean);
-}
-
-function dueLabel(value: string | null) {
-  if (!value) return "No reminder";
+export function dueLabel(value: string | null) {
+  if (!value) return "None";
   const today = todayInConfiguredTimezone();
-  return value < today ? `${formatDate(value)} · Overdue` : value === today ? `${formatDate(value)} · Follow up today` : `${formatDate(value)} · Upcoming`;
+  const start = new Date(`${today}T00:00:00`);
+  const due = new Date(`${value}T00:00:00`);
+  const days = Math.round((start.getTime() - due.getTime()) / 86400000);
+  if (value < today) return `Overdue by ${Math.max(1, days)} days`;
+  if (value === today) return "Due today";
+  const until = Math.round((due.getTime() - start.getTime()) / 86400000);
+  return `In ${Math.max(1, until)} days (${formatDate(value)})`;
 }
 
 const configuredTimeZone = import.meta.env.VITE_APP_TIMEZONE || "Australia/Sydney";
@@ -433,3 +475,11 @@ export function JobDetailPage({ jobId }: { jobId: number }) {
     {descriptionCorrection && !descriptionCorrection.accepted && <section className="detail-card correction-card"><div className="detail-card__heading"><div><h2>Review a cleaned description</h2><p className="muted">The saved original is unchanged. Accept only if the proposed version contains this role and no unrelated listings.</p></div><button className="button button--primary" onClick={acceptCorrection}>Accept correction</button></div><details><summary>Compare proposed version</summary><div className="correction-comparison"><div><strong>Saved original</strong><p>{descriptionCorrection.original_text}</p></div><div><strong>Proposed cleaned version</strong><p>{descriptionCorrection.candidate_text}</p></div></div></details></section>}
     <section className="detail-card"><div className="detail-card__heading"><h2>Job description</h2></div><details className="job-description-disclosure"><summary>View saved description</summary><p className="job-description">{job.raw_description || "No description was saved."}</p></details></section></main>;
 }
+
+
+
+
+
+
+
+
