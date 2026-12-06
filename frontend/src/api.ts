@@ -1,4 +1,4 @@
-import type { ApiError, StudioSnapshot, TailoringDraft } from "./types";
+import type { ApiError, Application, ApplicationUpdate, CvLibraryItem, DescriptionCorrection, JobAnalysis, JobAnalysisUpdate, JobDetail, JobIntake, JobIntakeUpdate, JobListResponse, ResearchWorkspace, StudioSnapshot, TailoringDraft } from "./types";
 
 export class StudioApiError extends Error {
   code: string;
@@ -9,8 +9,39 @@ export class StudioApiError extends Error {
   }
 }
 
+// Keep an unavailable local API from making actions look inert for too long.
+export const API_REQUEST_TIMEOUT_MS = 5_000;
+
+async function fetchWithTimeout(url: string, init?: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const externalSignal = init?.signal;
+  const forwardAbort = () => controller.abort(externalSignal?.reason);
+  if (externalSignal?.aborted) forwardAbort();
+  else externalSignal?.addEventListener("abort", forwardAbort, { once: true });
+  const analysisRequest = init?.method === "POST" && /\/(analysis|confirm)$/.test(url);
+  const timeout = globalThis.setTimeout(() => controller.abort("timeout"), analysisRequest ? 60_000 : API_REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (error) {
+    if (externalSignal?.aborted) throw error;
+    if (controller.signal.aborted) {
+      throw new StudioApiError(
+        "API_TIMEOUT",
+        "The v2 API did not respond. Check that the API is running, then try again.",
+      );
+    }
+    throw new StudioApiError(
+      "API_UNAVAILABLE",
+      "The v2 API could not be reached. Check that the API is running, then try again.",
+    );
+  } finally {
+    globalThis.clearTimeout(timeout);
+    externalSignal?.removeEventListener("abort", forwardAbort);
+  }
+}
+
 export async function loadStudio(jobId: number): Promise<StudioSnapshot> {
-  const response = await fetch(`/api/jobs/${jobId}/studio`, {
+  const response = await fetchWithTimeout(`/api/jobs/${jobId}/studio`, {
     headers: { Accept: "application/json" },
   });
   if (!response.ok) {
@@ -28,24 +59,131 @@ export async function loadStudio(jobId: number): Promise<StudioSnapshot> {
   return (await response.json()) as StudioSnapshot;
 }
 
-async function readError(response: Response): Promise<StudioApiError> {
+async function readError(
+  response: Response,
+  fallbackMessage = "The request could not be completed.",
+): Promise<StudioApiError> {
   try {
     const payload = (await response.json()) as ApiError;
     return new StudioApiError(payload.code, payload.message);
   } catch {
-    return new StudioApiError("REQUEST_FAILED", "The tailoring draft could not be updated.");
+    return new StudioApiError("REQUEST_FAILED", fallbackMessage);
   }
 }
 
+async function jsonRequest<T>(
+  url: string,
+  init?: RequestInit,
+  fallbackMessage = "The request could not be completed.",
+): Promise<T> {
+  const response = await fetchWithTimeout(url, {
+    ...init,
+    headers: { Accept: "application/json", ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers },
+  });
+  if (!response.ok) throw await readError(response, fallbackMessage);
+  return (await response.json()) as T;
+}
+
+export function loadJobs(params: { search?: string; state?: string; work_mode?: string; status?: string; sort?: string; field?: string; page?: number; page_size?: number } = {}, signal?: AbortSignal): Promise<JobListResponse> {
+  const query = new URLSearchParams(); Object.entries(params).forEach(([key, value]) => { if (value) query.set(key, String(value)); });
+  return jsonRequest<JobListResponse>(`/api/jobs${query.size ? `?${query.toString()}` : ""}`, { signal });
+}
+
+export function loadCvLibrary(): Promise<CvLibraryItem[]> { return jsonRequest<CvLibraryItem[]>("/api/cvs"); }
+export function loadResearch(jobId: number): Promise<ResearchWorkspace> { return jsonRequest<ResearchWorkspace>(`/api/jobs/${jobId}/research`); }
+
+export function loadApplications(params: { search?: string; status?: string; sort?: string } = {}, signal?: AbortSignal): Promise<Application[]> {
+  const query = new URLSearchParams();
+  if (params.search) query.set("search", params.search);
+  if (params.status) query.set("status", params.status);
+  if (params.sort) query.set("sort", params.sort);
+  return jsonRequest<Application[]>(`/api/applications${query.size ? `?${query.toString()}` : ""}`, { signal });
+}
+
+export function loadApplication(id: number): Promise<Application> { return jsonRequest<Application>(`/api/applications/${id}`); }
+
+export function updateApplication(id: number, payload: ApplicationUpdate): Promise<Application> {
+  return jsonRequest<Application>(`/api/applications/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
+}
+
+export function markFollowedUp(id: number, expectedDate: string): Promise<Application> {
+  return jsonRequest<Application>(`/api/applications/${id}/follow-up?expected_date=${encodeURIComponent(expectedDate)}`, { method: "POST" });
+}
+
+export function removeFollowUp(id: number, expectedDate: string): Promise<Application> {
+  return jsonRequest<Application>(`/api/applications/${id}/follow-up?expected_date=${encodeURIComponent(expectedDate)}`, { method: "DELETE" });
+}
+
+export async function deleteApplication(id: number): Promise<void> {
+  const response = await fetchWithTimeout(`/api/applications/${id}`, { method: "DELETE" });
+  if (!response.ok) throw await readError(response);
+}
+
+export function loadJob(jobId: number): Promise<JobDetail> {
+  return jsonRequest<JobDetail>(`/api/jobs/${jobId}`);
+}
+
+export function updateJob(jobId: number, payload: Partial<Pick<JobDetail, "title" | "company" | "location" | "work_mode" | "state_territory" | "field">>): Promise<JobDetail> {
+  return jsonRequest<JobDetail>(`/api/jobs/${jobId}`, { method: "PATCH", body: JSON.stringify(payload) });
+}
+
+export function loadJobAnalysis(jobId: number): Promise<JobAnalysis> {
+  return jsonRequest<JobAnalysis>(`/api/jobs/${jobId}/analysis`);
+}
+
+export function analyseJob(jobId: number): Promise<JobAnalysis> {
+  return jsonRequest<JobAnalysis>(`/api/jobs/${jobId}/analysis`, { method: "POST" });
+}
+
+export function updateJobAnalysis(jobId: number, payload: JobAnalysisUpdate): Promise<JobAnalysis> {
+  return jsonRequest<JobAnalysis>(`/api/jobs/${jobId}/analysis`, { method: "PATCH", body: JSON.stringify(payload) });
+}
+
+export function createJobIntake(payload: { input_method: "url" | "text"; source_url?: string; source_text?: string }): Promise<JobIntake> {
+  return jsonRequest<JobIntake>("/api/job-intakes", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export function loadJobIntake(intakeId: number): Promise<JobIntake> {
+  return jsonRequest<JobIntake>(`/api/job-intakes/${intakeId}`);
+}
+
+export function loadDescriptionCorrection(jobId: number): Promise<DescriptionCorrection | null> {
+  return fetchWithTimeout(`/api/jobs/${jobId}/description-correction`, { headers: { Accept: "application/json" } }).then(async (response) => {
+    if (response.status === 404) return null;
+    if (!response.ok) throw await readError(response);
+    return (await response.json()) as DescriptionCorrection;
+  });
+}
+
+export function acceptDescriptionCorrection(jobId: number): Promise<DescriptionCorrection> {
+  return jsonRequest<DescriptionCorrection>(`/api/jobs/${jobId}/description-correction/accept`, { method: "POST" });
+}
+
+export function analyseJobIntake(intakeId: number): Promise<JobIntake> {
+  return jsonRequest<JobIntake>(`/api/job-intakes/${intakeId}/analyse`, { method: "POST" });
+}
+
+export function updateJobIntake(intakeId: number, payload: JobIntakeUpdate): Promise<JobIntake> {
+  return jsonRequest<JobIntake>(`/api/job-intakes/${intakeId}`, { method: "PATCH", body: JSON.stringify(payload) });
+}
+
+export function confirmJobIntake(intakeId: number): Promise<{ job_id: number }> {
+  return jsonRequest<{ job_id: number }>(
+    `/api/job-intakes/${intakeId}/confirm`,
+    { method: "POST" },
+    "The job could not be saved. Check that the API is running and try again.",
+  );
+}
+
 export async function loadDraft(jobId: number): Promise<TailoringDraft | null> {
-  const response = await fetch(`/api/jobs/${jobId}/draft`, { headers: { Accept: "application/json" } });
+  const response = await fetchWithTimeout(`/api/jobs/${jobId}/draft`, { headers: { Accept: "application/json" } });
   if (response.status === 404) return null;
   if (!response.ok) throw await readError(response);
   return (await response.json()) as TailoringDraft;
 }
 
 export async function createDraft(jobId: number): Promise<TailoringDraft> {
-  const response = await fetch(`/api/jobs/${jobId}/draft`, {
+  const response = await fetchWithTimeout(`/api/jobs/${jobId}/draft`, {
     method: "POST",
     headers: { Accept: "application/json" },
   });
@@ -59,7 +197,7 @@ export async function updateSuggestion(
   actionState: "pending" | "accepted" | "rejected",
   editedText?: string,
 ): Promise<TailoringDraft> {
-  const response = await fetch(`/api/jobs/${jobId}/draft/suggestions/${suggestionId}`, {
+  const response = await fetchWithTimeout(`/api/jobs/${jobId}/draft/suggestions/${suggestionId}`, {
     method: "PATCH",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify({ action_state: actionState, edited_text: editedText ?? null }),
@@ -69,12 +207,12 @@ export async function updateSuggestion(
 }
 
 export async function discardDraft(jobId: number): Promise<void> {
-  const response = await fetch(`/api/jobs/${jobId}/draft`, { method: "DELETE" });
+  const response = await fetchWithTimeout(`/api/jobs/${jobId}/draft`, { method: "DELETE" });
   if (!response.ok) throw await readError(response);
 }
 
-export async function downloadDraft(jobId: number): Promise<void> {
-  const response = await fetch(`/api/jobs/${jobId}/draft/download`);
+export async function downloadDraft(jobId: number, signal?: AbortSignal): Promise<void> {
+  const response = await fetch(`/api/jobs/${jobId}/draft/download`, { signal });
   if (!response.ok) throw await readError(response);
   const blob = await response.blob();
   const disposition = response.headers.get("Content-Disposition") ?? "";

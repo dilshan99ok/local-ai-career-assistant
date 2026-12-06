@@ -1,0 +1,435 @@
+import { FormEvent, useEffect, useRef, useState } from "react";
+import {
+  analyseJob,
+  analyseJobIntake,
+  confirmJobIntake,
+  createJobIntake,
+  loadJob,
+  loadJobAnalysis,
+  loadJobIntake,
+  loadDescriptionCorrection,
+  acceptDescriptionCorrection,
+  loadJobs,
+  loadCvLibrary,
+  loadResearch,
+  loadStudio,
+  loadApplications,
+  loadApplication,
+  markFollowedUp,
+  removeFollowUp,
+  updateApplication,
+  deleteApplication,
+  StudioApiError,
+  updateJobIntake,
+  updateJob,
+  updateJobAnalysis,
+} from "./api";
+import type { Application, Criterion, CvLibraryItem, DescriptionCorrection, JobAnalysis, JobDetail, JobIntake, JobListItem, ResearchWorkspace, StudioSnapshot, WorkRightsFinding } from "./types";
+
+export function navigate(path: string) {
+  if (!window.dispatchEvent(new Event("workspace-leave", { cancelable: true }))) return;
+  window.history.pushState({}, "", path);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+export function useUnsavedChanges(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return;
+    const unload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    const leave = (event: Event) => { if (!window.confirm("Discard your unsaved edits?")) event.preventDefault(); };
+    window.addEventListener("beforeunload", unload);
+    window.addEventListener("workspace-leave", leave);
+    return () => { window.removeEventListener("beforeunload", unload); window.removeEventListener("workspace-leave", leave); };
+  }, [dirty]);
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  return <>
+    <header className="topbar app-nav">
+      <button className="brand-button" onClick={() => navigate("/overview")} aria-label="Open overview">
+        <span className="brand-mark" aria-hidden="true">A</span>
+        <span><strong>AI Job Assistant</strong><small>Jobs and CV tailoring</small></span>
+      </button>
+      <nav aria-label="Primary navigation">{[["Overview", "/overview"], ["Jobs", "/jobs"], ["Applications", "/applications"], ["CV Library", "/cv-library"]].map(([label, path]) => {
+        const current = window.location.pathname === "/" ? (window.location.search.includes("job=") ? "/jobs" : "/overview") : window.location.pathname;
+        return <a key={path} className="nav-link" href={path} aria-current={current === path || current.startsWith(path + "/") ? "page" : undefined}>{label}</a>;
+      })}</nav>
+    </header>
+    {children}
+  </>;
+}
+
+export function JobHeader({ jobId, tab, job }: { jobId: number; tab: string; job?: JobListItem }) {
+  const [saved, setSaved] = useState<JobDetail | null>(null);
+  useEffect(() => {
+    if (job) return;
+    let active = true;
+    const refresh = () => loadJob(jobId).then(value => { if (active) setSaved(value); }).catch(() => {});
+    refresh();
+    window.addEventListener("job-updated", refresh);
+    return () => { active = false; window.removeEventListener("job-updated", refresh); };
+  }, [jobId, job]);
+  const details = job ?? saved;
+  const base = `/jobs/${jobId}`;
+  return <header className="job-header"><a className="back-link" href="/jobs">← Back to jobs</a>
+    <h1>{details?.title || `Saved job #${jobId}`}</h1>
+    {details && <><p>{details.company}</p><div className="metadata">{[details.location, details.state_territory, details.work_mode, details.application_status || "Not started"].filter(Boolean).map((item, i) => <span key={i}>{item}</span>)}</div></>}
+    <nav className="context-nav" aria-label="Job navigation">{[["", "Overview"], ["tailor", "Tailor CV"]].map(([suffix,label]) => <a key={label} href={base + (suffix ? "/" + suffix : "")} aria-current={tab === suffix ? "page" : undefined}>{label}</a>)}</nav>
+  </header>;
+}
+
+export function JobApplication({ jobId }: { jobId: number }) {
+  const [application, setApplication] = useState<Application | null | undefined>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    loadApplications().then(items => { if (active) setApplication(items.find(item => item.job_id === jobId) ?? null); })
+      .catch(reason => { if (active) setError(reason.message || "Applications could not be loaded."); });
+    return () => { active = false; };
+  }, [jobId]);
+  if (error) return <PageError error={error} />;
+  if (application === undefined) return <PageStatus label="Loading application" />;
+  return application ? <ApplicationDetailPage applicationId={application.id} embedded /> : <main className="page-shell"><p>No application is saved for this job.</p></main>;
+}
+
+function PageStatus({ label }: { label: string }) {
+  return <main className="page-shell" aria-live="polite"><div className="loading-card"><span className="spinner" aria-hidden="true" /><strong>{label}</strong></div></main>;
+}
+
+function PageError({ error, retry }: { error: string; retry?: () => void }) {
+  return <section className="error-card" role="alert"><p className="eyebrow">Could not load</p><h1>Something went wrong</h1><p>{error}</p>{retry && <button className="button" onClick={retry}>Try again</button>}</section>;
+}
+
+export function JobsPage() {
+  const [jobs, setJobs] = useState<JobListItem[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [search, setSearch] = useState(() => sessionStorage.getItem("jobs.search") ?? "");
+  const [state, setState] = useState(() => sessionStorage.getItem("jobs.state") ?? "");
+  const [workMode, setWorkMode] = useState(() => sessionStorage.getItem("jobs.workMode") ?? "");
+  const [status, setStatus] = useState(() => sessionStorage.getItem("jobs.status") ?? "");
+  const [sort, setSort] = useState(() => sessionStorage.getItem("jobs.sort") ?? "date");
+  const [field, setField] = useState(() => sessionStorage.getItem("jobs.field") ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const requestRef = useRef<AbortController | null>(null);
+  const reload = () => {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    setError(null); setJobs(null);
+    Object.entries({search, state, workMode, status, sort, field}).forEach(([key,value]) => sessionStorage.setItem("jobs." + key, value));
+    loadJobs({ search, state, work_mode: workMode, status, sort, field }, controller.signal)
+      .then((result) => { if (!controller.signal.aborted) { setJobs(result.items); setTotal(result.total); } })
+      .catch((reason: unknown) => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Jobs could not be loaded."); });
+  };
+  useEffect(() => { reload(); return () => requestRef.current?.abort(); }, [search, state, workMode, status, sort, field]);
+  useEffect(() => {
+    if (!jobs) return;
+    const scroll = sessionStorage.getItem("jobs.scroll");
+    if (scroll) { window.scrollTo(0, Number(scroll)); sessionStorage.removeItem("jobs.scroll"); }
+  }, [jobs]);
+  if (error) return <main className="page-shell"><PageError error={error} retry={reload} /></main>;
+  if (!jobs) return <PageStatus label="Loading jobs" />;
+  return <main className="page-shell dashboard-page">
+    <section className="page-heading"><div><h1>Jobs</h1></div><button className="button button--primary" onClick={() => navigate("/jobs/new")}>Add job</button></section>
+    <div className="list-controls"><input aria-label="Search jobs" placeholder="Search title, company or location" value={search} onChange={(event) => setSearch(event.target.value)} /><select aria-label="Filter state" value={state} onChange={(event) => setState(event.target.value)}><option value="">All states</option>{["ACT", "NSW", "NT", "QLD", "SA", "TAS", "VIC", "WA", "Unknown"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter work arrangement" value={workMode} onChange={(event) => setWorkMode(event.target.value)}><option value="">All arrangements</option>{["On-site", "Hybrid", "Remote", "Unclear", "Unknown"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter field" value={field} onChange={(event) => setField(event.target.value)}><option value="">All fields</option>{["Networking", "Cloud", "Cybersecurity", "IT Support", "Other"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter application status" value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All statuses</option>{["Saved", "Applied", "In progress", "Interview", "Offer", "Rejected", "Withdrawn", "Archived", "Not started"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Sort jobs" value={sort} onChange={(event) => setSort(event.target.value)}><option value="date">Newest</option><option value="title">Title</option><option value="company">Company</option><option value="follow_up">Follow-up</option></select>{(search || state || workMode || status || field) && <button className="button button--quiet" onClick={() => { setSearch(""); setState(""); setWorkMode(""); setStatus(""); setField(""); }}>Clear filters</button>}</div>
+    <p className="muted result-count">{total} matching job{total === 1 ? "" : "s"}</p>
+    {jobs.length === 0 ? <section className="empty-state jobs-empty"><h2>No jobs yet</h2><p>Add a job URL or paste a description to get started.</p><button className="button button--primary" onClick={() => navigate("/jobs/new")}>Add your first job</button></section> :
+      <div className="jobs-table-wrap"><table className="jobs-table"><thead><tr><th>Job</th><th>Field</th><th>Location</th><th>Arrangement</th><th>Status</th><th>Contact</th><th>Added</th><th>Fit</th><th>Next follow-up</th></tr></thead><tbody>{jobs.map((job) => { const contact = shortContact(job); return <tr key={job.id} tabIndex={0} onClick={() => { sessionStorage.setItem("jobs.scroll", String(window.scrollY)); navigate(`/jobs/${job.id}`); }} onKeyDown={(event) => { if (event.key === "Enter") navigate(`/jobs/${job.id}`); }}><td><strong>{job.title}</strong><span>{job.company}</span></td><td>{job.field || "—"}</td><td>{job.location || "Unknown"}{job.state_territory ? `, ${job.state_territory}` : ""}{job.state_conflict && <span className="muted"> · review state</span>}</td><td>{job.work_mode || "Unknown"}</td><td><span className={`status-chip status-chip--${(job.application_status || "Saved").toLowerCase().replace(/\s+/g, "-")}`}>{job.application_status || "Saved"}</span></td><td>{contact.length ? contact.map((value) => <span key={value}>{value}</span>) : <span className="muted">—</span>}</td><td>{job.date_added ? formatDate(job.date_added) : <span className="muted">—</span>}</td><td>{job.fit || <span className="muted">Not reviewed</span>}</td><td>{job.follow_up_date ? dueLabel(job.follow_up_date) : <span className="muted">—</span>}</td></tr>; })}</tbody></table></div>}
+  </main>;
+}
+
+function formatDate(value: string | null) {
+  if (!value) return "Not scheduled";
+  const parsed = new Date(`${value}T00:00:00`);
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function shortContact(job: JobListItem) {
+  const name = job.contact_name || "";
+  const role = job.contact_role ? ` · ${job.contact_role}` : "";
+  const email = job.contact_email || "";
+  const phone = job.contact_phone || "";
+  return [name + role, email, phone].filter(Boolean);
+}
+
+function dueLabel(value: string | null) {
+  if (!value) return "No reminder";
+  const today = todayInConfiguredTimezone();
+  return value < today ? `${formatDate(value)} · Overdue` : value === today ? `${formatDate(value)} · Follow up today` : `${formatDate(value)} · Upcoming`;
+}
+
+const configuredTimeZone = import.meta.env.VITE_APP_TIMEZONE || "Australia/Sydney";
+
+function todayInConfiguredTimezone() {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: configuredTimeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  return `${parts.find((part) => part.type === "year")?.value}-${parts.find((part) => part.type === "month")?.value}-${parts.find((part) => part.type === "day")?.value}`;
+}
+
+function isActiveStatus(status: string) {
+  return !["Rejected", "Withdrawn", "Archived"].includes(status);
+}
+
+function ApplicationRow({ application, onChanged }: { application: Application; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  async function followUp() { if (!application.follow_up_date || busy) return; setBusy(true); try { await markFollowedUp(application.id, application.follow_up_date); onChanged(); } finally { setBusy(false); } }
+  async function clearFollowUp() { if (!application.follow_up_date || busy) return; setBusy(true); try { await removeFollowUp(application.id, application.follow_up_date); onChanged(); } finally { setBusy(false); } }
+  async function removeApplication() { if (!window.confirm(`Delete ${application.job_title} at ${application.company}? This removes only its tracking, contact and follow-up history.`)) return; setBusy(true); try { await deleteApplication(application.id); onChanged(); } finally { setBusy(false); } }
+  return <article className="application-row"><div><button className="row-link" onClick={() => navigate(`/jobs/${application.job_id}`)}><strong>{application.job_title}</strong><span>{application.company}</span></button><small>{application.contact_name || "Not recorded"}{application.contact_role ? ` · ${application.contact_role}` : ""}</small></div><span className="status-chip">{application.current_status}</span><div className="application-contact">{application.contact_email ? <a href={`mailto:${application.contact_email}`}>{application.contact_email}</a> : <span>Not recorded</span>}{application.contact_phone ? <a href={`tel:${application.contact_phone}`}>{application.contact_phone}</a> : <span>Not recorded</span>}</div><div className="application-followup"><strong>{dueLabel(application.follow_up_date)}</strong><button className="button" onClick={() => navigate(`/applications/${application.id}`)}>Edit application</button>{application.follow_up_date && <span className="compact-actions"><button className="button" disabled={busy} onClick={followUp}>Mark followed up</button><button className="button button--quiet" disabled={busy} onClick={clearFollowUp}>Remove reminder</button></span>}<button className="button button--danger" disabled={busy} onClick={removeApplication}>Delete application</button></div></article>;
+}
+
+export function OverviewPage() {
+  const [jobs, setJobs] = useState<JobListItem[] | null>(null);
+  const [jobTotal, setJobTotal] = useState(0);
+  const [applications, setApplications] = useState<Application[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const reload = () => {
+    setError(null);
+    Promise.all([loadJobs({ sort: "date", page: 1, page_size: 100 }), loadApplications({ sort: "date" })])
+      .then(([jobResult, applicationResult]) => { setJobs(jobResult.items); setJobTotal(jobResult.total); setApplications(applicationResult); })
+      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Overview data could not be loaded."));
+  };
+  useEffect(() => { reload(); }, []);
+  if (error) return <main className="page-shell"><PageError error={error} retry={reload} /></main>;
+  if (!jobs || !applications) return <PageStatus label="Loading overview" />;
+  const active = applications.filter((item) => isActiveStatus(item.current_status));
+  const interviews = applications.filter((item) => item.current_status === "Interview");
+  const today = todayInConfiguredTimezone();
+  const reminders = applications.filter((item) => !!item.follow_up_date);
+  const due = reminders.filter((item) => (item.follow_up_date || "") <= today).sort((a, b) => (a.follow_up_date || "").localeCompare(b.follow_up_date || ""));
+  const upcoming = reminders.filter((item) => (item.follow_up_date || "") > today).sort((a, b) => (a.follow_up_date || "").localeCompare(b.follow_up_date || ""));
+  const attention = [...due, ...upcoming].slice(0, 5);
+  const counts = applications.reduce<Record<string, number>>((result, item) => { result[item.current_status] = (result[item.current_status] || 0) + 1; return result; }, {});
+  const followUpRow = (application: Application) => <article className="attention-row" key={application.id}><div><a href={`/jobs/${application.job_id}`}><strong>{application.job_title}</strong></a><span>{application.company}</span></div><span className="status-chip">Status: {application.current_status}</span><span className="attention-date">{dueLabel(application.follow_up_date)}</span><div className="compact-actions"><a className="button button--primary" href={`/applications/${application.id}`}>Open application</a>{application.follow_up_date && <button className="button" onClick={() => markFollowedUp(application.id, application.follow_up_date!).then(reload)}>Mark followed up</button>}</div></article>;
+  return <main className="page-shell dashboard-page overview-page">
+    <section className="page-heading"><div><h1>Overview</h1><p className="muted">Your next job-search actions.</p></div><button className="button button--primary" onClick={() => navigate("/jobs/new")}>Add job</button></section>
+    <section className="overview-metrics" aria-label="Job search summary"><a href="/jobs"><strong>{jobTotal}</strong><span>Saved jobs</span></a><a href="/applications"><strong>{active.length}</strong><span>Active applications</span></a><a href="/applications?status=Interview"><strong>{interviews.length}</strong><span>Interviews</span></a><a href="/applications?sort=follow_up"><strong>{due.length}</strong><span>Follow-ups due</span></a></section>
+    <div className="overview-grid"><section className="overview-section"><div className="section-heading"><div><h2>Needs attention</h2><p className="muted">Overdue and upcoming follow-ups.</p></div><a href="/applications?sort=follow_up">View all</a></div>{attention.length ? <div className="attention-list">{attention.map(followUpRow)}</div> : <div className="empty-state"><h3>No follow-ups scheduled</h3><p>Applications with reminders will appear here.</p></div>}</section>
+      <section className="overview-section"><div className="section-heading"><div><h2>Application pipeline</h2><p className="muted">{applications.length ? `${applications.length} saved application${applications.length === 1 ? "" : "s"}` : "No applications yet"}</p></div><a href="/applications">View all</a></div>{applications.length ? <div className="pipeline-list">{Object.entries(counts).map(([status, count]) => <div className="pipeline-row" key={status}><span>{status}</span><strong>{count}</strong><span className="pipeline-bar"><i style={{ width: `${Math.max(8, count / applications.length * 100)}%` }} /></span></div>)}</div> : <div className="empty-state"><h3>No application records</h3><p>Save a job to start tracking it.</p></div>}</section></div>
+    <div className="overview-grid overview-grid--recent"><section className="overview-section"><div className="section-heading"><h2>Recent jobs</h2><a href="/jobs">View all</a></div>{jobs.length ? <div className="recent-list">{jobs.slice(0, 5).map((job) => <a href={`/jobs/${job.id}`} key={job.id}><span><strong>{job.title}</strong><small>{job.company}</small></span><span>{job.location || "Location not recorded"}</span></a>)}</div> : <div className="empty-state"><h3>No saved jobs</h3><p>Add a job URL or paste a description to begin.</p></div>}</section><section className="overview-section"><div className="section-heading"><h2>Recent applications</h2><a href="/applications">View all</a></div>{applications.length ? <div className="recent-list">{applications.slice(0, 5).map((application) => <a href={`/applications/${application.id}`} key={application.id}><span><strong>{application.job_title}</strong><small>{application.company}</small></span><span>Status: {application.current_status}</span></a>)}</div> : <div className="empty-state"><h3>No applications yet</h3><p>Saved applications will appear here.</p></div>}</section></div>
+  </main>;
+}
+
+export function ApplicationsPage({ overview = false }: { overview?: boolean }) {
+  const [applications, setApplications] = useState<Application[] | null>(null);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [sort, setSort] = useState("date");
+  const [error, setError] = useState<string | null>(null);
+  const requestRef = useRef<AbortController | null>(null);
+  const reload = () => {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    setError(null);
+    setApplications(null);
+    loadApplications({ search, status, sort }, controller.signal)
+      .then((result) => { if (!controller.signal.aborted) setApplications(result); })
+      .catch((reason) => {
+        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Applications could not be loaded.");
+      });
+  };
+  useEffect(() => {
+    reload();
+    return () => requestRef.current?.abort();
+  }, [search, status, sort]);
+  if (error) return <main className="page-shell"><PageError error={error} retry={() => { setError(null); reload(); }} /></main>;
+  if (!applications) return <PageStatus label="Loading applications" />;
+  const visible = overview ? applications.filter((item) => item.follow_up_date).slice(0, 5) : applications;
+  return <main className="page-shell dashboard-page"><section className="page-heading"><div><h1>{overview ? "Overview" : "Applications"}</h1><p className="muted">{overview ? "Your saved applications and next follow-ups." : `${applications.length} applications`}</p></div><button className="button button--primary" onClick={() => navigate("/jobs/new")}>Add job</button></section>{!overview && <div className="list-controls"><input aria-label="Search applications" placeholder="Search title or company" value={search} onChange={(event) => setSearch(event.target.value)} /><select aria-label="Filter status" value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All statuses</option>{[...new Set(applications.map((item) => item.current_status))].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Sort applications" value={sort} onChange={(event) => setSort(event.target.value)}><option value="date">Newest</option><option value="title">Title</option><option value="company">Company</option><option value="follow_up">Follow-up due</option></select>{(search || status) && <button className="button button--quiet" onClick={() => { setSearch(""); setStatus(""); }}>Clear filters</button>}</div>}{visible.length ? <section className="application-list" aria-label="Applications">{visible.map((application) => <ApplicationRow key={application.id} application={application} onChanged={reload} />)}</section> : <section className="empty-state"><h2>{overview ? "No follow-ups scheduled" : "No applications found"}</h2><p>{overview ? "Add a reminder from an application when you need to follow up." : "Try changing the search or filters."}</p></section>}{overview && <button className="button" onClick={() => navigate("/applications")}>View applications</button>}</main>;
+}
+
+export function ApplicationDetailPage({ applicationId, embedded = false }: { applicationId: number; embedded?: boolean }) {
+  const [application, setApplication] = useState<Application | null>(null);
+  const [form, setForm] = useState({ current_status: "", contact_name: "", contact_role: "", contact_email: "", contact_phone: "", notes: "" });
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => loadApplication(applicationId).then((item) => { setApplication(item); setForm({ current_status: item.current_status, contact_name: item.contact_name || "", contact_role: item.contact_role || "", contact_email: item.contact_email || "", contact_phone: item.contact_phone || "", notes: item.notes || "" }); }).catch((reason) => setError(reason instanceof Error ? reason.message : "The application could not be loaded."));
+  useEffect(() => { load(); }, [applicationId]);
+  useUnsavedChanges(!!application && Object.entries(form).some(([key,value]) => value !== (application[key as keyof Application] ?? "")));
+  if (error && !application) return <main className="page-shell"><PageError error={error} retry={() => { setError(null); load(); }} /></main>;
+  if (!application) return <PageStatus label="Loading application" />;
+  async function save(event: FormEvent) { event.preventDefault(); setBusy(true); setError(null); try { const updated = await updateApplication(applicationId, form); setApplication(updated); window.dispatchEvent(new Event("job-updated")); } catch (reason) { setError(reason instanceof Error ? reason.message : "The application could not be saved."); } finally { setBusy(false); } }
+  const set = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  return <main className="page-shell form-page">{!embedded && <><JobHeader jobId={application.job_id} tab="application" /><a href="/applications">Back to applications</a></>}<section className="form-card form-card--wide"><form onSubmit={save} className="job-form review-grid"><label>Status<select value={form.current_status} onChange={(event) => set("current_status", event.target.value)}>{["Applied", "In progress", "Interview", "Offer", "Rejected", "Withdrawn"].map((value) => <option key={value}>{value}</option>)}</select></label><label>Contact name<input value={form.contact_name} onChange={(event) => set("contact_name", event.target.value)} /></label><label>Contact role<input value={form.contact_role} onChange={(event) => set("contact_role", event.target.value)} /></label><label>Email<input type="email" value={form.contact_email} onChange={(event) => set("contact_email", event.target.value)} /></label><label>Phone<input value={form.contact_phone} onChange={(event) => set("contact_phone", event.target.value)} /></label><label className="full-width">Notes<textarea rows={5} value={form.notes} onChange={(event) => set("notes", event.target.value)} /></label>{error && <div className="inline-error full-width" role="alert">{error}</div>}<div className="form-actions full-width"><button className="button button--primary" disabled={busy}>{busy ? "Saving…" : "Save application"}</button><button type="button" className="button" onClick={() => navigate(`/jobs/${application.job_id}`)}>Open job</button></div></form></section><section className="detail-card"><h2>Follow-up</h2><p>{dueLabel(application.follow_up_date)}</p>{application.follow_up_date && <div className="compact-actions"><button className="button" onClick={async () => { await markFollowedUp(application.id, application.follow_up_date!); load(); }}>Mark followed up</button><button className="button button--quiet" onClick={async () => { await removeFollowUp(application.id, application.follow_up_date!); load(); }}>Remove reminder</button></div>}</section></main>;
+}
+
+export function CvLibraryPage() {
+  const [cvs, setCvs] = useState<CvLibraryItem[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const reload = () => { setError(null); setCvs(null); loadCvLibrary().then(setCvs).catch((reason) => setError(reason instanceof Error ? reason.message : "CVs could not be loaded.")); };
+  useEffect(() => { reload(); }, []);
+  if (error) return <main className="page-shell"><PageError error={error} retry={reload} /></main>;
+  if (!cvs) return <PageStatus label="Loading CV library" />;
+  return <main className="page-shell dashboard-page"><section className="page-heading"><div><h1>CV Library</h1><p className="muted">Protected source CVs available for saved-job reviews.</p></div></section>{cvs.length ? <section className="cv-list" aria-label="CV library">{cvs.map((cv) => <article className="cv-row" key={cv.id}><div><strong>{cv.name}</strong><span>{cv.target_domain || "General"}{cv.source_filename ? ` · ${cv.source_filename}` : ""}</span></div><span className="status-chip">{cv.has_source_document ? "DOCX available" : "Text only"}</span></article>)}</section> : <section className="empty-state"><h2>No source CVs available</h2><p>Import a CV in V1 before selecting it for a job.</p></section>}</main>;
+}
+
+export function CvReviewPage({ jobId }: { jobId: number }) {
+  const [snapshot, setSnapshot] = useState<StudioSnapshot | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    loadStudio(jobId)
+      .then((value) => { if (active) setSnapshot(value); })
+      .catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : "The CV review could not be loaded."); });
+    return () => { active = false; };
+  }, [jobId]);
+  if (error) return <main className="page-shell"><PageError error={error} /></main>;
+  if (!snapshot) return <PageStatus label="Loading CV review" />;
+  return <main className="page-shell dashboard-page">
+    
+    <section className="page-heading"><div><p className="eyebrow">Saved recommendation</p><h2>{snapshot.recommended_cv.name}</h2></div><button className="button button--primary" onClick={() => navigate(`/jobs/${jobId}/tailor`)}>Open Tailor CV</button></section>
+    {snapshot.state === "stale" && <aside className="warning-panel">The job or CV has changed since this review. Check the saved evidence before tailoring.</aside>}<section className="measure-grid" aria-label="CV review measures">
+      <article className="measure-card measure-card--evidence"><p className="eyebrow">Evidence review</p><h2>{snapshot.evidence_measure.label}</h2><strong>{!snapshot.evidence_measure.available || !snapshot.evidence_measure.denominator || snapshot.evidence_measure.value === null ? "Unavailable" : `${snapshot.evidence_measure.value}%`}</strong><p>{snapshot.evidence_measure.available && snapshot.evidence_measure.denominator ? `${snapshot.evidence_measure.numerator} of ${snapshot.evidence_measure.denominator} · ` : ""}{snapshot.evidence_measure.note}</p></article>
+      <article className="measure-card measure-card--terms"><p className="eyebrow">Term detection</p><h2>{snapshot.keyword_measure.label}</h2><strong>{!snapshot.keyword_measure.available || !snapshot.keyword_measure.denominator || snapshot.keyword_measure.value === null ? "Unavailable" : `${snapshot.keyword_measure.value}%`}</strong><p>{snapshot.keyword_measure.available && snapshot.keyword_measure.denominator ? `${snapshot.keyword_measure.numerator} of ${snapshot.keyword_measure.denominator} · ` : ""}{snapshot.keyword_measure.note}</p></article>
+    </section>
+    <details className="recommendation-detail" open><summary>Why this CV was recommended</summary><p>{snapshot.recommended_cv.explanation}</p></details>
+    <section className="detail-card"><div className="detail-card__heading"><div><h2>CV sections</h2><p className="muted">Read-only source content. The original CV remains protected.</p></div></div>{snapshot.sections.map((section) => <article className="cv-section" key={section.name}><h3>{section.name}</h3>{section.items.map((item, index) => <p key={`${section.name}-${index}`}>{item.type === "Bullet" ? `• ${item.text}` : item.text}</p>)}</article>)}</section>
+  </main>;
+}
+
+export function ResearchPage({ jobId }: { jobId: number }) {
+  const [research, setResearch] = useState<ResearchWorkspace | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { loadResearch(jobId).then(setResearch).catch((reason) => setError(reason instanceof Error ? reason.message : "Research could not be loaded.")); }, [jobId]);
+  if (error) return <main className="page-shell"><PageError error={error} /></main>;
+  if (!research) return <PageStatus label="Loading research" />;
+  return <main className="page-shell dashboard-page"><section className="page-heading"><div><h2>Employer research</h2></div></section><section className="detail-card"><div className="detail-card__heading"><h2>Official website</h2>{research.official_url && <a className="button" href={research.official_url} target="_blank" rel="noreferrer">Open source</a>}</div><p>{research.official_url || "No confirmed official website is saved for this job."}</p></section>{research.findings.length ? <section className="research-list" aria-label="Research findings">{research.findings.map((finding) => <article className="detail-card research-card" key={finding.id}><div className="research-card__heading"><span className="status-chip">{finding.category}</span><span className="status-chip">{finding.status}</span></div><h2>{finding.approved_use || finding.proposed_use}</h2><details><summary>View source evidence</summary><p>{finding.source_passage}</p>{finding.source_url && <a href={finding.source_url} target="_blank" rel="noreferrer">{finding.page_title || finding.source_url}</a>}</details></article>)}</section> : <section className="empty-state"><h2>No saved research yet</h2><p>Research findings will appear here after an official source has been confirmed and reviewed.</p></section>}</main>;
+}
+
+export function AddJobPage() {
+  const [method, setMethod] = useState<"url" | "text">("url");
+  const [url, setUrl] = useState("");
+  const [description, setDescription] = useState("");
+  const [intake, setIntake] = useState<JobIntake | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError(null);
+    try {
+      const created = await createJobIntake(method === "url" ? { input_method: "url", source_url: url.trim() } : { input_method: "text", source_text: description.trim() });
+      const analysed = await analyseJobIntake(created.id);
+      setIntake(analysed);
+      if (analysed.analysis_state === "ready") navigate(`/jobs/new/${analysed.id}/review`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The job could not be analysed.");
+    } finally { setBusy(false); }
+  }
+
+  async function usePasteFallback(event: FormEvent) {
+    event.preventDefault();
+    if (!intake) return;
+    setBusy(true); setError(null);
+    try {
+      const updated = await updateJobIntake(intake.id, { input_method: "text", source_text: description.trim() });
+      const analysed = await analyseJobIntake(updated.id);
+      setIntake(analysed);
+      if (analysed.analysis_state === "ready") navigate(`/jobs/new/${analysed.id}/review`);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "The pasted description could not be analysed."); }
+    finally { setBusy(false); }
+  }
+
+  const fallback = intake?.analysis_state === "failed";
+  return <main className="page-shell form-page">
+    <button className="back-link" onClick={() => navigate("/jobs")}>← Back to jobs</button>
+    <section className="form-card"><div className="form-card__heading"><p className="eyebrow">Add job</p><h1>{fallback ? "Paste the job description" : "Add a job"}</h1><p>{fallback ? "The URL was kept. Paste the description to continue with the same job intake." : "Import a posting or paste the description."}</p></div>
+      {!fallback && <div className="method-tabs" role="tablist" aria-label="Job input method"><button role="tab" aria-selected={method === "url"} className={method === "url" ? "active" : ""} onClick={() => setMethod("url")}>Job URL</button><button role="tab" aria-selected={method === "text"} className={method === "text" ? "active" : ""} onClick={() => setMethod("text")}>Paste description</button></div>}
+      {fallback && <div className="fallback-notice" role="status"><strong>Could not import this page</strong><p>{intake.failure_message}</p><span>{intake.source_url}</span></div>}
+      <form onSubmit={fallback ? usePasteFallback : submit} className="job-form">
+        {!fallback && method === "url" ? <label>Job URL<input type="url" required value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://company.example/jobs/role" autoComplete="url" /><small>You will review the extracted details before saving.</small></label> : <label>Job description<textarea required minLength={40} rows={14} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Paste the full job description" /><small>Include the title, company and location when available.</small></label>}
+        {error && <div className="inline-error" role="alert">{error}</div>}
+        <div className="form-actions"><button className="button button--primary" disabled={busy}>{busy ? "Analysing…" : fallback ? "Analyse pasted description" : "Continue"}</button>{fallback && <button type="button" className="button button--quiet" onClick={() => { setIntake(null); setMethod("url"); }}>Try another URL</button>}</div>
+      </form>
+    </section>
+  </main>;
+}
+
+export function ReviewJobPage({ intakeId }: { intakeId: number }) {
+  const [intake, setIntake] = useState<JobIntake | null>(null);
+  const [form, setForm] = useState({ title: "", company: "", location: "", state_territory: "", work_mode: "", raw_description: "", contact_name: "", contact_role: "", contact_email: "", contact_phone: "" });
+  const [descriptionReviewed, setDescriptionReviewed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { loadJobIntake(intakeId).then((loaded) => { setIntake(loaded); setDescriptionReviewed(loaded.description_reviewed); setForm({ title: loaded.title, company: loaded.company, location: loaded.location, state_territory: canonicalState(loaded.state_territory ?? ""), work_mode: loaded.work_mode, raw_description: loaded.raw_description, contact_name: loaded.contact_name || "", contact_role: loaded.contact_role || "", contact_email: loaded.contact_email || "", contact_phone: loaded.contact_phone || "" }); }).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "The job intake could not be loaded.")); }, [intakeId]);
+  if (error && !intake) return <main className="page-shell"><PageError error={error} /></main>;
+  if (!intake) return <PageStatus label="Loading extracted details" />;
+  async function save(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError(null);
+    try {
+      await updateJobIntake(intakeId, { ...form, description_reviewed: descriptionReviewed });
+      const result = await confirmJobIntake(intakeId);
+      navigate(`/jobs/${result.job_id}`);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "The job could not be saved."); }
+    finally { setBusy(false); }
+  }
+  const set = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const intakeEligibility = (intake.eligibility ?? []).filter((item) => item.category !== "no_requirement_stated");
+  return <main className="page-shell form-page"><button className="back-link" onClick={() => navigate("/jobs/new")}>← Back to Add job</button><section className="form-card form-card--wide"><div className="form-card__heading"><p className="eyebrow">Review details</p><h1>Check before saving</h1><p>Edit anything the import missed.</p></div>{intake.description_quality === "needs_review" && <div className="review-notice" role="status"><strong>Posting boundary needs review</strong><p>Check that the description contains this role only. Navigation and recommended listings may still be present.</p><label className="review-check"><input type="checkbox" checked={descriptionReviewed} onChange={(event) => setDescriptionReviewed(event.target.checked)} /> I reviewed the job description</label></div>}<section className="eligibility-review" aria-labelledby="eligibility-review-title"><h2 id="eligibility-review-title">Work-rights check</h2>{intakeEligibility.length ? intakeEligibility.map((finding, index) => <div className="eligibility-row" key={`${finding.category}-${index}`}><strong>{rightsLabel(finding.category)}</strong><span>{finding.status === "required" ? "Required" : finding.status === "preferred" ? "Preferred" : "Unclear — review posting"}</span>{finding.source_quote && <details><summary>View source</summary><p>{finding.source_quote}</p></details>}</div>) : <p className="muted">No citizenship, permanent-residency or sponsorship requirement was found in the supplied description.</p>}</section><form onSubmit={save} className="job-form review-grid"><label>Job title<input required value={form.title} onChange={(event) => set("title", event.target.value)} /></label><label>Company<input required value={form.company} onChange={(event) => set("company", event.target.value)} /></label><label>Location<input value={form.location} onChange={(event) => set("location", event.target.value)} /></label><StateSelect value={form.state_territory} onChange={v => set("state_territory", v)} /><label>Work mode<input value={form.work_mode} onChange={(event) => set("work_mode", event.target.value)} placeholder="On-site, hybrid or remote" /></label><fieldset className="full-width optional-contact"><legend>Recruiter or follow-up contact <span>(optional)</span></legend><div className="review-grid"><label>Name<input value={form.contact_name} onChange={(event) => set("contact_name", event.target.value)} /></label><label>Role<input value={form.contact_role} onChange={(event) => set("contact_role", event.target.value)} /></label><label>Email<input type="email" value={form.contact_email} onChange={(event) => set("contact_email", event.target.value)} /></label><label>Phone<input value={form.contact_phone} onChange={(event) => set("contact_phone", event.target.value)} /></label></div></fieldset><label className="full-width">Job description<textarea required minLength={40} rows={16} value={form.raw_description} onChange={(event) => set("raw_description", event.target.value)} /></label>{intake.source_url && <div className="source-line full-width"><strong>Source URL</strong><a href={intake.source_url} target="_blank" rel="noreferrer">{intake.source_url}</a></div>}{error && <div className="inline-error full-width" role="alert">{error}</div>}<div className="form-actions full-width"><button className="button button--primary" disabled={busy || (intake.description_quality === "needs_review" && !descriptionReviewed)}>{busy ? "Saving…" : "Confirm and save job"}</button></div></form></section></main>;
+}
+
+const states = Object.entries({ ACT: "Australian Capital Territory", NSW: "New South Wales", NT: "Northern Territory", QLD: "Queensland", SA: "South Australia", TAS: "Tasmania", VIC: "Victoria", WA: "Western Australia" });
+function canonicalState(value: string) {
+  const key = value.trim().toLowerCase();
+  return states.find(([code, name]) => [code.toLowerCase(), name.toLowerCase()].includes(key))?.[0] ?? (key === "unknown" ? "" : value);
+}
+function StateSelect({value, onChange}: {value: string; onChange: (value: string) => void}) {
+  return <label>State or territory<select value={value} onChange={e => onChange(e.target.value)}>
+    <option value="">Not specified</option>
+    {value && !states.some(([code]) => code === value) && <option value={value}>{value} (saved)</option>}
+    {states.map(([code, name]) => <option key={code} value={code}>{code} — {name}</option>)}
+  </select></label>;
+}
+
+function strengthLabel(value: Criterion["strength"]) {
+  return value === "required" ? "Required" : value === "preferred" ? "Preferred" : value === "expected" ? "Stated expectation" : "Unclear";
+}
+
+function rightsLabel(value: WorkRightsFinding["category"]) {
+  return { citizenship: "Citizenship", permanent_residency: "Permanent residency", citizenship_or_permanent_residency: "Citizenship or PR", general_work_rights: "General work rights", sponsorship: "Sponsorship", security_clearance: "Security clearance", no_requirement_stated: "No requirement stated" }[value];
+}
+
+export function JobDetailPage({ jobId }: { jobId: number }) {
+  const [job, setJob] = useState<JobDetail | null>(null);
+  const [jobApplication, setJobApplication] = useState<Application | null>(null);
+  const [analysis, setAnalysis] = useState<JobAnalysis | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [analysing, setAnalysing] = useState(false);
+  const [editingAnalysis, setEditingAnalysis] = useState(false);
+  const [analysisDirty, setAnalysisDirty] = useState(false);
+  const [descriptionCorrection, setDescriptionCorrection] = useState<DescriptionCorrection | null>(null);
+  const [form, setForm] = useState({ title: "", company: "", location: "", work_mode: "", state_territory: "", field: "", contact_name: "", contact_role: "", contact_email: "", contact_phone: "" });
+  useEffect(() => {
+    let active = true;
+    Promise.all([loadJob(jobId), loadJobAnalysis(jobId), loadApplications()])
+      .then(([loadedJob, loadedAnalysis, applications]) => {
+        if (!active) return;
+        setJob(loadedJob);
+        const application = applications.find((item) => item.job_id === jobId) ?? null;
+        setForm({ title: loadedJob.title, company: loadedJob.company, location: loadedJob.location ?? "", work_mode: loadedJob.work_mode ?? "", state_territory: canonicalState(loadedJob.state_territory ?? ""), field: loadedJob.field ?? "", contact_name: application?.contact_name ?? loadedJob.contact_name ?? "", contact_role: application?.contact_role ?? loadedJob.contact_role ?? "", contact_email: application?.contact_email ?? loadedJob.contact_email ?? "", contact_phone: application?.contact_phone ?? loadedJob.contact_phone ?? "" });
+        setAnalysis(loadedAnalysis);
+        setJobApplication(application);
+        // This is optional legacy-review metadata. It must never block the saved-job page.
+        loadDescriptionCorrection(jobId).then((correction) => { if (active) setDescriptionCorrection(correction); }).catch(() => undefined);
+      })
+      .catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : "The job could not be loaded."); });
+    return () => { active = false; };
+  }, [jobId]);
+  useUnsavedChanges((editingAnalysis && analysisDirty) || (!!job && editing && Object.entries(form).some(([key,value]) => value !== (key === "state_territory" ? canonicalState(job.state_territory ?? "") : job[key as keyof JobDetail] ?? ""))));
+  if (error) return <main className="page-shell"><JobHeader jobId={jobId} job={job ?? undefined} tab="" /><PageError error={error} /></main>;
+  if (!job || !analysis) return <PageStatus label="Loading job details" />;
+  const currentAnalysis = analysis;
+  async function saveDetails(event: FormEvent) { event.preventDefault(); setError(null); try { const updated = await updateJob(jobId, form); if (jobApplication) setJobApplication(await updateApplication(jobApplication.id, { contact_name: form.contact_name, contact_role: form.contact_role, contact_email: form.contact_email, contact_phone: form.contact_phone })); setJob(updated); setEditing(false); } catch (reason) { setError(reason instanceof Error ? reason.message : "The job details could not be saved."); } }
+  async function runAnalysis() { setAnalysing(true); setError(null); try { setAnalysis(await analyseJob(jobId)); } catch (reason) { setError(reason instanceof Error ? reason.message : "The job could not be analysed."); } finally { setAnalysing(false); } }
+  async function saveAnalysis() { setError(null); try { setAnalysis(await updateJobAnalysis(jobId, { criteria: currentAnalysis.criteria, locations: currentAnalysis.locations, work_arrangement: currentAnalysis.work_arrangement, work_rights: currentAnalysis.work_rights })); setEditingAnalysis(false); setAnalysisDirty(false); } catch (reason) { setError(reason instanceof Error ? reason.message : "The analysis correction could not be saved."); } }
+  const setField = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const setCriterionStrength = (id: string, strength: Criterion["strength"]) => setAnalysis({ ...currentAnalysis, criteria: currentAnalysis.criteria.map((item) => item.id === id ? { ...item, strength } : item) });
+  const setRightStatus = (index: number, status: WorkRightsFinding["status"]) => setAnalysis({ ...currentAnalysis, work_rights: currentAnalysis.work_rights.map((item, itemIndex) => itemIndex === index ? { ...item, status } : item) });
+  async function acceptCorrection() { try { setDescriptionCorrection(await acceptDescriptionCorrection(jobId)); setError(null); } catch (reason) { setError(reason instanceof Error ? reason.message : "The description correction could not be accepted."); } }
+  return <main className="page-shell job-detail"><JobHeader jobId={jobId} tab="" job={job} />
+    {error && <div className="inline-error" role="alert">{error}</div>}
+    <section className="detail-card"><div className="detail-card__heading"><div><h2>Job details</h2></div><div className="detail-actions"><button className="button" onClick={() => setEditing((value) => !value)}>{editing ? "Cancel" : "Edit details"}</button>{job.source_url && <a className="button" href={job.source_url} target="_blank" rel="noreferrer">Open source</a>}</div></div>{job.state_conflict && <div className="review-notice" role="status"><strong>Location and state need review.</strong><p>The saved state does not match the state named in the location. No value was changed.</p></div>}{editing ? <form onSubmit={saveDetails} className="job-form review-grid"><label>Job title<input required value={form.title} onChange={(event) => setField("title", event.target.value)} /></label><label>Company<input required value={form.company} onChange={(event) => setField("company", event.target.value)} /></label><label>Location<input value={form.location} onChange={(event) => setField("location", event.target.value)} /></label><StateSelect value={form.state_territory} onChange={v => setField("state_territory", v)} /><label>Work arrangement<input value={form.work_mode} onChange={(event) => setField("work_mode", event.target.value)} /></label><label>Field<select value={form.field} onChange={(event) => setField("field", event.target.value)}><option value="">Not recorded</option>{["Networking", "Cloud", "Cybersecurity", "IT Support", "Other"].map((value) => <option key={value}>{value}</option>)}</select></label><div className="form-actions full-width"><button className="button button--primary">Save details</button></div></form> : <dl className="detail-grid"><div><dt>Source</dt><dd>{job.source_url ? "Imported from URL" : "Pasted description"}</dd></div><div><dt>Field</dt><dd>{job.field || "Not recorded"}</dd></div>{(jobApplication || job.contact_name || job.contact_email || job.contact_phone) && <div><dt>Recruiter / follow-up contact</dt><dd>{(jobApplication?.contact_name || job.contact_name || "Not recorded")}{(jobApplication?.contact_role || job.contact_role) ? ` · ${jobApplication?.contact_role || job.contact_role}` : ""}<br />{jobApplication?.contact_email || job.contact_email || ""}{(jobApplication?.contact_phone || job.contact_phone) ? ` · ${jobApplication?.contact_phone || job.contact_phone}` : ""}</dd></div>}</dl>}</section>
+    <section className="detail-card analysis-card"><div className="detail-card__heading"><div><p className="eyebrow">Role-independent analysis</p><h2>Requirements</h2></div><div className="detail-actions"><button type="button" className="button" disabled={analysing} onClick={runAnalysis}>{analysing ? "Reanalysing…" : analysis.state === "ready" ? "Reanalyse" : "Analyse job"}</button>{analysis.state === "ready" && <button type="button" className="button" onClick={() => setEditingAnalysis((value) => !value)}>{editingAnalysis ? "Cancel" : "Correct analysis"}</button>}</div></div>{analysis.state === "not_assessed" ? <div className="empty-state"><h3>Job analysis has not run</h3><p>Review the saved posting, then analyse its requirements.</p></div> : <><p className="muted">Source: saved job description · {analysis.user_confirmed ? "Includes your corrections" : "Extracted for review"}</p>{analysis.criteria.length ? <div className="analysis-list">{analysis.criteria.map((criterion) => <article className="analysis-row" key={criterion.id}><div><strong>{criterion.summary_state === "ready" && criterion.summary ? criterion.summary : criterion.text}</strong>{!!criterion.details?.length && <ul>{criterion.details.map(detail => <li key={detail}>{detail}</li>)}</ul>}<details><summary>View source</summary>{criterion.source_match === "matched" ? <>{criterion.basis && <p>{criterion.basis}</p>}{(criterion.passages?.length ? criterion.passages : [criterion.source_quote]).map(quote => <blockquote key={quote}>{quote}</blockquote>)}</> : <p className="muted">The saved source passage could not be matched to the current job description. Reanalyse to review it safely.</p>}</details></div>{editingAnalysis ? <select value={criterion.strength} onChange={(event) => { setAnalysisDirty(true); setCriterionStrength(criterion.id, event.target.value as Criterion["strength"]); }}><option value="required">Required</option><option value="preferred">Preferred</option><option value="expected">Stated expectation</option><option value="unclear">Unclear</option></select> : <span className={`status-chip status-chip--${criterion.strength}`}>{strengthLabel(criterion.strength)}</span>}</article>)}</div> : <p className="muted">No clear requirements were found in the saved description.</p>}{analysis.summary_refresh_required && <div className="review-notice" role="status"><strong>Older requirement display needs refresh</strong><p>Reanalyse to create concise summaries. Your saved job description and corrections are preserved.</p></div>}{analysis.work_rights.some((finding) => finding.category === "sponsorship" && finding.status !== "not_stated") && <p className="compact-eligibility"><strong>Sponsorship:</strong> {analysis.work_rights.find((finding) => finding.category === "sponsorship")?.status === "required" ? "Required" : "Mentioned — review posting"}</p>}{error && <div className="inline-error" role="alert">{error}</div>}{editingAnalysis && <div className="form-actions"><button type="button" className="button button--primary" onClick={saveAnalysis}>Save analysis corrections</button></div>}</>}</section>
+    {descriptionCorrection && !descriptionCorrection.accepted && <section className="detail-card correction-card"><div className="detail-card__heading"><div><h2>Review a cleaned description</h2><p className="muted">The saved original is unchanged. Accept only if the proposed version contains this role and no unrelated listings.</p></div><button className="button button--primary" onClick={acceptCorrection}>Accept correction</button></div><details><summary>Compare proposed version</summary><div className="correction-comparison"><div><strong>Saved original</strong><p>{descriptionCorrection.original_text}</p></div><div><strong>Proposed cleaned version</strong><p>{descriptionCorrection.candidate_text}</p></div></div></details></section>}
+    <section className="detail-card"><div className="detail-card__heading"><h2>Job description</h2></div><details className="job-description-disclosure"><summary>View saved description</summary><p className="job-description">{job.raw_description || "No description was saved."}</p></details></section></main>;
+}

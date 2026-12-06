@@ -80,3 +80,137 @@ export type StudioSnapshot = {
 };
 
 export type ApiError = { code: string; message: string };
+
+export type JobListItem = {
+  id: number;
+  title: string;
+  company: string;
+  location: string | null;
+  application_status: string | null;
+  state_territory?: string | null;
+  work_mode?: string | null;
+  field?: string | null;
+  state_conflict?: boolean;
+  date_added?: string | null;
+  follow_up_date?: string | null;
+  contact_name?: string | null;
+  contact_role?: string | null;
+  contact_email?: string | null;
+  contact_phone?: string | null;
+  fit?: string | null;
+};
+
+export type JobListResponse = { items: JobListItem[]; total: number };
+
+export type CvLibraryItem = { id: number; name: string; target_domain: string | null; source_type: string | null; source_filename: string | null; updated_at: string | null; has_source_document: boolean };
+export type ResearchFinding = { id: number; category: string; status: string; proposed_use: string; approved_use: string | null; source_url: string | null; page_title: string | null; source_passage: string; retrieved_at: string | null };
+export type ResearchWorkspace = { job_id: number; official_url: string | null; confirmed_at: string | null; findings: ResearchFinding[] };
+
+export type Application = {
+  id: number;
+  source_application_id: number | null;
+  job_id: number;
+  company: string;
+  job_title: string;
+  current_status: string;
+  date_applied: string | null;
+  follow_up_date: string | null;
+  contact_name: string | null;
+  contact_role: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ApplicationUpdate = Partial<Pick<Application, "current_status" | "follow_up_date" | "contact_name" | "contact_role" | "contact_email" | "contact_phone" | "notes">>;
+
+export type JobDetail = JobListItem & {
+  work_mode: string | null;
+  source_url: string | null;
+  raw_description: string | null;
+  source?: string | null;
+  follow_up_date?: string | null;
+  contact_name?: string | null;
+  contact_role?: string | null;
+  contact_email?: string | null;
+  contact_phone?: string | null;
+};
+
+export type Criterion = {
+  id: string;
+  text: string;
+  summary?: string | null;
+  summary_state?: "ready" | "review";
+  strength: "required" | "preferred" | "expected" | "unclear";
+  source_quote: string;
+  passages?: string[];
+  details?: string[];
+  basis?: string;
+  source_match?: "matched" | "review";
+};
+
+export type JobLocation = {
+  city: string | null;
+  state_territory: string;
+  country: string;
+  arrangement: "On-site" | "Hybrid" | "Remote" | "Unclear";
+  source_quote: string;
+};
+
+export type WorkRightsFinding = {
+  category: "citizenship" | "permanent_residency" | "citizenship_or_permanent_residency" | "general_work_rights" | "sponsorship" | "security_clearance" | "no_requirement_stated";
+  status: "required" | "preferred" | "ambiguous" | "not_stated";
+  source_quote: string;
+};
+
+export type JobAnalysis = {
+  job_id: number;
+  state: "not_assessed" | "ready";
+  source_hash: string;
+  criteria: Criterion[];
+  locations: JobLocation[];
+  work_arrangement: "On-site" | "Hybrid" | "Remote" | "Unclear";
+  work_rights: WorkRightsFinding[];
+  user_confirmed: boolean;
+  analysed_at: string | null;
+  summary_refresh_required?: boolean;
+};
+
+export type JobAnalysisUpdate = Partial<Pick<JobAnalysis, "criteria" | "locations" | "work_arrangement" | "work_rights">>;
+
+export type JobIntake = {
+  id: number;
+  input_method: "url" | "text";
+  source_url: string | null;
+  source_text: string | null;
+  fetch_state: "pending" | "succeeded" | "failed" | "not_needed" | "fallback";
+  analysis_state: "pending" | "ready" | "failed";
+  failure_code: string | null;
+  failure_message: string | null;
+  title: string;
+  company: string;
+  location: string;
+  work_mode: string;
+  state_territory?: string;
+  raw_description: string;
+  description_quality: "clean" | "needs_review" | "raw";
+  description_reviewed: boolean;
+  eligibility: WorkRightsFinding[];
+  contact_name: string;
+  contact_role: string;
+  contact_email: string;
+  contact_phone: string;
+  confirmed_job_id: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DescriptionCorrection = { job_id: number; original_text: string; candidate_text: string; accepted: boolean };
+
+export type JobIntakeUpdate = Partial<Pick<JobIntake,
+  "input_method" | "source_url" | "source_text" | "title" | "company" |
+  "location" | "state_territory" | "work_mode" | "raw_description" | "description_reviewed"
+  | "contact_name" | "contact_role" | "contact_email" | "contact_phone"
+>>;
