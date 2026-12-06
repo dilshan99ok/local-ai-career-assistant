@@ -14,6 +14,7 @@ import {
   loadResearch,
   loadStudio,
   loadApplications,
+  loadDashboardSummary,
   loadApplication,
   markFollowedUp,
   removeFollowUp,
@@ -24,7 +25,7 @@ import {
   updateJob,
   updateJobAnalysis,
 } from "./api";
-import type { Application, Criterion, CvLibraryItem, DescriptionCorrection, JobAnalysis, JobDetail, JobIntake, JobListItem, ResearchWorkspace, StudioSnapshot, WorkRightsFinding } from "./types";
+import type { Application, Criterion, CvLibraryItem, DashboardAttention, DashboardSummary, DescriptionCorrection, JobAnalysis, JobDetail, JobIntake, JobListItem, ResearchWorkspace, StudioSnapshot, WorkRightsFinding } from "./types";
 
 export function navigate(path: string) {
   if (!window.dispatchEvent(new Event("workspace-leave", { cancelable: true }))) return;
@@ -229,32 +230,25 @@ function ApplicationRow({ application, onChanged }: { application: Application; 
 
 export function OverviewPage() {
   const [jobs, setJobs] = useState<JobListItem[] | null>(null);
-  const [jobTotal, setJobTotal] = useState(0);
   const [applications, setApplications] = useState<Application[] | null>(null);
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const reload = () => {
     setError(null);
-    Promise.all([loadJobs({ sort: "date", page: 1, page_size: 100 }), loadApplications({ sort: "date" })])
-      .then(([jobResult, applicationResult]) => { setJobs(jobResult.items); setJobTotal(jobResult.total); setApplications(applicationResult); })
+    Promise.all([loadJobs({ sort: "date", page: 1, page_size: 100 }), loadApplications({ sort: "date" }), loadDashboardSummary()])
+      .then(([jobResult, applicationResult, dashboardSummary]) => { setJobs(jobResult.items); setApplications(applicationResult); setSummary(dashboardSummary); })
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Overview data could not be loaded."));
   };
   useEffect(() => { reload(); }, []);
   if (error) return <main className="page-shell"><PageError error={error} retry={reload} /></main>;
-  if (!jobs || !applications) return <PageStatus label="Loading overview" />;
-  const active = applications.filter((item) => isActiveStatus(item.current_status));
-  const interviews = applications.filter((item) => item.current_status === "Interview");
-  const today = todayInConfiguredTimezone();
-  const reminders = applications.filter((item) => !!item.follow_up_date);
-  const due = reminders.filter((item) => (item.follow_up_date || "") <= today).sort((a, b) => (a.follow_up_date || "").localeCompare(b.follow_up_date || ""));
-  const upcoming = reminders.filter((item) => (item.follow_up_date || "") > today).sort((a, b) => (a.follow_up_date || "").localeCompare(b.follow_up_date || ""));
-  const attention = [...due, ...upcoming].slice(0, 5);
+  if (!jobs || !applications || !summary) return <PageStatus label="Loading overview" />;
   const counts = applications.reduce<Record<string, number>>((result, item) => { result[item.current_status] = (result[item.current_status] || 0) + 1; return result; }, {});
-  const followUpRow = (application: Application) => <article className="attention-row" key={application.id}><div><a href={`/jobs/${application.job_id}`}><strong>{application.job_title}</strong></a><span>{application.company}</span></div><span className="status-chip">Status: {application.current_status}</span><span className="attention-date">{dueLabel(application.follow_up_date)}</span><div className="compact-actions"><a className="button button--primary" href={`/applications/${application.id}`}>Open application</a>{application.follow_up_date && <button className="button" onClick={() => markFollowedUp(application.id, application.follow_up_date!).then(reload)}>Mark followed up</button>}</div></article>;
+  const followUpRow = (item: DashboardAttention) => <article className="attention-row" key={item.application_id}><div><a href={`/jobs/${item.job_id}`}><strong>{item.job_title}</strong></a><span>{item.company}</span></div><div className="attention-contact">{item.contact_name ? <strong>{item.contact_name}</strong> : <a href={`/applications/${item.application_id}`}>Add contact</a>}<span>{item.contact_email || "No recruiter saved"}</span>{item.contact_phone && <span>{item.contact_phone}</span>}</div><span className={`status-chip status-chip--${item.status.toLowerCase().replace(/\s+/g, "-")}`}>{item.status}</span><span className={`attention-date${item.due_state !== "upcoming" ? " attention-date--due" : ""}`}>{dueLabel(item.follow_up_date)}</span><div className="compact-actions"><a className="button button--primary" href={`/applications/${item.application_id}`}>Open</a><button className="button" onClick={() => markFollowedUp(item.application_id, item.follow_up_date).then(reload)}>Mark followed up</button></div></article>;
   return <main className="page-shell dashboard-page overview-page">
     <section className="page-heading"><div><h1>Overview</h1><p className="muted">Your next job-search actions.</p></div><button className="button button--primary" onClick={() => navigate("/jobs/new")}>Add job</button></section>
-    <section className="overview-metrics" aria-label="Job search summary"><a href="/jobs"><strong>{jobTotal}</strong><span>Saved jobs</span></a><a href="/applications"><strong>{active.length}</strong><span>Active applications</span></a><a href="/applications?status=Interview"><strong>{interviews.length}</strong><span>Interviews</span></a><a href="/applications?sort=follow_up"><strong>{due.length}</strong><span>Follow-ups due</span></a></section>
-    <div className="overview-grid"><section className="overview-section"><div className="section-heading"><div><h2>Needs attention</h2><p className="muted">Overdue and upcoming follow-ups.</p></div><a href="/applications?sort=follow_up">View all</a></div>{attention.length ? <div className="attention-list">{attention.map(followUpRow)}</div> : <div className="empty-state"><h3>No follow-ups scheduled</h3><p>Applications with reminders will appear here.</p></div>}</section>
-      <section className="overview-section"><div className="section-heading"><div><h2>Application pipeline</h2><p className="muted">{applications.length ? `${applications.length} saved application${applications.length === 1 ? "" : "s"}` : "No applications yet"}</p></div><a href="/applications">View all</a></div>{applications.length ? <div className="pipeline-list">{Object.entries(counts).map(([status, count]) => <div className="pipeline-row" key={status}><span>{status}</span><strong>{count}</strong><span className="pipeline-bar"><i style={{ width: `${Math.max(8, count / applications.length * 100)}%` }} /></span></div>)}</div> : <div className="empty-state"><h3>No application records</h3><p>Save a job to start tracking it.</p></div>}</section></div>
+    <section className="overview-metrics" aria-label="Job search summary"><a href="/jobs"><strong>{summary.counts.saved_jobs}</strong><span>Saved jobs</span></a><a href="/applications"><strong>{summary.counts.active_applications}</strong><span>Active applications</span></a><a href="/applications?status=Interview"><strong>{summary.counts.interviews}</strong><span>Interviews</span></a><a className={summary.counts.followups_due > 0 ? "metric--due" : ""} href="/applications?sort=follow_up"><strong>{summary.counts.followups_due}</strong><span>Follow-ups due</span></a></section>
+    <section className="overview-section overview-section--attention"><div className="section-heading"><h2>Needs attention</h2><a href="/applications?sort=follow_up">View all</a></div>{summary.needs_attention.length ? <div className="attention-list">{summary.needs_attention.map(followUpRow)}</div> : <div className="empty-state"><h3>Nothing needs attention.</h3><p>Add a follow up date to an application to see it here.</p></div>}{summary.needs_attention_total > 5 && <p className="muted">Showing 5 of {summary.needs_attention_total}</p>}</section>
+    <section className="overview-section"><div className="section-heading"><div><h2>Application pipeline</h2><p className="muted">{applications.length ? `${applications.length} saved application${applications.length === 1 ? "" : "s"}` : "No applications yet"}</p></div><a href="/applications">View all</a></div>{applications.length ? <div className="pipeline-list">{Object.entries(counts).map(([status, count]) => <div className="pipeline-row" key={status}><span>{status}</span><strong>{count}</strong><span className="pipeline-bar"><i style={{ width: `${Math.max(8, count / applications.length * 100)}%` }} /></span></div>)}</div> : <div className="empty-state"><h3>No application records</h3><p>Save a job to start tracking it.</p></div>}</section>
     <div className="overview-grid overview-grid--recent"><section className="overview-section"><div className="section-heading"><h2>Recent jobs</h2><a href="/jobs">View all</a></div>{jobs.length ? <div className="recent-list">{jobs.slice(0, 5).map((job) => <a href={`/jobs/${job.id}`} key={job.id}><span><strong>{job.title}</strong><small>{job.company}</small></span><span>{job.location || "Location not recorded"}</span></a>)}</div> : <div className="empty-state"><h3>No saved jobs</h3><p>Add a job URL or paste a description to begin.</p></div>}</section><section className="overview-section"><div className="section-heading"><h2>Recent applications</h2><a href="/applications">View all</a></div>{applications.length ? <div className="recent-list">{applications.slice(0, 5).map((application) => <a href={`/applications/${application.id}`} key={application.id}><span><strong>{application.job_title}</strong><small>{application.company}</small></span><span>Status: {application.current_status}</span></a>)}</div> : <div className="empty-state"><h3>No applications yet</h3><p>Saved applications will appear here.</p></div>}</section></div>
   </main>;
 }

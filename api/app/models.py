@@ -189,6 +189,27 @@ class ApplicationUpdate(StrictModel):
     notes: str | None = None
 
 
+class DashboardAttention(StrictModel):
+    job_id: int
+    application_id: int
+    job_title: str
+    company: str
+    status: str
+    follow_up_date: str
+    due_state: Literal["overdue", "today", "upcoming"]
+    contact_name: str | None = None
+    contact_email: str | None = None
+    contact_phone: str | None = None
+
+
+class DashboardSummary(StrictModel):
+    counts: dict[str, int]
+    pipeline: dict[str, int]
+    by_field: dict[str, int]
+    needs_attention: list[DashboardAttention]
+    needs_attention_total: int
+
+
 class ApplicationStatusEvent(StrictModel):
     id: int
     application_id: int

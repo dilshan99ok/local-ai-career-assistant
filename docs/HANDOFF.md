@@ -97,3 +97,9 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Verified by frontend tests: 31-row pagination, disabled first-page Previous, page transitions, filter reset, URL-backed filter/sort/page state, Clear filters, and safe handling of invalid query values.
 - Visual check still needed in a browser: Jobs desktop and narrow layouts, header sort arrows/directions, URL reload/back/forward, and the state-conflict keyboard tooltip.
 
+## Stage 2 Task 2 — Overview summary and attention list
+
+- Added read-only `GET /api/dashboard/summary`; its counts, status pipeline, field breakdown and five-row attention result are computed from the full tables, not the paginated Jobs response.
+- Overview stat cards and Needs attention now use the summary route. Follow-ups are ordered overdue, today, then soonest upcoming, with contact-empty and refetch-after-follow-up states covered by frontend tests.
+- The existing Application pipeline and Recent jobs/Recent applications sections remain on the page for Task 3, and the browser desktop/narrow visual review remains outstanding.
+

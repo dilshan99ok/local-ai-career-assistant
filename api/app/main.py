@@ -31,6 +31,7 @@ from .models import (
     JobIntakeCreate,
     JobIntakeUpdate,
     JobListResponse,
+    DashboardSummary,
     FollowUpEvent,
     StudioSnapshot,
     SuggestionUpdate,
@@ -125,6 +126,10 @@ def create_app(
         items = request.app.state.job_intakes.list_jobs(search, state, work_mode, status, sort, field, page, page_size, order)
         total = len(request.app.state.job_intakes.list_jobs(search, state, work_mode, status, sort, field, order=order))
         return JobListResponse(items=items, total=total)
+
+    @app.get("/api/dashboard/summary", response_model=DashboardSummary)
+    def dashboard_summary(request: Request) -> DashboardSummary:
+        return request.app.state.tracking.dashboard_summary()
 
     @app.get("/api/cvs", response_model=list[CvLibraryItem])
     def cvs(request: Request) -> list[CvLibraryItem]:

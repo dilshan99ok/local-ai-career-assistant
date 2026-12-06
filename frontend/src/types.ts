@@ -126,6 +126,9 @@ export type Application = {
 
 export type ApplicationUpdate = Partial<Pick<Application, "current_status" | "follow_up_date" | "contact_name" | "contact_role" | "contact_email" | "contact_phone" | "notes">>;
 
+export type DashboardAttention = { job_id: number; application_id: number; job_title: string; company: string; status: string; follow_up_date: string; due_state: "overdue" | "today" | "upcoming"; contact_name: string | null; contact_email: string | null; contact_phone: string | null };
+export type DashboardSummary = { counts: { saved_jobs: number; active_applications: number; interviews: number; followups_due: number }; pipeline: Record<string, number>; by_field: Record<string, number>; needs_attention: DashboardAttention[]; needs_attention_total: number };
+
 export type JobDetail = JobListItem & {
   work_mode: string | null;
   source_url: string | null;

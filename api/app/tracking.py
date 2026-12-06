@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from .models import Application, ApplicationStatusEvent, FollowUpEvent
+from .models import Application, ApplicationStatusEvent, DashboardAttention, DashboardSummary, FollowUpEvent
 
 
 def _now() -> str:
@@ -74,6 +74,41 @@ class TrackingRepository:
         finally:
             connection.close()
         return [self._application(row) for row in rows]
+
+    def dashboard_summary(self) -> DashboardSummary:
+        today = _today_in_configured_timezone().isoformat()
+        connection = self._connect()
+        try:
+            saved_jobs = int(connection.execute("SELECT COUNT(*) FROM jobs").fetchone()[0])
+            active_applications = int(connection.execute("SELECT COUNT(*) FROM v2_applications WHERE current_status NOT IN ('Rejected', 'Withdrawn', 'Archived')").fetchone()[0])
+            interviews = int(connection.execute("SELECT COUNT(*) FROM v2_applications WHERE current_status = 'Interview'").fetchone()[0])
+            followups_due = int(connection.execute("SELECT COUNT(*) FROM v2_applications WHERE follow_up_date IS NOT NULL AND follow_up_date <= ?", (today,)).fetchone()[0])
+            statuses = ("Saved", "Applied", "Interview", "Offer", "Rejected")
+            pipeline = {status: int(connection.execute("SELECT COUNT(*) FROM v2_applications WHERE current_status = ?", (status,)).fetchone()[0]) for status in statuses}
+            fields = connection.execute("SELECT COALESCE(NULLIF(TRIM(field), ''), 'Not set') AS field_name, COUNT(*) AS total FROM jobs GROUP BY field_name ORDER BY field_name").fetchall()
+            by_field = {str(row["field_name"]): int(row["total"]) for row in fields}
+            attention_total = int(connection.execute("SELECT COUNT(*) FROM v2_applications WHERE follow_up_date IS NOT NULL").fetchone()[0])
+            rows = connection.execute("""
+                SELECT a.id AS application_id, a.job_id, COALESCE(j.job_title, a.job_title) AS job_title,
+                       COALESCE(j.company, a.company) AS company, a.current_status AS status, a.follow_up_date,
+                       a.contact_name, a.contact_email, a.contact_phone
+                FROM v2_applications a JOIN jobs j ON j.id = a.job_id
+                WHERE a.follow_up_date IS NOT NULL
+                ORDER BY CASE WHEN a.follow_up_date < ? THEN 0 WHEN a.follow_up_date = ? THEN 1 ELSE 2 END,
+                         CASE WHEN a.follow_up_date >= ? THEN a.follow_up_date END ASC,
+                         CASE WHEN a.follow_up_date < ? THEN a.follow_up_date END DESC, a.id DESC
+                LIMIT 5
+            """, (today, today, today, today)).fetchall()
+        finally:
+            connection.close()
+        attention = [DashboardAttention(**dict(row, due_state="overdue" if row["follow_up_date"] < today else "today" if row["follow_up_date"] == today else "upcoming")) for row in rows]
+        return DashboardSummary(
+            counts={"saved_jobs": saved_jobs, "active_applications": active_applications, "interviews": interviews, "followups_due": followups_due},
+            pipeline=pipeline,
+            by_field=by_field,
+            needs_attention=attention,
+            needs_attention_total=attention_total,
+        )
 
     def ensure_for_job(self, job_id: int, *, status: str = "Applied") -> Application:
         """Create the V2 tracking row for a newly confirmed job once."""

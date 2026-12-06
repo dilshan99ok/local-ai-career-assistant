@@ -1,4 +1,4 @@
-import type { ApiError, Application, ApplicationUpdate, CvLibraryItem, DescriptionCorrection, JobAnalysis, JobAnalysisUpdate, JobDetail, JobIntake, JobIntakeUpdate, JobListResponse, ResearchWorkspace, StudioSnapshot, TailoringDraft } from "./types";
+import type { ApiError, Application, ApplicationUpdate, CvLibraryItem, DashboardSummary, DescriptionCorrection, JobAnalysis, JobAnalysisUpdate, JobDetail, JobIntake, JobIntakeUpdate, JobListResponse, ResearchWorkspace, StudioSnapshot, TailoringDraft } from "./types";
 
 export class StudioApiError extends Error {
   code: string;
@@ -99,6 +99,8 @@ export function loadApplications(params: { search?: string; status?: string; sor
   if (params.sort) query.set("sort", params.sort);
   return jsonRequest<Application[]>(`/api/applications${query.size ? `?${query.toString()}` : ""}`, { signal });
 }
+
+export function loadDashboardSummary(signal?: AbortSignal): Promise<DashboardSummary> { return jsonRequest<DashboardSummary>("/api/dashboard/summary", { signal }); }
 
 export function loadApplication(id: number): Promise<Application> { return jsonRequest<Application>(`/api/applications/${id}`); }
 
