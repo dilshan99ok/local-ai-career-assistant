@@ -164,6 +164,39 @@ describe("Overview summary", () => {
     expect(screen.getByText(/API could not be reached/)).toBeInTheDocument();
   });
 
+  it("replaces the first removal notice so the first removal cannot be undone", () => {
+    const first = { applicationId: 1, jobTitle: "First role", previousDate: "2026-12-05" };
+    const second = { applicationId: 2, jobTitle: "Second role", previousDate: "2026-12-06" };
+    const { rerender } = render(<ReminderNotice notice={first} onClose={vi.fn()} onRestored={vi.fn()} />);
+    rerender(<ReminderNotice notice={second} onClose={vi.fn()} onRestored={vi.fn()} />);
+    expect(screen.queryByText("Reminder removed for First role")).not.toBeInTheDocument();
+    expect(screen.getByText("Reminder removed for Second role")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+  });
+
+  it("closes the removal notice and removes Undo", () => {
+    render(<ReminderNotice notice={{ applicationId: 1, jobTitle: "First role", previousDate: "2026-12-05" }} onClose={() => cleanup()} onRestored={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Close reminder notice" }));
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+  });
+
+  it("sets a reminder from the Applications page and shows the new date", async () => {
+    let calls = 0;
+    vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) => {
+      if (String(input).startsWith("/api/applications")) {
+        calls += 1;
+        const item = { id: 4, job_id: 4, company: "D", job_title: "Settable", current_status: "Applied", follow_up_date: calls > 1 ? "2026-12-14" : null, reminder_state: calls > 1 ? "active" : "removed", contact_name: null, contact_role: null, contact_email: null, contact_phone: null, notes: null, date_applied: null, created_at: "", updated_at: "" };
+        return Promise.resolve(new Response(JSON.stringify([item]), { status: 200 }));
+      }
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    });
+    render(<ApplicationsPage />);
+    expect(await screen.findByRole("button", { name: "Set reminder" })).toBeInTheDocument();
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }));
+    fireEvent.click(screen.getByRole("button", { name: "Set reminder" }));
+    expect(await screen.findByText(/In .*\(Mon 14 Dec\)/)).toBeInTheDocument();
+  });
+
   it("refetches the summary after marking followed up and shows the empty state", async () => {
     let summaryCalls = 0;
     const fetchMock = vi.mocked(fetch);
