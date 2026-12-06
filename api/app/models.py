@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 
 
 class StrictModel(BaseModel):
@@ -170,6 +170,7 @@ class Application(StrictModel):
     date_applied: str | None = None
     follow_up_date: str | None = None
     follow_up_source: str | None = None
+    reminder_state: Literal["active", "removed", "stopped"] | None = None
     contact_name: str | None = None
     contact_role: str | None = None
     contact_email: str | None = None
@@ -187,6 +188,17 @@ class ApplicationUpdate(StrictModel):
     contact_email: str | None = None
     contact_phone: str | None = None
     notes: str | None = None
+
+    @field_validator("follow_up_date")
+    @classmethod
+    def validate_follow_up_date(cls, value: str | None) -> str | None:
+        if value is not None:
+            from datetime import date
+            try:
+                date.fromisoformat(value)
+            except ValueError as exc:
+                raise ValueError("follow_up_date must be an ISO date (YYYY-MM-DD)") from exc
+        return value
 
 
 class DashboardAttention(StrictModel):

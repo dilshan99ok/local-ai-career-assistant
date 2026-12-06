@@ -195,6 +195,8 @@ def ensure_v2_schema(database_path: Path) -> None:
         application_columns = {row[1] for row in connection.execute("PRAGMA table_info(v2_applications)")}
         if "follow_up_source" not in application_columns:
             connection.execute("ALTER TABLE v2_applications ADD COLUMN follow_up_source TEXT")
+        if "reminder_state" not in application_columns:
+            connection.execute("ALTER TABLE v2_applications ADD COLUMN reminder_state TEXT CHECK(reminder_state IN ('active','removed','stopped'))")
         # Mirror existing V1 application metadata into V2-owned tracking rows.
         # This reads the copied database only; later V2 writes never update V1 tables.
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}

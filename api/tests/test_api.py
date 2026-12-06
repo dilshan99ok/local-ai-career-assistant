@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from app.config import ConfigurationError, Settings
 from app.main import create_app
+from app.migrations import ensure_v2_schema
 from app.job_intake import (
     FetchError,
     FetchResponse,
@@ -249,6 +250,25 @@ class ApiTestCase(unittest.TestCase):
             self.assertEqual(detail.json()["work_mode"], "Hybrid")
             self.assertEqual(detail.json()["source_url"], "https://jobs.example.test/network")
             self.assertEqual(detail.json()["application_status"], "Applied")
+
+    def test_application_follow_up_date_validation_and_reminder_actions(self) -> None:
+        build_database(self.database)
+        ensure_v2_schema(self.database)
+        connection = sqlite3.connect(self.database)
+        connection.execute("INSERT INTO v2_applications (job_id, company, job_title, current_status, follow_up_date, created_at, updated_at) VALUES (1, 'Example Health', 'Support Engineer', 'Applied', '2026-12-03', '2026-12-01', '2026-12-01')")
+        connection.commit()
+        connection.close()
+        with self.client() as client:
+            application_id = client.get("/api/applications").json()[0]["id"]
+            invalid = client.patch(f"/api/applications/{application_id}", json={"follow_up_date": "not-a-date"})
+            self.assertEqual(invalid.status_code, 422)
+            self.assertIn("follow_up_date", invalid.text)
+            removed = client.delete(f"/api/applications/{application_id}/reminder")
+            self.assertEqual(removed.status_code, 200)
+            self.assertIsNone(removed.json()["follow_up_date"])
+            set_again = client.post(f"/api/applications/{application_id}/reminder")
+            self.assertEqual(set_again.status_code, 200)
+            self.assertEqual(set_again.json()["reminder_state"], "active")
 
     def test_url_failure_preserves_intake_and_uses_paste_fallback(self) -> None:
         build_database(self.database)

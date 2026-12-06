@@ -128,3 +128,9 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Stat card numbers are explicitly dark in normal and visited link states; the follow-up number is amber only when its count is above zero. Labels remain muted in both states.
 - Added Overview coverage for positive and zero follow-up counts and the associated state class. Verification: API 65 passed, frontend 24 passed, build passed. Browser visual verification remains outstanding.
 
+## Task 4 Part A — Follow-up reminder rules
+
+- Added the single `FOLLOW_UP_BUSINESS_DAYS = 5` constant, injectable configured-local-date provider, weekend-safe `add_business_days`, additive nullable `reminder_state`, and status-aware reminder transitions. Existing reminder dates are not backfilled or advanced automatically.
+- Routes for the UI: `PATCH /api/applications/{application_id}` accepts `{ "follow_up_date": "YYYY-MM-DD" }` plus the existing application fields and rejects invalid dates with 422; `POST /api/applications/{application_id}/follow-up?expected_date=YYYY-MM-DD` marks the current reminder followed up and schedules the next five-business-day reminder; `DELETE /api/applications/{application_id}/follow-up?expected_date=YYYY-MM-DD` removes it; `POST /api/applications/{application_id}/reminder` sets a five-business-day reminder from today; `DELETE /api/applications/{application_id}/reminder` removes the current reminder. All return the updated application.
+- Tests print/verify: Sat 2026-12-05 → Fri 2026-12-11; Sun 2026-12-06 → Fri 2026-12-11; Mon 2026-12-07 → Mon 2026-12-14; Wed 2026-12-09 → Wed 2026-12-16; Fri 2026-12-11 → Fri 2026-12-18; zero days, month/year boundaries and optional holidays are covered. Verification: API 71 passed, frontend 24 passed, build passed.
+

@@ -18,6 +18,8 @@
 
 - The shared dashboard shell includes job overview, CV review, tailoring, research and the job’s application. The job header reads saved job metadata, including tracking status. The legacy Studio URL also exposes the navigation. Jobs filters and sort persist for the browser tab.
 
+- Task 4 Part A reminder rules now use five business days, date-only configured-local dates, injectable date providers, reminder states, status stop/clear behavior, reversible set/remove actions, and validated custom reminder dates. Existing reminder dates are preserved without backfill.
+
 - Separate sibling Git repository with React + TypeScript and FastAPI.
 - Independent environment-based configuration.
 - Guard that refuses the live v1 database path.

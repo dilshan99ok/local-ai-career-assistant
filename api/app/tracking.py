@@ -4,6 +4,7 @@ import sqlite3
 import os
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from typing import Callable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .models import Application, ApplicationStatusEvent, DashboardAttention, DashboardSummary, FollowUpEvent
@@ -23,12 +24,16 @@ def _today_in_configured_timezone() -> date:
         return datetime.now().astimezone().date()
 
 
-def add_business_days(start: date, days: int) -> date:
+FOLLOW_UP_BUSINESS_DAYS = 5
+
+
+def add_business_days(start: date, days: int, holidays: set[date] | None = None) -> date:
     current = start
     remaining = days
+    holidays = holidays or set()
     while remaining:
         current += timedelta(days=1)
-        if current.weekday() < 5:
+        if current.weekday() < 5 and current not in holidays:
             remaining -= 1
     return current
 
@@ -42,8 +47,12 @@ class ApplicationNotFound(TrackingError):
 
 
 class TrackingRepository:
-    def __init__(self, database_path: Path):
+    def __init__(self, database_path: Path, today_provider: Callable[[], date] | None = None):
         self.database_path = database_path
+        self.today_provider = today_provider or _today_in_configured_timezone
+
+    def _today(self) -> date:
+        return self.today_provider()
 
     def _connect(self):
         connection = sqlite3.connect(self.database_path)
@@ -129,14 +138,14 @@ class TrackingRepository:
             if not row:
                 raise TrackingError("The saved job was not found.")
             now = _now()
-            submitted = _today_in_configured_timezone()
-            follow_up = add_business_days(submitted, 5).isoformat()
+            submitted = self._today()
+            follow_up = add_business_days(submitted, FOLLOW_UP_BUSINESS_DAYS).isoformat() if status == "Applied" else None
             with connection:
                 cursor = connection.execute(
                     "INSERT INTO v2_applications "
-                    "(job_id, company, job_title, current_status, date_applied, follow_up_date, follow_up_source, created_at, updated_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (job_id, row["company"] or "", row["title"] or "", status, submitted.isoformat(), follow_up, "generated_default", now, now),
+                    "(job_id, company, job_title, current_status, date_applied, follow_up_date, reminder_state, follow_up_source, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (job_id, row["company"] or "", row["title"] or "", status, submitted.isoformat() if status == "Applied" else None, follow_up, "active" if follow_up else None, "generated_default" if follow_up else None, now, now),
                 )
                 application_id = int(cursor.lastrowid)
                 connection.execute(
@@ -155,7 +164,22 @@ class TrackingRepository:
 
     def update(self, application_id: int, payload: dict) -> Application:
         current = self.get(application_id)
-        fields = {key: payload[key] for key in ("current_status", "follow_up_date", "contact_name", "contact_role", "contact_email", "contact_phone", "notes") if key in payload}
+        fields = {key: payload[key] for key in ("current_status", "follow_up_date", "date_applied", "reminder_state", "contact_name", "contact_role", "contact_email", "contact_phone", "notes") if key in payload}
+        requested_status = fields.get("current_status", current.current_status)
+        if requested_status == "Applied" and current.current_status != "Applied" and not current.date_applied:
+            fields["date_applied"] = self._today().isoformat()
+        applied_date = date.fromisoformat(fields.get("date_applied", current.date_applied)) if fields.get("date_applied", current.date_applied) else self._today()
+        if requested_status == "Applied" and current.current_status != "Applied" and not current.follow_up_date:
+            fields["follow_up_date"] = add_business_days(applied_date, FOLLOW_UP_BUSINESS_DAYS).isoformat()
+            fields["reminder_state"] = "active"
+        elif requested_status in {"Offer", "Rejected"}:
+            fields["follow_up_date"] = None
+            fields["reminder_state"] = "stopped"
+        elif requested_status == "Saved":
+            fields["follow_up_date"] = None
+            fields["reminder_state"] = None
+        elif "follow_up_date" in fields and fields["follow_up_date"]:
+            fields["reminder_state"] = "active"
         if not fields:
             return current
         connection = self._connect()
@@ -164,6 +188,8 @@ class TrackingRepository:
             connection.execute(f"UPDATE v2_applications SET {', '.join(f'{key}=?' for key in fields)}, updated_at=? WHERE id=?", values)
             if "current_status" in fields and fields["current_status"] != current.current_status:
                 connection.execute("INSERT INTO v2_application_status_events(application_id,status,changed_at) VALUES (?,?,?)", (application_id, fields["current_status"], _now()))
+                if fields["current_status"] in {"Offer", "Rejected"} and current.follow_up_date:
+                    connection.execute("INSERT OR IGNORE INTO v2_follow_up_events(application_id,event_type,expected_date,created_at) VALUES (?,?,?,?)", (application_id, "cleared", current.follow_up_date, _now()))
         connection.close()
         return self.get(application_id)
 
@@ -178,10 +204,10 @@ class TrackingRepository:
                 followed = date.fromisoformat(expected_date)
             except ValueError:
                 followed = date.today()
-            next_date = (followed + timedelta(days=7)).isoformat()
+            next_date = add_business_days(self._today(), FOLLOW_UP_BUSINESS_DAYS).isoformat()
             inserted = connection.execute("INSERT OR IGNORE INTO v2_follow_up_events(application_id,event_type,expected_date,scheduled_for,created_at) VALUES (?,?,?,?,?)", (application_id, "followed_up", expected_date, next_date, _now())).rowcount
             if inserted:
-                connection.execute("UPDATE v2_applications SET follow_up_date=?, updated_at=? WHERE id=? AND follow_up_date=?", (next_date, _now(), application_id, expected_date))
+                connection.execute("UPDATE v2_applications SET follow_up_date=?, reminder_state='active', updated_at=? WHERE id=? AND follow_up_date=?", (next_date, _now(), application_id, expected_date))
         connection.close()
         return self.get(application_id)
 
@@ -192,7 +218,17 @@ class TrackingRepository:
             row = connection.execute("SELECT follow_up_date FROM v2_applications WHERE id=?", (application_id,)).fetchone()
             if row and (row[0] or "") == (expected_date or ""):
                 connection.execute("INSERT OR IGNORE INTO v2_follow_up_events(application_id,event_type,expected_date,created_at) VALUES (?,?,?,?)", (application_id, "cleared", expected_date, _now()))
-                connection.execute("UPDATE v2_applications SET follow_up_date=NULL, updated_at=? WHERE id=? AND follow_up_date=?", (_now(), application_id, expected_date))
+                connection.execute("UPDATE v2_applications SET follow_up_date=NULL, reminder_state='removed', updated_at=? WHERE id=? AND follow_up_date=?", (_now(), application_id, expected_date))
+        connection.close()
+        return self.get(application_id)
+
+    def set_reminder(self, application_id: int) -> Application:
+        self.get(application_id)
+        next_date = add_business_days(self._today(), FOLLOW_UP_BUSINESS_DAYS).isoformat()
+        connection = self._connect()
+        with connection:
+            connection.execute("UPDATE v2_applications SET follow_up_date=?, reminder_state='active', updated_at=? WHERE id=?", (next_date, _now(), application_id))
+            connection.execute("INSERT OR IGNORE INTO v2_follow_up_events(application_id,event_type,expected_date,scheduled_for,created_at) VALUES (?,?,?,?,?)", (application_id, "scheduled", next_date, next_date, _now()))
         connection.close()
         return self.get(application_id)
 

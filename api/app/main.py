@@ -144,10 +144,6 @@ def create_app(
     def applications(request: Request, search: str = "", status: str = "", sort: str = "date") -> list[Application]:
         return request.app.state.tracking.list_applications(search, status, sort)
 
-    @app.get("/api/applications/{application_id}", response_model=Application)
-    def application(application_id: int, request: Request) -> Application:
-        return request.app.state.tracking.get(application_id)
-
     @app.patch("/api/applications/{application_id}", response_model=Application)
     def update_application(application_id: int, payload: ApplicationUpdate, request: Request) -> Application:
         return request.app.state.tracking.update(application_id, payload.model_dump(exclude_unset=True))
@@ -159,6 +155,21 @@ def create_app(
     @app.delete("/api/applications/{application_id}/follow-up", response_model=Application)
     def remove_follow_up(application_id: int, request: Request, expected_date: str) -> Application:
         return request.app.state.tracking.clear_follow_up(application_id, expected_date)
+
+    @app.post("/api/applications/{application_id}/reminder", response_model=Application)
+    def set_reminder(application_id: int, request: Request) -> Application:
+        return request.app.state.tracking.set_reminder(application_id)
+
+    @app.delete("/api/applications/{application_id}/reminder", response_model=Application)
+    def remove_reminder(application_id: int, request: Request) -> Application:
+        current = request.app.state.tracking.get(application_id)
+        if current.follow_up_date:
+            return request.app.state.tracking.clear_follow_up(application_id, current.follow_up_date)
+        return current
+
+    @app.get("/api/applications/{application_id}", response_model=Application)
+    def application(application_id: int, request: Request) -> Application:
+        return request.app.state.tracking.get(application_id)
 
     @app.get("/api/applications/{application_id}/status-history", response_model=list[ApplicationStatusEvent])
     def application_status_history(application_id: int, request: Request) -> list[ApplicationStatusEvent]:
