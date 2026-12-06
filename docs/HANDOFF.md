@@ -56,6 +56,13 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Job detail responses now include `application_id`, `has_application`, and provenance fields. Contact read/write remains on `PATCH /api/applications/{application_id}` with `contact_name`, `contact_role`, `contact_email`, and `contact_phone`.
 - Verification: API suite 77 tests passed; frontend suite 30 tests and production build passed. No live database was opened or changed. Browser verification was not performed.
 
+## OPS1 local run
+
+- Added production-style frontend serving from the API, with client-route fallback and a clear 503 response when `frontend/dist` is absent. API routes remain registered before the fallback.
+- `/api/health` now includes the API version. `scripts/start_app.ps1` binds Uvicorn to `127.0.0.1`, respects `AIJA_V2_DB_PATH`, performs timestamped backup/rotation housekeeping, avoids duplicate healthy starts, writes a PID file, and supports `-Open`.
+- Added scoped stop, Task Scheduler install/uninstall dry runs, desktop shortcut creation, and `docs/RUNNING.md`.
+- Verification: API suite 79 passed; frontend suite 30 passed; frontend build passed; all five PowerShell scripts passed the parser. No app process was started, no scheduled task was created, and no real database was opened.
+
 ## Stage 2 Part 2 UI pass
 
 - Jobs now uses the backend `total`, supports the manual field filter and follow-up sort, and shows the field column plus a non-destructive state-conflict hint.

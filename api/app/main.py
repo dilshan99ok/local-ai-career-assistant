@@ -3,12 +3,14 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from io import BytesIO
 import logging
+import os
+from pathlib import Path
 from urllib.parse import quote
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 
 from .config import ConfigurationError, Settings
 from .migrations import ensure_v2_schema
@@ -117,6 +119,7 @@ def create_app(
     def health(request: Request) -> dict:
         return {
             "status": "ok",
+            "version": app.version,
             "database": "isolated-development",
             "source_records_read_only": True,
             "v2_drafts_writable": True,
@@ -364,6 +367,25 @@ def create_app(
                 "X-Document-SHA256": output_hash,
             },
         )
+
+    # Registered last so API routes are never shadowed by the client fallback.
+    frontend_dist = Path(os.getenv("AIJA_FRONTEND_DIST", str(Path(__file__).resolve().parents[2] / "frontend" / "dist")))
+
+    @app.get("/{frontend_path:path}")
+    def frontend(frontend_path: str):
+        if not frontend_dist.is_dir():
+            return JSONResponse(status_code=503, content={"status": "frontend_build_missing", "message": "The frontend build is missing. Run npm run build in frontend."})
+        requested = (frontend_dist / frontend_path).resolve()
+        try:
+            requested.relative_to(frontend_dist.resolve())
+        except ValueError:
+            raise HTTPException(status_code=404, detail="Not found")
+        if frontend_path and requested.is_file():
+            return FileResponse(requested)
+        index = frontend_dist / "index.html"
+        if index.is_file():
+            return FileResponse(index)
+        return JSONResponse(status_code=503, content={"status": "frontend_build_missing", "message": "The frontend build is missing. Run npm run build in frontend."})
 
     return app
 
