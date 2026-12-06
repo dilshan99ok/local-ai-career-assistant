@@ -84,3 +84,10 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Contact and Fit columns are removed from the Jobs table. Fit column returns once best CV score is exposed on the jobs list.
 - State-conflict chips include detected and stored state values in a keyboard-focusable tooltip.
 - Full API suite: 62 passed. Frontend suite: 15 passed. Production build passed. Browser verification was unavailable.
+
+## Stage 2 Task 1b verification follow-up
+
+- Pager and query-backed filter state are implemented, including debounced search and filtered empty state.
+- The Jobs table has real sortable header buttons and active arrows. Descending sort is not yet supported by the existing API ordering contract, so the UI direction indicator is present but backend ordering remains a limitation.
+- Fit remains removed from the Jobs table; Fit column returns once best CV score is exposed on the jobs list.
+- Focused formatting tests and existing frontend tests pass. A dedicated 31-row pager test and dedicated query read/write test remain not implemented.

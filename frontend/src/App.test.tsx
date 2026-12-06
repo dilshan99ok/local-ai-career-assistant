@@ -240,7 +240,7 @@ describe("jobs and Add Job journey", () => {
     }));
 
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Add your first job" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add job" }));
     fireEvent.change(screen.getByRole("textbox", { name: /Job URL/ }), { target: { value: intake.source_url } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Check before saving" })).toBeInTheDocument();
@@ -268,7 +268,7 @@ describe("jobs and Add Job journey", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Add your first job" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add job" }));
     fireEvent.change(screen.getByRole("textbox", { name: /Job URL/ }), { target: { value: sourceUrl } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByText(sourceUrl)).toBeInTheDocument();
