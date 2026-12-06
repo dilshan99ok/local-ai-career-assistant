@@ -2,20 +2,53 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from io import BytesIO
+import logging
 from urllib.parse import quote
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from .config import ConfigurationError, Settings
 from .migrations import ensure_v2_schema
-from .models import ApiError, StudioSnapshot, SuggestionUpdate, TailoringDraft
+from .job_intake import IntakeError, JobIntakeRepository, SafeUrlFetcher
+from .job_analysis import JobAnalysisError, JobAnalysisRepository
+from .models import (
+    Application,
+    ApplicationStatusEvent,
+    ApplicationUpdate,
+    ApiError,
+    JobConfirmation,
+    JobDetail,
+    JobDetailUpdate,
+    JobAnalysis,
+    JobAnalysisUpdate, GatedPassageRequest, GatedPassageProposal,
+    DescriptionCorrection,
+    CvLibraryItem,
+    ResearchWorkspace,
+    JobIntake,
+    JobIntakeCreate,
+    JobIntakeUpdate,
+    JobListResponse,
+    FollowUpEvent,
+    StudioSnapshot,
+    SuggestionUpdate,
+    TailoringDraft,
+)
 from .repository import SnapshotError, V1SnapshotRepository
+from .recommendation import RecommendationRepository
 from .tailoring import TailoringError, TailoringRepository
+from .tracking import ApplicationNotFound, TrackingRepository
+
+logger = logging.getLogger(__name__)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    intake_fetcher: SafeUrlFetcher | None = None,
+) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         active_settings = settings or Settings.from_environment()
@@ -24,6 +57,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.settings = active_settings
         app.state.repository = V1SnapshotRepository(active_settings.database_path)
         app.state.tailoring = TailoringRepository(active_settings.database_path)
+        app.state.job_intakes = JobIntakeRepository(
+            active_settings.database_path, intake_fetcher
+        )
+        app.state.analysis = JobAnalysisRepository(active_settings.database_path)
+        app.state.tracking = TrackingRepository(active_settings.database_path)
+        app.state.recommendation = RecommendationRepository(active_settings.database_path)
         yield
 
     app = FastAPI(
@@ -45,6 +84,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         payload = ApiError(code=error.code, message=str(error))
         return JSONResponse(status_code=status, content=payload.model_dump())
 
+    @app.exception_handler(JobAnalysisError)
+    async def job_analysis_error(_request: Request, error: JobAnalysisError) -> JSONResponse:
+        status = 404 if error.code == "JOB_NOT_FOUND" else 409
+        payload = ApiError(code=error.code, message=str(error))
+        return JSONResponse(status_code=status, content=payload.model_dump())
+
     @app.exception_handler(ConfigurationError)
     async def configuration_error(_request: Request, error: ConfigurationError) -> JSONResponse:
         payload = ApiError(code="UNSAFE_CONFIGURATION", message=str(error))
@@ -56,6 +101,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         payload = ApiError(code=error.code, message=str(error))
         return JSONResponse(status_code=status, content=payload.model_dump())
 
+    @app.exception_handler(IntakeError)
+    async def intake_error(_request: Request, error: IntakeError) -> JSONResponse:
+        payload = ApiError(code=error.code, message=str(error))
+        return JSONResponse(status_code=error.status_code, content=payload.model_dump())
+
+    @app.exception_handler(ApplicationNotFound)
+    async def application_not_found(_request: Request, error: ApplicationNotFound) -> JSONResponse:
+        payload = ApiError(code=error.code, message=str(error))
+        return JSONResponse(status_code=404, content=payload.model_dump())
+
     @app.get("/api/health")
     def health(request: Request) -> dict:
         return {
@@ -64,6 +119,175 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "source_records_read_only": True,
             "v2_drafts_writable": True,
         }
+
+    @app.get("/api/jobs", response_model=JobListResponse)
+    def jobs(request: Request, search: str = "", state: str = "", work_mode: str = "", status: str = "", sort: str = "date", field: str = "", page: int = 1, page_size: int = 25) -> JobListResponse:
+        items = request.app.state.job_intakes.list_jobs(search, state, work_mode, status, sort, field, page, page_size)
+        total = len(request.app.state.job_intakes.list_jobs(search, state, work_mode, status, sort, field))
+        return JobListResponse(items=items, total=total)
+
+    @app.get("/api/cvs", response_model=list[CvLibraryItem])
+    def cvs(request: Request) -> list[CvLibraryItem]:
+        return request.app.state.repository.list_cv_library()
+
+    @app.get("/api/jobs/{job_id}/research", response_model=ResearchWorkspace)
+    def research(job_id: int, request: Request) -> ResearchWorkspace:
+        request.app.state.job_intakes.get_job(job_id)
+        return request.app.state.repository.load_research(job_id)
+
+    @app.get("/api/applications", response_model=list[Application])
+    def applications(request: Request, search: str = "", status: str = "", sort: str = "date") -> list[Application]:
+        return request.app.state.tracking.list_applications(search, status, sort)
+
+    @app.get("/api/applications/{application_id}", response_model=Application)
+    def application(application_id: int, request: Request) -> Application:
+        return request.app.state.tracking.get(application_id)
+
+    @app.patch("/api/applications/{application_id}", response_model=Application)
+    def update_application(application_id: int, payload: ApplicationUpdate, request: Request) -> Application:
+        return request.app.state.tracking.update(application_id, payload.model_dump(exclude_unset=True))
+
+    @app.post("/api/applications/{application_id}/follow-up", response_model=Application)
+    def mark_followed_up(application_id: int, request: Request, expected_date: str) -> Application:
+        return request.app.state.tracking.mark_followed_up(application_id, expected_date)
+
+    @app.delete("/api/applications/{application_id}/follow-up", response_model=Application)
+    def remove_follow_up(application_id: int, request: Request, expected_date: str) -> Application:
+        return request.app.state.tracking.clear_follow_up(application_id, expected_date)
+
+    @app.get("/api/applications/{application_id}/status-history", response_model=list[ApplicationStatusEvent])
+    def application_status_history(application_id: int, request: Request) -> list[ApplicationStatusEvent]:
+        return request.app.state.tracking.status_history(application_id)
+
+    @app.get("/api/applications/{application_id}/follow-up-history", response_model=list[FollowUpEvent])
+    def follow_up_history(application_id: int, request: Request) -> list[FollowUpEvent]:
+        return request.app.state.tracking.follow_up_history(application_id)
+
+    @app.delete("/api/applications/{application_id}", status_code=204, response_class=Response)
+    def delete_application(application_id: int, request: Request) -> Response:
+        request.app.state.tracking.delete(application_id)
+        return Response(status_code=204)
+
+    @app.get("/api/jobs/{job_id}", response_model=JobDetail)
+    def job(job_id: int, request: Request) -> JobDetail:
+        return request.app.state.job_intakes.get_job(
+            job_id, request.app.state.analysis.details_overrides(job_id)
+        )
+
+    @app.patch("/api/jobs/{job_id}", response_model=JobDetail)
+    def update_job(job_id: int, payload: JobDetailUpdate, request: Request) -> JobDetail:
+        request.app.state.job_intakes.get_job(job_id)
+        request.app.state.analysis.update_details(
+            job_id, payload.model_dump(exclude_unset=True)
+        )
+        if payload.field is not None:
+            request.app.state.job_intakes.update_field(job_id, payload.field)
+        return request.app.state.job_intakes.get_job(
+            job_id, request.app.state.analysis.details_overrides(job_id)
+        )
+
+    @app.get("/api/jobs/{job_id}/analysis", response_model=JobAnalysis)
+    def analysis(job_id: int, request: Request) -> JobAnalysis:
+        return request.app.state.analysis.get(job_id)
+
+    @app.get("/api/jobs/{job_id}/description-correction", response_model=DescriptionCorrection)
+    def description_correction(job_id: int, request: Request) -> DescriptionCorrection:
+        correction = request.app.state.job_intakes.description_correction(job_id)
+        if correction is None:
+            raise HTTPException(status_code=404, detail="No description correction is available.")
+        return correction
+
+    @app.post("/api/jobs/{job_id}/description-correction/accept", response_model=DescriptionCorrection)
+    def accept_description_correction(job_id: int, request: Request) -> DescriptionCorrection:
+        return request.app.state.job_intakes.accept_description_correction(job_id)
+
+    @app.post("/api/jobs/{job_id}/analysis", response_model=JobAnalysis)
+    def analyse_job(job_id: int, request: Request) -> JobAnalysis:
+        return request.app.state.analysis.analyse(job_id)
+
+    @app.patch("/api/jobs/{job_id}/analysis", response_model=JobAnalysis)
+    def update_analysis(job_id: int, payload: JobAnalysisUpdate, request: Request) -> JobAnalysis:
+        return request.app.state.analysis.update_analysis(job_id, payload)
+
+    @app.post("/api/jobs/{job_id}/analysis/split-by-headings", response_model=GatedPassageProposal)
+    def split_analysis_passage(job_id: int, payload: GatedPassageRequest, request: Request) -> GatedPassageProposal:
+        return request.app.state.analysis.split_by_headings(job_id, payload.passage)
+
+    @app.post("/api/jobs/{job_id}/analysis/confirm-split", response_model=JobAnalysis)
+    def confirm_analysis_split(job_id: int, payload: GatedPassageRequest, request: Request) -> JobAnalysis:
+        return request.app.state.analysis.confirm_split(job_id, payload.passage, payload.items)
+
+    @app.post("/api/jobs/{job_id}/analysis/ignore-passage", response_model=JobAnalysis)
+    def ignore_analysis_passage(job_id: int, payload: GatedPassageRequest, request: Request) -> JobAnalysis:
+        return request.app.state.analysis.ignore_passage(job_id, payload.passage)
+
+    @app.post("/api/jobs/{job_id}/analysis/edit-manually", response_model=JobAnalysis)
+    def edit_analysis_passage(job_id: int, payload: GatedPassageRequest, request: Request) -> JobAnalysis:
+        return request.app.state.analysis.edit_manually(job_id, payload.passage, payload.items)
+
+    @app.post("/api/job-intakes", response_model=JobIntake, status_code=201)
+    def create_job_intake(payload: JobIntakeCreate, request: Request) -> JobIntake:
+        if payload.input_method == "url" and not payload.source_url:
+            raise IntakeError("URL_REQUIRED", "Enter a job URL.")
+        if payload.input_method == "url" and urlsplit(payload.source_url or "").scheme.lower() not in {"http", "https"}:
+            raise IntakeError("UNSUPPORTED_URL", "Use an HTTP or HTTPS job URL.")
+        if payload.input_method == "text" and not payload.source_text:
+            raise IntakeError("DESCRIPTION_REQUIRED", "Paste the job description.")
+        return request.app.state.job_intakes.create(payload)
+
+    @app.get("/api/job-intakes/{intake_id}", response_model=JobIntake)
+    def get_job_intake(intake_id: int, request: Request) -> JobIntake:
+        return request.app.state.job_intakes.get(intake_id)
+
+    @app.post("/api/job-intakes/{intake_id}/analyse", response_model=JobIntake)
+    def analyse_job_intake(intake_id: int, request: Request) -> JobIntake:
+        return request.app.state.job_intakes.analyse(intake_id)
+
+    @app.patch("/api/job-intakes/{intake_id}", response_model=JobIntake)
+    def update_job_intake(
+        intake_id: int, payload: JobIntakeUpdate, request: Request
+    ) -> JobIntake:
+        return request.app.state.job_intakes.update(intake_id, payload)
+
+    @app.post(
+        "/api/job-intakes/{intake_id}/confirm", response_model=JobConfirmation
+    )
+    def confirm_job_intake(intake_id: int, request: Request) -> JobConfirmation:
+        job_id = request.app.state.job_intakes.confirm(intake_id)
+        intake = request.app.state.job_intakes.get(intake_id)
+        try:
+            application = request.app.state.tracking.ensure_for_job(job_id)
+        except Exception as error:
+            logger.exception("job confirmation failed at tracking stage intake_id=%s job_id=%s", intake_id, job_id)
+            raise IntakeError("CONFIRMATION_TRACKING_FAILED", "The job was saved, but its application tracking record could not be created. Check the API log.", status_code=500) from error
+        contact = {key: getattr(intake, key) for key in ("contact_name", "contact_role", "contact_email", "contact_phone") if getattr(intake, key)}
+        if contact:
+            try:
+                request.app.state.tracking.update(application.id, contact)
+            except Exception as error:
+                logger.exception("job confirmation failed at contact stage intake_id=%s job_id=%s", intake_id, job_id)
+                raise IntakeError("CONFIRMATION_CONTACT_FAILED", "The job was saved, but its contact details could not be stored. Check the API log.", status_code=500) from error
+        analysis = request.app.state.analysis
+        try:
+            if analysis.get(job_id).state == "not_assessed" and intake.state_territory:
+                # Some imported v1 schemas have no state column.
+                analysis.analyse(job_id)
+                analysis.update_details(job_id, {"state_territory": intake.state_territory})
+            elif analysis.get(job_id).state == "not_assessed":
+                analysis.analyse(job_id)
+        except Exception as error:
+            logger.exception("job confirmation failed at analysis stage intake_id=%s job_id=%s", intake_id, job_id)
+            raise IntakeError("CONFIRMATION_ANALYSIS_FAILED", "The job was saved, but its analysis could not be completed. Check the API log.", status_code=500) from error
+        try:
+            request.app.state.recommendation.ensure_for_job(job_id)
+        except Exception as error:
+            logger.exception("job confirmation failed at recommendation stage intake_id=%s job_id=%s", intake_id, job_id)
+            raise IntakeError("CONFIRMATION_RECOMMENDATION_FAILED", "The job was saved, but CV recommendation could not be completed. Check the API log.", status_code=500) from error
+        return JobConfirmation(job_id=job_id)
+
+    @app.post("/api/jobs/{job_id}/recommendation")
+    def rerun_recommendation(job_id: int, request: Request) -> dict:
+        return request.app.state.recommendation.rerun(job_id)
 
     @app.get(
         "/api/jobs/{job_id}/studio",

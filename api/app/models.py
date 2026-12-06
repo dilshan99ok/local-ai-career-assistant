@@ -115,6 +115,15 @@ class JobListItem(StrictModel):
     application_status: str | None
     state_territory: str | None = None
     work_mode: str | None = None
+    field: str | None = None
+    state_conflict: bool = False
+    date_added: str | None = None
+    follow_up_date: str | None = None
+    contact_name: str | None = None
+    contact_role: str | None = None
+    contact_email: str | None = None
+    contact_phone: str | None = None
+    fit: str | None = None
 
 
 class JobListResponse(StrictModel):
@@ -201,6 +210,12 @@ class JobDetail(JobListItem):
     work_mode: str | None
     source_url: str | None
     raw_description: str | None
+    source: str | None = None
+    follow_up_date: str | None = None
+    contact_name: str | None = None
+    contact_role: str | None = None
+    contact_email: str | None = None
+    contact_phone: str | None = None
 
 
 class JobDetailUpdate(StrictModel):
@@ -209,6 +224,7 @@ class JobDetailUpdate(StrictModel):
     location: str | None = None
     work_mode: str | None = None
     state_territory: str | None = None
+    field: Literal["Networking", "Cloud", "Cybersecurity", "IT Support", "Other"] | None = None
 
 
 class Criterion(StrictModel):
@@ -266,6 +282,18 @@ class JobAnalysisUpdate(StrictModel):
     locations: list[JobLocation] | None = None
     work_arrangement: Literal["On-site", "Hybrid", "Remote", "Unclear"] | None = None
     work_rights: list[WorkRightsFinding] | None = None
+
+
+class GatedPassageRequest(StrictModel):
+    passage: str
+    items: list[Criterion] = []
+
+
+class GatedPassageProposal(StrictModel):
+    job_id: int
+    passage: str
+    items: list[Criterion]
+    saved: bool = False
 
 
 class JobIntakeCreate(StrictModel):

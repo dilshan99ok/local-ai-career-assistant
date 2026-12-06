@@ -4,7 +4,7 @@ import sqlite3
 from pathlib import Path
 
 
-MIGRATION_VERSION = 3
+MIGRATION_VERSION = 10
 
 
 def ensure_v2_schema(database_path: Path) -> None:
@@ -73,6 +73,103 @@ def ensure_v2_schema(database_path: Path) -> None:
                 created_at TEXT NOT NULL,
                 UNIQUE(suggestion_id, event_type, snapshot_sha256)
             );
+
+            CREATE TABLE IF NOT EXISTS v2_job_intakes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                input_method TEXT NOT NULL CHECK(input_method IN ('url', 'text')),
+                source_url TEXT,
+                source_text TEXT,
+                fetch_state TEXT NOT NULL CHECK(fetch_state IN ('pending', 'succeeded', 'failed', 'not_needed', 'fallback')),
+                analysis_state TEXT NOT NULL CHECK(analysis_state IN ('pending', 'ready', 'failed')),
+                failure_code TEXT,
+                failure_message TEXT,
+                extracted_json TEXT,
+                confirmed_job_id INTEGER,
+                idempotency_key TEXT UNIQUE,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS v2_job_analysis (
+                job_id INTEGER PRIMARY KEY,
+                source_hash TEXT NOT NULL,
+                analysis_json TEXT NOT NULL,
+                detail_overrides_json TEXT NOT NULL DEFAULT '{}',
+                analysis_overrides_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS v2_job_description_corrections (
+                job_id INTEGER PRIMARY KEY,
+                original_text TEXT NOT NULL,
+                candidate_text TEXT NOT NULL,
+                accepted INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS v2_applications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_application_id INTEGER UNIQUE,
+                job_id INTEGER NOT NULL,
+                company TEXT NOT NULL,
+                job_title TEXT NOT NULL,
+                current_status TEXT NOT NULL DEFAULT 'Applied',
+                date_applied TEXT,
+                follow_up_date TEXT,
+                follow_up_source TEXT,
+                contact_name TEXT,
+                contact_role TEXT,
+                contact_email TEXT,
+                contact_phone TEXT,
+                notes TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS v2_application_status_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                application_id INTEGER NOT NULL REFERENCES v2_applications(id) ON DELETE CASCADE,
+                status TEXT NOT NULL,
+                note TEXT NOT NULL DEFAULT '',
+                changed_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS v2_follow_up_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                application_id INTEGER NOT NULL REFERENCES v2_applications(id) ON DELETE CASCADE,
+                event_type TEXT NOT NULL CHECK(event_type IN ('scheduled','followed_up','cleared')),
+                expected_date TEXT,
+                scheduled_for TEXT,
+                created_at TEXT NOT NULL,
+                UNIQUE(application_id, event_type, expected_date)
+            );
+
+            CREATE TABLE IF NOT EXISTS v2_recommendation_history (
+                id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL, result_json TEXT NOT NULL,
+                archived_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS v2_job_analysis_history (
+                id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL,
+                source_hash TEXT NOT NULL, analysis_json TEXT NOT NULL, overrides_json TEXT NOT NULL,
+                archived_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(job_id, source_hash, analysis_json, overrides_json)
+            );
+
+            CREATE TABLE IF NOT EXISTS v2_cv_recommendations (
+                job_id INTEGER PRIMARY KEY,
+                selected_profile_id INTEGER,
+                source_hash TEXT NOT NULL,
+                result_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_v2_applications_job ON v2_applications(job_id);
+            CREATE INDEX IF NOT EXISTS idx_v2_applications_followup ON v2_applications(follow_up_date);
+            CREATE INDEX IF NOT EXISTS idx_v2_cv_recommendations_profile ON v2_cv_recommendations(selected_profile_id);
             """
         )
         columns = {
@@ -87,11 +184,50 @@ def ensure_v2_schema(database_path: Path) -> None:
             connection.execute(
                 "ALTER TABLE v2_tailoring_suggestions ADD COLUMN review_note TEXT"
             )
+        job_columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
+        if "field" not in job_columns:
+            connection.execute("ALTER TABLE jobs ADD COLUMN field TEXT")
         connection.execute(
             "INSERT OR IGNORE INTO v2_schema_migrations(version, applied_at) "
             "VALUES (?, CURRENT_TIMESTAMP)",
             (MIGRATION_VERSION,),
         )
+        application_columns = {row[1] for row in connection.execute("PRAGMA table_info(v2_applications)")}
+        if "follow_up_source" not in application_columns:
+            connection.execute("ALTER TABLE v2_applications ADD COLUMN follow_up_source TEXT")
+        # Mirror existing V1 application metadata into V2-owned tracking rows.
+        # This reads the copied database only; later V2 writes never update V1 tables.
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "applications" in tables:
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(applications)")}
+            def col(name: str) -> str:
+                return name if name in columns else "NULL"
+            rows = connection.execute(
+                f"SELECT id, {col('job_id')}, {col('company')}, {col('job_title')}, {col('current_status')}, "
+                f"{col('date_applied')}, {col('follow_up_date')}, {col('contact_name')}, {col('contact_role')}, "
+                f"{col('contact_email')}, {col('contact_number')}, {col('notes')}, {col('created_at')}, {col('updated_at')} "
+                f"FROM applications WHERE {col('job_id')} IS NOT NULL"
+            ).fetchall()
+            now = "CURRENT_TIMESTAMP"
+            for row in rows:
+                connection.execute(
+                    """INSERT OR IGNORE INTO v2_applications
+                    (source_application_id, job_id, company, job_title, current_status, date_applied,
+                     follow_up_date, contact_name, contact_role, contact_email, contact_phone, notes,
+                     created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP), COALESCE(?, CURRENT_TIMESTAMP))""",
+                    tuple(row),
+                )
+            for row in connection.execute("SELECT id, current_status, created_at FROM v2_applications").fetchall():
+                connection.execute(
+                    "INSERT OR IGNORE INTO v2_application_status_events(application_id,status,changed_at) VALUES (?,?,?)",
+                    (row[0], row[1], row[2]),
+                )
+            for row in connection.execute("SELECT id, follow_up_date, created_at FROM v2_applications WHERE follow_up_date IS NOT NULL AND follow_up_date != ''").fetchall():
+                connection.execute(
+                    "INSERT OR IGNORE INTO v2_follow_up_events(application_id,event_type,expected_date,scheduled_for,created_at) VALUES (?,?,?,?,?)",
+                    (row[0], "scheduled", row[1], row[1], row[2]),
+                )
         connection.commit()
     finally:
         connection.close()
