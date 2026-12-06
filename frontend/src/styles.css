@@ -5,7 +5,7 @@
   --accent: #0F766E; --accent-soft: #F0FDFA; --blue: #1D4ED8; --section-gap: 20px;
   --blue-soft: #EFF6FF; --warning: #92400E; --danger: #B42318;
 }
-a, a:visited { color: var(--accent); }
+a:not(.button), a:not(.button):visited { color: var(--accent); }
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; min-height: 100vh; background: #F6F8F9; }
 button, input, textarea, select { font: inherit; }
@@ -72,6 +72,7 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .button--download:disabled:not(.button--busy) { cursor: not-allowed; }
 .button--primary { color: #ffffff; background: var(--accent); border-color: var(--accent); }
 .button--primary:hover:not(:disabled) { background: #115E59; border-color: #115E59; color: #FFFFFF; }
+.button--primary:visited, .button--primary:focus-visible { color: #FFFFFF; }
 .button--quiet { background: transparent; }
 .button--danger { color: #B42318; background: #FEF2F2; border-color: #FECACA; }
 
@@ -157,7 +158,9 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .attention-list { display: grid; }
 .attention-row { display: grid; grid-template-columns: 1.2fr 1.1fr 90px 140px 220px; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--border); }
 .attention-row > div:first-child { min-width: 0; }
-.attention-row > div:first-child a { display: block; color: var(--accent); font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
+.attention-row > div:first-child a { display: block; color: #1F2937; font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
+.attention-row > div:first-child a:hover,
+.attention-row > div:first-child a:focus-visible { color: var(--accent); text-decoration: underline; }
 .attention-row > div:first-child span { display: block; color: var(--muted); font-size: .8rem; margin-top: 3px; }
 .attention-contact { min-width: 0; display: grid; gap: 2px; }
 .attention-contact span { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
@@ -256,7 +259,8 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .job-description { white-space: pre-wrap; color: #1F2937; line-height: 1.7; max-width: 90ch; max-height: min(60vh, 720px); overflow-y: auto; margin: 0; padding: 16px; border-top: 1px solid var(--border); background: #FFFFFF; }
 .list-controls { display: flex; flex-wrap: nowrap; gap: 12px; margin: 0 0 18px; align-items: center; width: 100%; min-width: 0; }
 .list-controls input { flex: 1 1 auto; min-width: 220px; }
-.list-controls select { flex: 0 1 150px; width: 150px; min-width: 0; max-width: 150px; }
+.list-controls select { flex: 0 1 140px; width: 140px; min-width: 0; max-width: 150px; }
+.list-controls select.jobs-filter--arrangement { flex-basis: 175px; width: 175px; max-width: 175px; }
 .list-controls input, .list-controls select { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; color: #172525; background: #ffffff; }
 .application-list { display: grid; gap: 10px; }
 .application-row { display: grid; grid-template-columns: minmax(220px,1.2fr) auto minmax(170px,.9fr) minmax(230px,1.1fr); gap: 18px; align-items: start; padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: #FFFFFF; }

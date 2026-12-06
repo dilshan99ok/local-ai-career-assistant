@@ -72,6 +72,15 @@ describe("Overview summary", () => {
     expect(container.querySelectorAll(".overview-loading-bars")).toHaveLength(2);
   });
 
+  it("keeps filled button links white while plain links use teal", async () => {
+    render(<OverviewPage />);
+    const open = (await screen.findAllByRole("link", { name: "Open" }))[0];
+    expect(open).toHaveClass("button", "button--primary");
+    expect(open).not.toHaveClass("plain-link");
+    const addContact = screen.getByRole("link", { name: "Add contact" });
+    expect(addContact).not.toHaveClass("button");
+  });
+
   it("refetches the summary after marking followed up and shows the empty state", async () => {
     let summaryCalls = 0;
     const fetchMock = vi.mocked(fetch);

@@ -116,3 +116,10 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Jobs controls are width-bounded within the shared content shell, and obsolete Recent-card styles were removed.
 - Added tests for zero-job field state, loading skeletons and upcoming-date colour. Verification: API 65 passed, frontend 22 passed, build passed. Browser visual verification remains outstanding.
 
+## Stage 2 Task 3c — Small visual fixes
+
+- Filled teal anchor buttons are excluded from the global plain-link rule and keep white text in default, hover, focus and visited states. Plain text links remain teal.
+- Needs-attention job titles are dark and bold by default, with teal underlining only on hover or keyboard focus. Stat cards remain links; they use the existing keyboard-only focus-visible outline and have no hover outline.
+- The Jobs toolbar keeps the arrangement select at 175px, other selects at 150px maximum, and the existing responsive wrapping boundary above/below 900px.
+- Added frontend coverage for filled-button/plain-link class boundaries. Full browser visual verification remains outstanding.
+
