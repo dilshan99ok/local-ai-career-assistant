@@ -44,6 +44,30 @@ describe("Overview summary", () => {
     expect(screen.getByText("Set a field on your jobs to see this trend.")).toBeInTheDocument();
   });
 
+  it("keeps stat numbers dark in link states and amber only when follow-ups exist", async () => {
+    render(<OverviewPage />);
+    const followUps = await screen.findByText("Follow-ups due");
+    const followUpCard = followUps.closest("a") as HTMLAnchorElement;
+    expect(followUpCard).toHaveClass("metric--due");
+    expect(followUpCard.querySelector("strong")).toHaveTextContent("2");
+    expect(followUps).toHaveTextContent("Follow-ups due");
+
+    const savedNumber = screen.getByText("Saved jobs").previousElementSibling!;
+    expect(savedNumber).toHaveTextContent("35");
+
+    const fetchMock = vi.mocked(fetch);
+    cleanup();
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(() => Promise.resolve(new Response(JSON.stringify({
+      counts: { saved_jobs: 0, active_applications: 0, interviews: 0, followups_due: 0 },
+      pipeline: { Saved: 0, Applied: 0, Interview: 0, Offer: 0, Rejected: 0 }, by_field: {}, needs_attention: [], needs_attention_total: 0,
+    }), { status: 200 })));
+    render(<OverviewPage />);
+    const zeroFollowUps = await screen.findByText("Follow-ups due");
+    expect(zeroFollowUps.closest("a")).not.toHaveClass("metric--due");
+    expect(zeroFollowUps.previousElementSibling).toHaveTextContent("0");
+  });
+
   it("calculates BarRow widths and keeps pipeline stages in order", () => {
     expect(barWidth(0, 0)).toBe("0%");
     expect(barWidth(1, 1)).toBe("100%");

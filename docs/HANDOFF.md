@@ -123,3 +123,8 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - The Jobs toolbar keeps the arrangement select at 175px, other selects at 150px maximum, and the existing responsive wrapping boundary above/below 900px.
 - Added frontend coverage for filled-button/plain-link class boundaries. Full browser visual verification remains outstanding.
 
+## Stage 2 Task 3d — Stat card number colours
+
+- Stat card numbers are explicitly dark in normal and visited link states; the follow-up number is amber only when its count is above zero. Labels remain muted in both states.
+- Added Overview coverage for positive and zero follow-up counts and the associated state class. Verification: API 65 passed, frontend 24 passed, build passed. Browser visual verification remains outstanding.
+
