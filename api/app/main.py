@@ -25,6 +25,7 @@ from .models import (
     JobDetail,
     JobDetailUpdate,
     JobDetailsProposal,
+    ApplyDetectedDetails,
     JobAnalysis,
     JobAnalysisUpdate, GatedPassageRequest, GatedPassageProposal,
     DescriptionCorrection,
@@ -216,9 +217,9 @@ def create_app(
         return JobDetailsProposal(**request.app.state.job_intakes.detect_details(job_id))
 
     @app.post("/api/jobs/{job_id}/apply-detected-details", response_model=JobDetail)
-    def apply_detected_job_details(job_id: int, request: Request) -> JobDetail:
+    def apply_detected_job_details(job_id: int, payload: ApplyDetectedDetails, request: Request) -> JobDetail:
         request.app.state.job_intakes.get_job(job_id)
-        return request.app.state.job_intakes.apply_detected_details(job_id)
+        return request.app.state.job_intakes.apply_detected_details(job_id, payload)
 
     @app.get("/api/jobs/{job_id}/analysis", response_model=JobAnalysis)
     def analysis(job_id: int, request: Request) -> JobAnalysis:

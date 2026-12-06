@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import os
+import json
 import re
 from dataclasses import dataclass
+import httpx
 
 WORK_ARRANGEMENTS = ("On-site", "Hybrid", "Remote", "Unknown")
 JOB_FIELDS = ("Networking", "Cloud", "Cybersecurity", "IT Support", "Infrastructure and Systems", "Other")
@@ -41,31 +43,68 @@ def detect_arrangement(text: str | None) -> Detection:
     remote = re.search(r"\b(remote|work\s+from\s+home|wfh|telecommut)\b", value, re.I)
     onsite = re.search(r"\b(on[- ]site|in[- ]office|office[- ]based|on premises)\b", value, re.I)
     hybrid = re.search(r"\bhybrid\b|\b\d+\s+days?\s+(?:in|at)\s+the\s+office", value, re.I)
+    if hybrid and re.search(r"\b(?:without|no)\s+hybrid\b", value, re.I):
+        hybrid = None
     if remote and re.search(r"\bnot\s+(?:a\s+)?remote\b", value[:remote.start()+12], re.I):
         remote = None
-    if hybrid or (remote and onsite):
+    if hybrid:
         return Detection("Hybrid", "high", "hybrid or mixed workplace wording")
+    if remote and onsite:
+        return Detection("Unknown", "low", "remote and on-site wording conflicts")
     if remote:
         return Detection("Remote", "high", "remote workplace wording")
     if onsite:
         return Detection("On-site", "high", "on-site workplace wording")
     return Detection("Unknown", "low", "no unambiguous arrangement evidence")
 
+FIELD_PATTERNS = (("Cybersecurity", r"cyber|security operations|information security|incident response"), ("Cloud", r"\bcloud\b|azure|aws|gcp"), ("Networking", r"network|routing|switching|firewall"), ("IT Support", r"it support|service desk|help desk|desktop support|technical support"), ("Infrastructure and Systems", r"infrastructure|systems engineer|systems administrator|sysadmin|system administration|windows server|linux server|microsoft 365 administrator"))
+
+def _safe_model_input(title: str | None, description: str | None) -> str:
+    lines = []
+    for line in (description or "").splitlines():
+        if re.search(r"contact|recruiter|email|phone|notes?\s*:", line, re.I):
+            continue
+        line = re.sub(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b", "", line)
+        line = re.sub(r"\+?\d[\d ()-]{7,}\d", "", line)
+        lines.append(line)
+    return f"Title: {(title or '').strip()}\nDescription:\n{chr(10).join(lines)[:2000]}"
+
+def _hosted_field_provider(title: str | None, description: str | None) -> dict:
+    model = os.getenv("AIJA_V2_CHECKLIST_MODEL", "").strip()
+    key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not model or not key:
+        raise ValueError("Field model provider is not configured")
+    schema = {"type": "object", "additionalProperties": False, "properties": {"field": {"type": ["string", "null"], "enum": [*JOB_FIELDS, None]}, "confidence": {"type": "string", "enum": ["high", "medium", "low"]}}, "required": ["field", "confidence"]}
+    response = httpx.post("https://api.openai.com/v1/responses", headers={"Authorization": f"Bearer {key}"}, timeout=45, json={"model": model, "instructions": "Classify the job into one allowed field only. Use null when uncertain. Return confidence.", "input": _safe_model_input(title, description), "store": False, "text": {"format": {"type": "json_schema", "name": "job_field", "strict": True, "schema": schema}}})
+    response.raise_for_status()
+    data = response.json()
+    content = [part["text"] for item in data.get("output", []) for part in item.get("content", []) if part.get("type") == "output_text"]
+    if len(content) != 1:
+        raise ValueError("Incomplete field provider response")
+    return json.loads(content[0])
+
 def detect_field(title: str | None, description: str | None, model_requester=None) -> Detection:
     text = f"{title or ''} {description or ''}"
-    if model_requester and os.getenv("AIJA_V2_CHECKLIST_MODEL", "").strip():
+    requester = model_requester or _hosted_field_provider
+    if os.getenv("AIJA_V2_CHECKLIST_MODEL", "").strip():
         try:
-            result = model_requester(text)
-            if result in JOB_FIELDS:
-                return Detection(result, "high", "configured classifier", "model")
+            result = requester(title, (description or "")[:2000])
+            value = result.get("field") if isinstance(result, dict) else result
+            confidence = result.get("confidence") if isinstance(result, dict) else "high"
+            if value in JOB_FIELDS and confidence in {"high", "medium"}:
+                return Detection(value, confidence, "configured classifier", "model")
         except Exception:
             pass
-    groups = (("Cybersecurity", r"cyber|security operations|information security|incident response"), ("Cloud", r"\bcloud\b|azure|aws|gcp"), ("Networking", r"network|routing|switching|firewall"), ("IT Support", r"it support|service desk|help desk|desktop support|technical support"), ("Infrastructure and Systems", r"infrastructure|systems administrator|system administration|windows server|linux server"))
-    matches = [name for name, pattern in groups if re.search(pattern, text, re.I)]
-    if len(matches) == 1:
-        return Detection(matches[0], "medium", "general keyword evidence")
-    if len(matches) > 1:
-        return Detection(None, "low", "multiple field families detected")
+    title_matches = [name for name, pattern in FIELD_PATTERNS if re.search(pattern, title or "", re.I)]
+    if len(title_matches) == 1:
+        return Detection(title_matches[0], "high", "title field evidence")
+    counts = {name: len(re.findall(pattern, description or "", re.I)) for name, pattern in FIELD_PATTERNS}
+    highest = max(counts.values(), default=0)
+    winners = [name for name, count in counts.items() if count == highest and count > 0]
+    if len(winners) == 1:
+        return Detection(winners[0], "medium", "description keyword evidence")
+    if len(winners) > 1:
+        return Detection(None, "low", "field keyword tie")
     return Detection(None, "low", "no field evidence")
 
 def normalise_arrangement(value: str | None) -> str | None:

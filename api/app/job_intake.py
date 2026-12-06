@@ -17,7 +17,7 @@ from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .job_analysis import canonical_state
-from .models import DescriptionCorrection, JobDetail, JobIntake, JobIntakeCreate, JobIntakeUpdate, JobListItem, WorkRightsFinding
+from .models import ApplyDetectedDetails, DescriptionCorrection, JobDetail, JobIntake, JobIntakeCreate, JobIntakeUpdate, JobListItem, WorkRightsFinding
 from .job_details import detect_arrangement, detect_field, detect_state, normalise_arrangement
 
 
@@ -728,20 +728,37 @@ class JobIntakeRepository:
         state = detect_state(job.location, job.raw_description)
         arrangement = detect_arrangement(job.raw_description)
         field = detect_field(job.title, job.raw_description)
-        return {"state_territory": state.value, "work_mode": arrangement.value, "field": field.value, "state_reason": state.reason, "arrangement_reason": arrangement.reason, "field_reason": field.reason, "methods": {"state": "rules", "arrangement": arrangement.method, "field": field.method}}
+        detections = {}
+        for key, current, source, proposal in (("state_territory", job.state_territory, job.state_source, state), ("work_mode", job.work_mode, job.arrangement_source, arrangement), ("field", job.field, job.field_source, field)):
+            changed = bool(proposal.value) and proposal.value != current
+            detections[key] = {"current": current, "current_source": source, "proposed": proposal.value, "reason": proposal.reason, "method": proposal.method, "confidence": proposal.confidence, "will_change": changed, "would_overwrite_user_value": bool(source == "user" and changed)}
+        return {"state_territory": detections["state_territory"], "work_mode": detections["work_mode"], "field": detections["field"], "proposed_state_territory": state.value, "proposed_work_mode": arrangement.value, "proposed_field": field.value}
 
-    def apply_detected_details(self, job_id: int) -> JobDetail:
+    def apply_detected_details(self, job_id: int, payload: ApplyDetectedDetails) -> JobDetail:
         proposal = self.detect_details(job_id)
         with self._connect() as connection:
             columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
             current = connection.execute("SELECT state_territory, work_mode, field FROM jobs WHERE id=?", (job_id,)).fetchone()
             updates = {}
             for key, source in (("state_territory", "state_source"), ("work_mode", "arrangement_source"), ("field", "field_source")):
-                if key in columns and not (current[key] or "").strip() and proposal[key]:
-                    updates[key] = proposal[key]
+                if key not in payload.fields or key not in columns:
+                    continue
+                proposed = proposal[key]["proposed"]
+                current_value = (current[key] or "").strip()
+                current_source = connection.execute(f"SELECT {source} FROM jobs WHERE id=?", (job_id,)).fetchone()[0] if source in columns else None
+                allowed = not current_value or current_source in (None, "auto") or (current_source == "user" and payload.overwrite_user_values)
+                if allowed and proposed and proposed != current_value:
+                    updates[key] = proposed
                     if source in columns: updates[source] = "auto"
             if updates:
                 connection.execute(f"UPDATE jobs SET {', '.join(f'{key}=?' for key in updates)} WHERE id=?", (*updates.values(), job_id))
+                detail_keys = [key for key in payload.fields if key in updates]
+                if detail_keys:
+                    expression = "detail_overrides_json"
+                    params = []
+                    for key in detail_keys:
+                        expression = f"json_remove({expression}, '$.{key}')"
+                    connection.execute(f"UPDATE v2_job_analysis SET detail_overrides_json={expression}, updated_at=? WHERE job_id=?", (_utc_now(), job_id))
         return self.get_job(job_id)
 
     def update_field(self, job_id: int, value: str | None) -> None:

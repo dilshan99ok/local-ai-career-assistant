@@ -265,14 +265,44 @@ class JobDetailUpdate(StrictModel):
     state_territory: str | None = None
     field: Literal["Networking", "Cloud", "Cybersecurity", "IT Support", "Infrastructure and Systems", "Other"] | None = None
 
+    @field_validator("work_mode")
+    @classmethod
+    def validate_work_mode(cls, value: str | None) -> str | None:
+        if value and value not in {"On-site", "Hybrid", "Remote", "Unknown"}:
+            raise ValueError("work_mode must be On-site, Hybrid, Remote or Unknown")
+        return value
+
+    @field_validator("state_territory")
+    @classmethod
+    def validate_state_territory(cls, value: str | None) -> str | None:
+        if value and value not in {"ACT", "NSW", "NT", "QLD", "SA", "TAS", "VIC", "WA", "Unknown"}:
+            raise ValueError("state_territory must be an Australian state abbreviation or Unknown")
+        return value
+
+class DetectedJobDetail(StrictModel):
+    current: str | None = None
+    current_source: Literal["auto", "user"] | None = None
+    proposed: str | None = None
+    reason: str
+    method: Literal["rules", "model"]
+    confidence: Literal["high", "medium", "low"]
+    will_change: bool
+    would_overwrite_user_value: bool
+
+
 class JobDetailsProposal(StrictModel):
-    state_territory: str | None = None
-    work_mode: str | None = None
-    field: str | None = None
-    state_reason: str
-    arrangement_reason: str
-    field_reason: str
-    methods: dict[str, str]
+    state_territory: DetectedJobDetail
+    work_mode: DetectedJobDetail
+    field: DetectedJobDetail
+    # Legacy flat values are retained for older callers during the transition.
+    proposed_state_territory: str | None = None
+    proposed_work_mode: str | None = None
+    proposed_field: str | None = None
+
+
+class ApplyDetectedDetails(StrictModel):
+    fields: list[Literal["field", "work_mode", "state_territory"]] = ["field", "work_mode", "state_territory"]
+    overwrite_user_values: bool = False
 
 
 class Criterion(StrictModel):

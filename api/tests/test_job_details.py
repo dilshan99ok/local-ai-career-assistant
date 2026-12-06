@@ -1,10 +1,14 @@
 import sqlite3
 import tempfile
 import unittest
+import os
 from pathlib import Path
 
 from app.job_details import detect_arrangement, detect_field, detect_state
 from app.migrations import ensure_v2_schema
+from fastapi.testclient import TestClient
+from app.config import Settings
+from app.main import create_app
 
 
 class JobDetailDetectionTests(unittest.TestCase):
@@ -15,8 +19,10 @@ class JobDetailDetectionTests(unittest.TestCase):
         self.assertIsNone(detect_state("Caulfield East, Victoria", "Based in NSW").value)
 
     def test_arrangement_detection_is_conservative(self):
-        self.assertEqual(detect_arrangement("This is a hybrid role with two office days").value, "Hybrid")
-        self.assertEqual(detect_arrangement("Work from home; remote-first").value, "Remote")
+        self.assertEqual(detect_arrangement("remote and on-site words without hybrid").value, "Unknown")
+        self.assertEqual(detect_arrangement("3 days in the office").value, "Hybrid")
+        self.assertEqual(detect_arrangement("fully remote").value, "Remote")
+        self.assertEqual(detect_arrangement("on-site only").value, "On-site")
         self.assertEqual(detect_arrangement("This is not a remote role and is office based").value, "On-site")
         self.assertEqual(detect_arrangement("Flexible workplace").value, "Unknown")
 
@@ -25,6 +31,31 @@ class JobDetailDetectionTests(unittest.TestCase):
         self.assertEqual(detect_field("Cloud Administrator", "Azure platform operations").value, "Cloud")
         self.assertEqual(detect_field("Security Analyst", "incident response").value, "Cybersecurity")
         self.assertIsNone(detect_field("Office Manager", "calendar coordination").value)
+
+    def test_field_fallback_counts_description_and_ties_are_unknown(self):
+        self.assertEqual(detect_field("Cloud Infrastructure Engineer", "cloud cloud infrastructure").value, "Cloud")
+        self.assertIsNone(detect_field("Cloud Infrastructure Engineer", "cloud infrastructure").value)
+
+    def test_mocked_model_cases_and_no_model(self):
+        old = os.environ.get("AIJA_V2_CHECKLIST_MODEL")
+        os.environ["AIJA_V2_CHECKLIST_MODEL"] = "synthetic"
+        try:
+            self.assertEqual(detect_field("Unrelated", "plain", lambda title, description: {"field": "Cloud", "confidence": "high"}).method, "model")
+            self.assertEqual(detect_field("Cloud Administrator", "cloud", lambda title, description: {"field": "Other value", "confidence": "high"}).method, "rules")
+            self.assertEqual(detect_field("Cloud Administrator", "cloud", lambda title, description: {"field": "Cloud", "confidence": "low"}).method, "rules")
+            self.assertEqual(detect_field("Cloud Administrator", "cloud", lambda title, description: (_ for _ in ()).throw(RuntimeError("provider"))).method, "rules")
+        finally:
+            if old is None: os.environ.pop("AIJA_V2_CHECKLIST_MODEL", None)
+            else: os.environ["AIJA_V2_CHECKLIST_MODEL"] = old
+        self.assertEqual(detect_field("Cloud Administrator", "cloud", lambda title, description: {"field": "Cloud", "confidence": "high"}).method, "rules")
+
+    def test_detection_module_contains_no_fixture_specific_strings(self):
+        source = Path(__file__).parents[1] / "app" / "job_details.py"
+        text = source.read_text(encoding="utf-8").casefold()
+        corpus_root = Path(__file__).parents[1] / "tests"
+        for path in list((corpus_root / "fixtures").glob("*.txt")) + list((corpus_root / "corpus").glob("*.txt")):
+            for phrase in ("ASSA ABLOY", "Data3", "IT Infrastructure Specialist"):
+                self.assertNotIn(phrase.casefold(), text)
 
     def test_migration_is_additive_for_old_schema(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -39,6 +70,46 @@ class JobDetailDetectionTests(unittest.TestCase):
             row = connection.execute("SELECT job_title, work_mode, field, arrangement_source, field_source, state_source FROM jobs WHERE id=1").fetchone()
             connection.close()
             self.assertEqual(row, ("Role", "Legacy wording", None, None, None, None))
+
+    def test_patch_allowed_values_are_saved_with_user_source_and_invalid_values_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "v2.db"
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, state_territory TEXT, work_mode TEXT, raw_description TEXT, source_url TEXT, created_at TEXT)")
+            connection.execute("INSERT INTO jobs VALUES (1, 'Synthetic role', 'Synthetic employer', 'Melbourne, VIC', NULL, NULL, 'Cloud operations', NULL, '2026-01-01')")
+            connection.commit(); connection.close()
+            with TestClient(create_app(Settings(path, Path(directory) / "live.db"))) as client:
+                for field, value in (("field", "Infrastructure and Systems"), ("work_mode", "Hybrid"), ("state_territory", "VIC")):
+                    response = client.patch("/api/jobs/1", json={field: value})
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.json()[field], value)
+                    source_key = {"field": "field_source", "work_mode": "arrangement_source", "state_territory": "state_source"}[field]
+                    self.assertEqual(response.json()[source_key], "user")
+                invalid = client.patch("/api/jobs/1", json={"field": "Made up"})
+                self.assertEqual(invalid.status_code, 422)
+                self.assertIn("field", invalid.text)
+
+    def test_detection_and_application_routes_respect_preview_and_overwrite_rules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "v2.db"
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, state_territory TEXT, work_mode TEXT, raw_description TEXT, source_url TEXT, created_at TEXT)")
+            connection.execute("INSERT INTO jobs VALUES (1, 'Cloud role', 'Synthetic employer', 'Melbourne, VIC', NULL, 'Hybrid', 'Hybrid cloud operations and Azure', NULL, '2026-01-01')")
+            connection.commit(); connection.close()
+            with TestClient(create_app(Settings(path, Path(directory) / "live.db"))) as client:
+                preview = client.post("/api/jobs/1/detect-details")
+                self.assertEqual(preview.status_code, 200)
+                self.assertIn("current", preview.json()["field"])
+                self.assertFalse(preview.json()["work_mode"]["will_change"])
+                self.assertEqual(client.post("/api/jobs/1/apply-detected-details", json={"fields": ["field"]}).status_code, 200)
+                self.assertEqual(client.get("/api/jobs/1").json()["field"], "Cloud")
+                client.patch("/api/jobs/1", json={"field": "IT Support"})
+                client.post("/api/jobs/1/apply-detected-details", json={"fields": ["field"]})
+                self.assertEqual(client.get("/api/jobs/1").json()["field"], "IT Support")
+                client.post("/api/jobs/1/apply-detected-details", json={"fields": ["field"], "overwrite_user_values": True})
+                self.assertEqual(client.get("/api/jobs/1").json()["field"], "Cloud")
+                self.assertEqual(client.post("/api/jobs/999/detect-details").status_code, 404)
+                self.assertEqual(client.post("/api/jobs/999/apply-detected-details", json={}).status_code, 404)
 
 
 if __name__ == "__main__":

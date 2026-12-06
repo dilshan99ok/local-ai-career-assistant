@@ -63,6 +63,24 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Added scoped stop, Task Scheduler install/uninstall dry runs, desktop shortcut creation, and `docs/RUNNING.md`.
 - Verification: API suite 79 passed; frontend suite 30 passed; frontend build passed; all five PowerShell scripts passed the parser. No app process was started, no scheduled task was created, and no real database was opened.
 
+## Task 5 Part A2: detection contracts and conservative fallback
+
+- Arrangement detection now returns `Unknown` when remote and on-site wording conflict without an explicit hybrid signal. Explicit hybrid wording and a bounded office-day phrase still return `Hybrid`.
+- Field detection first checks the title, then uses strictly highest description keyword counts. Ties remain unknown. The hosted provider path uses the existing OpenAI Responses endpoint when both `AIJA_V2_CHECKLIST_MODEL` and `OPENAI_API_KEY` are set; only title and a sanitized first 2000 characters of description are sent. Invalid or low-confidence model output falls back to rules.
+- `POST /api/jobs/{job_id}/detect-details` now returns per-field preview objects and retains legacy proposed flat keys:
+
+```json
+{
+  "field": {"current": null, "current_source": null, "proposed": "Cloud", "reason": "title field evidence", "method": "rules", "confidence": "high", "will_change": true, "would_overwrite_user_value": false},
+  "work_mode": {"current": "Hybrid", "current_source": "user", "proposed": "Hybrid", "reason": "hybrid or mixed workplace wording", "method": "rules", "confidence": "high", "will_change": false, "would_overwrite_user_value": false},
+  "state_territory": {"current": null, "current_source": null, "proposed": "VIC", "reason": "explicit state or postcode", "method": "rules", "confidence": "high", "will_change": true, "would_overwrite_user_value": false},
+  "proposed_field": "Cloud", "proposed_work_mode": "Hybrid", "proposed_state_territory": "VIC"
+}
+```
+
+- `POST /api/jobs/{job_id}/apply-detected-details` accepts `{ "fields": ["field", "work_mode", "state_territory"], "overwrite_user_values": false }`. It fills empty/auto values by default, optionally overwrites listed user values, never clears with null, and returns `JobDetail`. Unknown jobs return 404.
+- Verification: focused job-detail tests 9 passed; full API suite and frontend verification remain required before final release reporting.
+
 ## Stage 2 Part 2 UI pass
 
 - Jobs now uses the backend `total`, supports the manual field filter and follow-up sort, and shows the field column plus a non-destructive state-conflict hint.
