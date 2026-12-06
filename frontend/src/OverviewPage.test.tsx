@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApplicationsPage, BarRow, OverviewPage, ReminderControls, barWidth } from "./Dashboard";
+import { ApplicationsPage, BarRow, OverviewPage, ReminderControls, ReminderNotice, barWidth } from "./Dashboard";
 
 const summary = (attention = true) => ({
   counts: { saved_jobs: 35, active_applications: 3, interviews: 1, followups_due: 2 },
@@ -12,7 +12,7 @@ const summary = (attention = true) => ({
   ] : [], needs_attention_total: attention ? 2 : 0,
 });
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("Overview summary", () => {
   beforeEach(() => {
@@ -136,6 +136,32 @@ describe("Overview summary", () => {
     expect(screen.getAllByText("Reminders stopped")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "More" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Set reminder" })).toBeInTheDocument();
+  });
+
+  it("keeps one page-level notice, restores the exact date, and expires or reports Undo failures", async () => {
+    vi.useFakeTimers();
+    const onClose = vi.fn(); const onRestored = vi.fn();
+    const first = { applicationId: 1, jobTitle: "First role", previousDate: "2026-12-05" };
+    const second = { applicationId: 2, jobTitle: "Second role", previousDate: "2026-12-06" };
+    const { rerender } = render(<ReminderNotice notice={first} onClose={onClose} onRestored={onRestored} />);
+    expect(screen.getByText("Reminder removed for First role")).toBeInTheDocument();
+    rerender(<ReminderNotice notice={second} onClose={onClose} onRestored={onRestored} />);
+    expect(screen.queryByText("Reminder removed for First role")).not.toBeInTheDocument();
+    expect(screen.getByText("Reminder removed for Second role")).toBeInTheDocument();
+    vi.mocked(fetch).mockResolvedValueOnce(new Response("{}", { status: 200 }));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await vi.runAllTimersAsync();
+    expect(onRestored).toHaveBeenCalled();
+    rerender(<ReminderNotice notice={second} onClose={onClose} onRestored={onRestored} />);
+    vi.advanceTimersByTime(8000);
+    expect(onClose).toHaveBeenCalled();
+
+    const failure = { applicationId: 3, jobTitle: "Failed role", previousDate: "2026-12-07" };
+    rerender(<ReminderNotice notice={failure} onClose={onClose} onRestored={onRestored} />);
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("Undo failed"));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await vi.runAllTimersAsync();
+    expect(screen.getByText(/API could not be reached/)).toBeInTheDocument();
   });
 
   it("refetches the summary after marking followed up and shows the empty state", async () => {

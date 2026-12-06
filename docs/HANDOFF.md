@@ -140,3 +140,8 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Overview and Applications now share reminder controls: Mark followed up, keyboard-accessible More menu, Change date with weekday/weekend/past-date feedback, five-business-day shortcut, confirmation before removal, Set reminder, and active/removed/stopped labels. Due labels include weekdays everywhere through the shared helper.
 - Added frontend coverage for menu/date/weekend/conflict behavior and Applications reminder states. Verification: API 73 passed, frontend 26 passed, build passed. Browser verification remains outstanding.
 
+## Task 4c — Reminder Undo lifecycle
+
+- Undo is now owned by a shared page-level `ReminderNotice`, not by an application row. Removal refetches immediately while the notice remains for eight seconds, supports one replacement at a time, has a keyboard-reachable close button, restores the exact previous date, and reports Undo failures in the notice.
+- Overview and Applications both use the same notice and removal callback. Lifecycle tests cover replacement, successful restore, exact-date PATCH, timeout, and failed Undo. Verification: API 73 passed, frontend 27 passed, build passed. Browser verification remains outstanding.
+

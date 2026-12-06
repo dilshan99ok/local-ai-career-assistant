@@ -181,6 +181,8 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .reminder-weekend { color: var(--warning); font-weight: 700; }
 .reminder-undo, .reminder-message { color: var(--muted); font-size: .8rem; }
 .reminder-message { color: var(--danger); }
+.reminder-notice { position: fixed; z-index: 10; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: min(640px, calc(100vw - 32px)); padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: #FFFFFF; box-shadow: 0 8px 24px rgba(31,41,55,.18); color: #1F2937; }
+.reminder-notice__close { border: 0; background: transparent; color: var(--muted); font-size: 1.25rem; line-height: 1; cursor: pointer; }
 .bar-list { display: grid; gap: 0; }
 .bar-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) 28px; align-items: center; gap: 12px; margin: 10px 0; }
 .bar-row__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
