@@ -103,3 +103,9 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Overview stat cards and Needs attention now use the summary route. Follow-ups are ordered overdue, today, then soonest upcoming, with contact-empty and refetch-after-follow-up states covered by frontend tests.
 - The existing Application pipeline and Recent jobs/Recent applications sections remain on the page for Task 3, and the browser desktop/narrow visual review remains outstanding.
 
+## Stage 2 Task 3 — Overview charts and cleanup
+
+- Added accessible shared BarRow rendering for the fixed application pipeline and sorted applications-by-field chart, including zero-width tracks and field empty states.
+- Removed Recent jobs and Recent applications from Overview. Loading now uses stable stat, attention-row and chart skeletons.
+- Frontend tests cover BarRow widths, pipeline order, field empty state and removal of Recent cards. Browser desktop/narrow visual review remains outstanding.
+
