@@ -47,6 +47,22 @@ class Stage2BackendTests(unittest.TestCase):
                 self.assertEqual(detail["contact_email"], "r@example.test")
                 self.assertEqual(detail["contact_phone"], "0400")
 
+    def test_jobs_order_defaults_and_explicit_directions(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+            db = Path(temp) / "v2.db"
+            make_database(db)
+            settings = Settings(db, Path(temp) / "live.db", ("http://localhost:5173",))
+            with TestClient(create_app(settings)) as client:
+                default = client.get("/api/jobs", params={"sort": "title"})
+                self.assertEqual(default.status_code, 200)
+                self.assertEqual([item["title"] for item in default.json()["items"]], ["Role 1", "Role 2", "Role 3"])
+                descending = client.get("/api/jobs", params={"sort": "title", "order": "desc"})
+                self.assertEqual([item["title"] for item in descending.json()["items"]], ["Role 3", "Role 2", "Role 1"])
+                ascending = client.get("/api/jobs", params={"sort": "title", "order": "asc"})
+                self.assertEqual([item["title"] for item in ascending.json()["items"]], ["Role 1", "Role 2", "Role 3"])
+                invalid = client.get("/api/jobs", params={"order": "sideways"})
+                self.assertEqual(invalid.status_code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -84,7 +84,7 @@ async function jsonRequest<T>(
   return (await response.json()) as T;
 }
 
-export function loadJobs(params: { search?: string; state?: string; work_mode?: string; status?: string; sort?: string; field?: string; page?: number; page_size?: number } = {}, signal?: AbortSignal): Promise<JobListResponse> {
+export function loadJobs(params: { search?: string; state?: string; work_mode?: string; status?: string; sort?: string; order?: "asc" | "desc"; field?: string; page?: number; page_size?: number } = {}, signal?: AbortSignal): Promise<JobListResponse> {
   const query = new URLSearchParams(); Object.entries(params).forEach(([key, value]) => { if (value) query.set(key, String(value)); });
   return jsonRequest<JobListResponse>(`/api/jobs${query.size ? `?${query.toString()}` : ""}`, { signal });
 }

@@ -121,9 +121,9 @@ def create_app(
         }
 
     @app.get("/api/jobs", response_model=JobListResponse)
-    def jobs(request: Request, search: str = "", state: str = "", work_mode: str = "", status: str = "", sort: str = "date", field: str = "", page: int = 1, page_size: int = 25) -> JobListResponse:
-        items = request.app.state.job_intakes.list_jobs(search, state, work_mode, status, sort, field, page, page_size)
-        total = len(request.app.state.job_intakes.list_jobs(search, state, work_mode, status, sort, field))
+    def jobs(request: Request, search: str = "", state: str = "", work_mode: str = "", status: str = "", sort: str = "date", order: str | None = None, field: str = "", page: int = 1, page_size: int = 25) -> JobListResponse:
+        items = request.app.state.job_intakes.list_jobs(search, state, work_mode, status, sort, field, page, page_size, order)
+        total = len(request.app.state.job_intakes.list_jobs(search, state, work_mode, status, sort, field, order=order))
         return JobListResponse(items=items, total=total)
 
     @app.get("/api/cvs", response_model=list[CvLibraryItem])

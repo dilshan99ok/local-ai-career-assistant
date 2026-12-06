@@ -91,3 +91,9 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - The Jobs table has real sortable header buttons and active arrows. Descending sort is not yet supported by the existing API ordering contract, so the UI direction indicator is present but backend ordering remains a limitation.
 - Fit remains removed from the Jobs table; Fit column returns once best CV score is exposed on the jobs list.
 - Focused formatting tests and existing frontend tests pass. A dedicated 31-row pager test and dedicated query read/write test remain not implemented.
+## Stage 2 Task 1c — Jobs ordering and query coverage
+
+- Verified by API tests: omitted `order` preserves existing defaults, explicit `asc` and `desc` are accepted for the existing sort keys, and invalid values are rejected.
+- Verified by frontend tests: 31-row pagination, disabled first-page Previous, page transitions, filter reset, URL-backed filter/sort/page state, Clear filters, and safe handling of invalid query values.
+- Visual check still needed in a browser: Jobs desktop and narrow layouts, header sort arrows/directions, URL reload/back/forward, and the state-conflict keyboard tooltip.
+

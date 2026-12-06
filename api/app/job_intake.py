@@ -613,7 +613,7 @@ class JobIntakeRepository:
                 raise IntakeError("INTAKE_CONFIRMATION_CONFLICT", "The job was already saved.", status_code=409)
         return job_id
 
-    def list_jobs(self, search: str = "", state: str = "", work_mode: str = "", status: str = "", sort: str = "date", field: str = "", page: int = 1, page_size: int | None = None) -> list[JobListItem]:
+    def list_jobs(self, search: str = "", state: str = "", work_mode: str = "", status: str = "", sort: str = "date", field: str = "", page: int = 1, page_size: int | None = None, order: str | None = None) -> list[JobListItem]:
         with self._connect() as connection:
             job_columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
             status_expression = "NULL"
@@ -660,17 +660,20 @@ class JobIntakeRepository:
                 params.append(field.strip())
             if sort not in {"date", "title", "company", "follow_up"}:
                 raise IntakeError("INVALID_SORT", "Use date, title, company or follow_up.")
+            if order is not None and order not in {"asc", "desc"}:
+                raise IntakeError("INVALID_ORDER", "Order must be asc or desc.")
             if page < 1 or (page_size is not None and not 1 <= page_size <= 100):
                 raise IntakeError("INVALID_PAGE", "Page must be positive and page_size must be between 1 and 100.")
             if clauses:
                 query += " WHERE " + " AND ".join(clauses)
             follow_expr = f"(SELECT a.follow_up_date FROM v2_applications a WHERE a.job_id=j.id ORDER BY a.id DESC LIMIT 1)"
-            order = "j.id DESC" if sort == "date" else f"LOWER(COALESCE(j.{title}, '')) ASC" if sort == "title" else "LOWER(COALESCE(j.company, '')) ASC" if sort == "company" else f"COALESCE({follow_expr}, '9999-12-31') ASC"
+            direction = order.upper() if order else ("DESC" if sort == "date" else "ASC")
+            order_sql = f"j.id {direction}" if sort == "date" else f"LOWER(COALESCE(j.{title}, '')) {direction}" if sort == "title" else f"LOWER(COALESCE(j.company, '')) {direction}" if sort == "company" else f"COALESCE({follow_expr}, '9999-12-31') {direction}"
             if page_size is not None:
-                query += f" ORDER BY {order} LIMIT ? OFFSET ?"
+                query += f" ORDER BY {order_sql} LIMIT ? OFFSET ?"
                 params.extend([page_size, (page - 1) * page_size])
             else:
-                query += f" ORDER BY {order}"
+                query += f" ORDER BY {order_sql}"
             rows = connection.execute(query, params).fetchall()
         items = []
         for row in rows:
