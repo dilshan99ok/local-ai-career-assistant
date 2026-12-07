@@ -70,6 +70,16 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Added temporary-folder tests for keep-10, unrelated-file preservation, recent-backup skipping and copy failure. Added static assertions for localhost binding and non-wildcard CORS configuration.
 - Verification: API suite 82 passed; frontend suite and build remain unchanged from OPS1. All PowerShell scripts, including the backup helper, pass syntax parsing. No app process, scheduled task or real database was used.
 
+## Known environment limits
+
+- PowerShell test subprocesses are invoked with `-ExecutionPolicy Bypass` so the backup tests can run in restricted local environments.
+- Machines with a stricter host policy may still block PowerShell scripts before the script starts; in that case the affected subprocess tests report the PowerShell policy error rather than a backup-script assertion failure.
+
+## OPS1c backup test coverage
+
+- `api/tests/test_ops.py` now has dedicated coverage for exact backup-file cleanup, newest-file retention by file modification time, invalid backup-folder handling, the 12-hour skip rule and copy-failure preservation. Tests use temporary folders only.
+- The invalid-folder tests currently expose a production-script gap: the existing helper creates a missing folder and accepts an outside folder instead of warning and doing nothing. The script was intentionally not changed in this test-only task.
+
 ## Task 5D: field evaluation setup
 
 - Added `tests/corpus/field_labels.csv` with the required columns. It currently has no labelled postings because no text files are present in `tests/corpus` yet.

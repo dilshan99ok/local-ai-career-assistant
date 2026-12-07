@@ -4,6 +4,7 @@ import tempfile
 import unittest
 import subprocess
 import re
+import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -15,8 +16,8 @@ from app.main import create_app
 class OpsServingTests(unittest.TestCase):
     ROOT = Path(__file__).parents[2]
 
-    def run_backup(self, database: Path, folder: Path):
-        return subprocess.run(["powershell.exe", "-NoProfile", "-File", str(self.ROOT / "scripts" / "backup_database.ps1"), "-DatabasePath", str(database), "-BackupDirectory", str(folder)], capture_output=True, text=True)
+    def run_backup(self, database: Path, folder: Path | str):
+        return subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(self.ROOT / "scripts" / "backup_database.ps1"), "-DatabasePath", str(database), "-BackupDirectory", str(folder)], capture_output=True, text=True)
 
     def test_backup_keeps_newest_ten_and_ignores_unrelated_files(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -30,6 +31,62 @@ class OpsServingTests(unittest.TestCase):
             self.assertEqual(len(names), 10)
             self.assertTrue(unrelated.exists())
             self.assertFalse((folder / "development_20260101_0000.db").exists())
+
+    def test_cleanup_only_deletes_exact_backup_files_and_sidecars(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); database = root / "development.db"; database.write_text("db", encoding="utf-8"); folder = root / "backups"; folder.mkdir()
+            for index in range(12):
+                path = folder / f"development_20260101_{index:04d}.db"; path.write_text(str(index), encoding="utf-8"); os.utime(path, (1_700_000_000 + index, 1_700_000_000 + index))
+            (folder / "development_20260101_0000.db-wal").write_text("wal", encoding="utf-8")
+            (folder / "development_20260101_0000.db-shm").write_text("shm", encoding="utf-8")
+            unrelated = [folder / "manual_before_stage2.db", folder / "notes.txt", folder / "development_2026_manual.db"]
+            for path in unrelated: path.write_text("keep", encoding="utf-8")
+            nested = folder / "development_20260101_9999.db"; nested.mkdir(); (nested / "inside.txt").write_text("keep", encoding="utf-8")
+            result = self.run_backup(database, folder)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for path in unrelated: self.assertTrue(path.exists())
+            self.assertTrue((nested / "inside.txt").exists())
+            matching = [path for path in folder.iterdir() if path.is_file() and re.match(r"^development_\d{8}_\d{4}\.db$", path.name)]
+            self.assertEqual(len(matching), 10)
+
+    def test_cleanup_never_deletes_newest_by_file_time_not_filename(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); database = root / "development.db"; database.write_text("db", encoding="utf-8"); folder = root / "backups"; folder.mkdir()
+            for index in range(11):
+                path = folder / f"development_20260101_{index:04d}.db"; path.write_text(str(index), encoding="utf-8"); os.utime(path, (1_700_000_000 + index, 1_700_000_000 + index))
+            newest = folder / "development_20250101_0000.db"; newest.write_text("newest", encoding="utf-8"); os.utime(newest, (1_800_000_000, 1_800_000_000))
+            result = self.run_backup(database, folder)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(newest.exists(), "newest is selected by file time, not the timestamp in its filename")
+
+    def test_invalid_backup_folder_warns_and_deletes_nothing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); database = root / "development.db"; database.write_text("db", encoding="utf-8"); sibling = root / "outside"; sibling.mkdir(); existing = sibling / "manual_before_stage2.db"; existing.write_text("keep", encoding="utf-8")
+            missing = root / "missing" / "backups"
+            for folder in ("", missing, sibling):
+                result = self.run_backup(database, folder)
+                self.assertTrue(result.stderr or result.returncode != 0)
+            self.assertTrue(existing.exists())
+
+    def test_skip_rule_uses_file_time_and_creates_when_older(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); database = root / "development.db"; database.write_text("db", encoding="utf-8"); folder = root / "backups"; folder.mkdir(); recent = folder / "development_20261207_1200.db"; recent.write_text("recent", encoding="utf-8")
+            now = time.time(); os.utime(recent, (now, now))
+            result = self.run_backup(database, folder)
+            self.assertIn("Skipped backup", result.stdout)
+            old = folder / "development_20261206_1200.db"; old.write_text("old", encoding="utf-8"); os.utime(old, (now - 13 * 60 * 60, now - 13 * 60 * 60))
+            os.utime(recent, (now - 14 * 60 * 60, now - 14 * 60 * 60))
+            result = self.run_backup(database, folder)
+            self.assertIn("Backup created:", result.stdout)
+
+    def test_copy_failure_does_not_cleanup_existing_backups(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); folder = root / "backups"; folder.mkdir()
+            for index in range(12):
+                path = folder / f"development_20260101_{index:04d}.db"; path.write_text(str(index), encoding="utf-8"); os.utime(path, (1_700_000_000 + index, 1_700_000_000 + index))
+            result = self.run_backup(root / "missing.db", folder)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(len([path for path in folder.glob("development_*.db") if path.is_file()]), 12)
 
     def test_backup_skips_recent_and_reports_copy_failure(self):
         with tempfile.TemporaryDirectory() as directory:
