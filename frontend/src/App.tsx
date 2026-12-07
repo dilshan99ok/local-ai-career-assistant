@@ -191,7 +191,7 @@ export default function App() {
   else if (route === "/jobs") page = <JobsPage />;
   else if (route === "/applications") page = <ApplicationsPage />;
   else if (route === "/cv-library") page = <CvLibraryPage />;
-  else if (route === "/jobs/new") page = <AddJobPage />;
+  else if (route === "/jobs/new") page = <JobsPage />;
   else if (reviewMatch) page = <ReviewJobPage intakeId={Number(reviewMatch[1])} />;
   else if (detailMatch) page = <JobDetailPage jobId={Number(detailMatch[1])} />;
   else page = <main className="page-shell"><section className="error-card"><h1>Page not found</h1><p>This v2 page is not available.</p></section></main>;

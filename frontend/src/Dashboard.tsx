@@ -4,6 +4,7 @@ import { JobDetailsForm } from "./JobDetailsForm";
 import { RecruiterCard } from "./RecruiterCard";
 import { requestAddJob } from "./AddJobDialog";
 import { AddJobDialog } from "./AddJobDialog";
+import { AddJobFlow } from "./AddJobFlow";
 import {
   analyseJob,
   analyseJobIntake,
@@ -64,7 +65,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       })}</nav>
     </header>
     {children}
-    <AddJobDialog initiallyOpen={window.location.pathname === "/jobs/new"}><AddJobPage /></AddJobDialog>
+    <AddJobDialog initiallyOpen={window.location.pathname === "/jobs/new"}><AddJobFlow onSaved={() => undefined} onClose={() => undefined} onBusyChange={() => undefined} onDirtyChange={() => undefined} /></AddJobDialog>
   </>;
 }
 
@@ -110,6 +111,7 @@ function PageError({ error, retry }: { error: string; retry?: () => void }) {
 }
 
 export function JobsPage() {
+  const [jobRefresh, setJobRefresh] = useState(0);
   const pageSize = 25;
   const readQuery = () => new URLSearchParams(window.location.search);
   const initial = readQuery();
@@ -164,7 +166,8 @@ export function JobsPage() {
       .then((result) => { if (!controller.signal.aborted) { setJobs(result.items); setTotal(result.total); } })
       .catch((reason: unknown) => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Jobs could not be loaded."); });
     return () => { controller.abort(); };
-  }, [search, state, workMode, field, status, sort, order, page]);
+  }, [search, state, workMode, field, status, sort, order, page, jobRefresh]);
+  useEffect(() => { const refresh = () => setJobRefresh((value) => value + 1); window.addEventListener("job-saved", refresh); return () => window.removeEventListener("job-saved", refresh); }, []);
   const active = !!(search || state || workMode || field || status || sort !== "date");
   const clear = () => { window.history.pushState({}, "", "/jobs"); window.dispatchEvent(new PopStateEvent("popstate")); };
   const changeFilter = (key: string, value: string) => writeQuery({ [key]: value }, true);
@@ -283,7 +286,7 @@ export function OverviewPage() {
       .then(([applicationResult, dashboardSummary]) => { setApplications(applicationResult); setSummary(dashboardSummary); })
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Overview data could not be loaded."));
   };
-  useEffect(() => { reload(); }, []);
+  useEffect(() => { reload(); const refresh = () => reload(); window.addEventListener("job-saved", refresh); return () => window.removeEventListener("job-saved", refresh); }, []);
   if (error) return <main className="page-shell"><PageError error={error} retry={reload} /></main>;
   if (!applications || !summary) return <OverviewSkeleton />;
   const followUpRow = (item: DashboardAttention) => <article className="attention-row" key={item.application_id}><div><a href={`/jobs/${item.job_id}`}><strong>{item.job_title}</strong></a><span>{item.company}</span></div><div className="attention-contact">{item.contact_name ? <strong>{item.contact_name}</strong> : <a href={`/applications/${item.application_id}`}>Add contact</a>}<span>{item.contact_email || "No recruiter saved"}</span>{item.contact_phone && <span>{item.contact_phone}</span>}</div><span className={`status-chip status-chip--${item.status.toLowerCase().replace(/\s+/g, "-")}`}>{item.status}</span><span className={`attention-date${item.due_state !== "upcoming" ? " attention-date--due" : ""}`}>{dueLabel(item.follow_up_date)}</span><div className="compact-actions"><a className="button button--primary" href={`/applications/${item.application_id}`}>Open</a><ReminderControls applicationId={item.application_id} followUpDate={item.follow_up_date} reminderState="active" onChanged={reload} onConflict={reload} onRemoved={(previousDate) => { setReminderNotice({ applicationId: item.application_id, jobTitle: item.job_title, previousDate }); reload(); }} /></div></article>;
@@ -320,6 +323,7 @@ export function ApplicationsPage({ overview = false }: { overview?: boolean }) {
     reload();
     return () => requestRef.current?.abort();
   }, [search, status, sort]);
+  useEffect(() => { const refresh = () => reload(); window.addEventListener("job-saved", refresh); return () => window.removeEventListener("job-saved", refresh); }, [search, status, sort]);
   if (error) return <main className="page-shell"><PageError error={error} retry={() => { setError(null); reload(); }} /></main>;
   if (!applications) return <PageStatus label="Loading applications" />;
   const visible = overview ? applications.filter((item) => item.follow_up_date).slice(0, 5) : applications;

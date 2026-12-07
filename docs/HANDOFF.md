@@ -217,3 +217,10 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Frontend verification: 32 tests passed and build passed. API code/tests were not changed. Browser visual verification remains outstanding.
 - Known gap: the legacy child workflow still navigates to its existing review route after extraction and does not yet provide the requested post-save `Job saved` notice/refetch lifecycle inside the overlay. This should be the next focused follow-up.
 
+## Task ADD1b — Finish Add job dialog
+
+- Baseline: `a324b46` with 32 frontend tests. Added navigation-free `AddJobFlow` for URL/text input, loading/cancel, failed-import paste fallback, review and save.
+- `/jobs/new` now renders Jobs with the dialog already open. Successful save closes the dialog, emits the shared `job-saved` event, and shows a `Job saved` notice with an `Open job` link. Jobs, Overview and Applications listen to that same event for refetching.
+- Dialog now uses one accessible heading, focus/scroll locking, busy-state close protection, discard confirmation, responsive styling and focus-visible controls.
+- Verification: frontend 33 tests passed; build passed. API unchanged. Browser visual verification remains outstanding.
+

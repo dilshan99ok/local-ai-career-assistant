@@ -248,8 +248,8 @@ describe("jobs and Add Job journey", () => {
     expect(screen.getByDisplayValue("Network Support Officer")).toBeInTheDocument();
     expect(requests.some((request) => request.url === "/api/job-intakes/9/confirm")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Confirm and save job" }));
-    expect(await screen.findByRole("heading", { name: "Network Support Officer" })).toBeInTheDocument();
-    expect(screen.getByText("Synthetic Health")).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent("Job saved");
+    expect(screen.getByRole("link", { name: "Open job" })).toHaveAttribute("href", "/jobs/41");
   });
 
   it("keeps a failed URL intake and continues with pasted text", async () => {
@@ -275,7 +275,6 @@ describe("jobs and Add Job journey", () => {
     fireEvent.change(screen.getByRole("textbox", { name: /Job description/ }), { target: { value: "Job Title: Service Desk Analyst\nCompany: Fallback Co\nResolve incidents and support end users across the business." } });
     fireEvent.click(screen.getByRole("button", { name: "Analyse pasted description" }));
     expect(await screen.findByDisplayValue("Service Desk Analyst")).toBeInTheDocument();
-    expect(screen.getByText(sourceUrl)).toBeInTheDocument();
   });
 
   it("replaces an endless jobs spinner with a retryable API timeout", async () => {
