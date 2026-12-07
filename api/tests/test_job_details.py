@@ -165,6 +165,33 @@ class JobDetailDetectionTests(unittest.TestCase):
                 self.assertEqual(client.post("/api/jobs/999/detect-details").status_code, 404)
                 self.assertEqual(client.post("/api/jobs/999/apply-detected-details", json={}).status_code, 404)
 
+    def test_detect_details_response_has_the_complete_ui_contract(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "v2.db"
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, state_territory TEXT, work_mode TEXT, raw_description TEXT, source_url TEXT, created_at TEXT)")
+            connection.execute("INSERT INTO jobs VALUES (1, 'Cloud role', 'Synthetic employer', 'Melbourne, VIC', NULL, NULL, 'Cloud operations', NULL, '2026-01-01')")
+            connection.commit(); connection.close()
+            with TestClient(create_app(Settings(path, Path(directory) / "live.db"))) as client:
+                response = client.post("/api/jobs/1/detect-details")
+                self.assertEqual(response.status_code, 200)
+                payload = response.json()
+                for field in ("state_territory", "work_mode", "field"):
+                    self.assertEqual(set(payload[field]), {"current", "current_source", "proposed", "reason", "method", "confidence", "will_change", "would_overwrite_user_value"})
+                    self.assertIsInstance(payload[field]["will_change"], bool)
+                    self.assertIsInstance(payload[field]["would_overwrite_user_value"], bool)
+
+    def test_job_details_options_route_is_the_frontend_source_of_truth(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "v2.db"
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, state_territory TEXT, work_mode TEXT, raw_description TEXT, source_url TEXT, created_at TEXT)")
+            connection.commit(); connection.close()
+            with TestClient(create_app(Settings(path, Path(directory) / "live.db"))) as client:
+                response = client.get("/api/job-details/options")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json(), {"work_arrangements": ["On-site", "Hybrid", "Remote", "Unknown"], "fields": ["Networking", "Cloud", "Cybersecurity", "IT Support", "Infrastructure and Systems", "Other"], "states": ["ACT", "NSW", "NT", "QLD", "SA", "TAS", "VIC", "WA", "Unknown"]})
+
     def test_all_allowed_manual_values_save_with_user_source(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "v2.db"
