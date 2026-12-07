@@ -14,6 +14,8 @@ The production-style local server uses `127.0.0.1:8765` and serves `frontend/dis
 
 The database is `AIJA_V2_DB_PATH` when set; otherwise `%LOCALAPPDATA%\AI Job Assistant v2\development.db`. Backups are beside it in `backups\`. The scripts never choose another database.
 
+On each start, a matching `development_YYYYMMDD_HHMM.db` backup is created unless the newest matching backup is less than 12 hours old. Only that exact database filename pattern inside the adjacent `backups` folder is eligible for keep-10 rotation; unrelated files are left alone. A manual file using that exact pattern is treated as an app backup and may be removed when it falls outside the newest ten.
+
 ## Auto start
 
 Dry-run first:

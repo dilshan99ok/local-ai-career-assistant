@@ -16,12 +16,7 @@ if ($health.status -eq "ok") { if ($Open) { Start-Process "http://127.0.0.1:$Por
 $listener = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object { $_.Port -eq $Port -and $_.Address.ToString() -eq "127.0.0.1" }
 if ($listener) { throw "Port $Port is in use but the app health route did not answer." }
 $backupDir = Join-Path (Split-Path $Db -Parent) "backups"
-New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
-$latest = Get-ChildItem $backupDir -Filter "development_*.db" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if (-not $latest -or ((Get-Date) - $latest.LastWriteTime).TotalHours -ge 12) {
-  $stamp = Get-Date -Format "yyyyMMdd_HHmm"
-  try { Copy-Item $Db (Join-Path $backupDir "development_$stamp.db") -Force; foreach ($suffix in @("-wal", "-shm")) { if (Test-Path "$Db$suffix") { Copy-Item "$Db$suffix" (Join-Path $backupDir "development_$stamp.db$suffix") -Force } }; Get-ChildItem $backupDir -Filter "development_*.db" | Sort-Object LastWriteTime -Descending | Select-Object -Skip 10 | Remove-Item -Force } catch { Write-Warning "Database backup failed; starting anyway: $($_.Exception.Message)" }
-}
+try { & (Join-Path $PSScriptRoot "backup_database.ps1") -DatabasePath $Db -BackupDirectory $backupDir -Keep 10 -SkipHours 12 } catch { Write-Warning "Database backup failed; starting anyway: $($_.Exception.Message)" }
 $log = Join-Path $LogDir "app.log"
 if (Test-Path $log) { Move-Item $log (Join-Path $LogDir ("app_{0}.log" -f (Get-Date -Format "yyyyMMdd_HHmmss"))) -Force }
 Get-ChildItem $LogDir -Filter "app*.log" | Sort-Object LastWriteTime -Descending | Select-Object -Skip 5 | Remove-Item -Force

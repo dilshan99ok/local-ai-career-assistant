@@ -63,6 +63,13 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Added scoped stop, Task Scheduler install/uninstall dry runs, desktop shortcut creation, and `docs/RUNNING.md`.
 - Verification: API suite 79 passed; frontend suite 30 passed; frontend build passed; all five PowerShell scripts passed the parser. No app process was started, no scheduled task was created, and no real database was opened.
 
+## OPS1b backup and bind safety
+
+- Moved database backup/rotation into `scripts/backup_database.ps1` with explicit database and backup-folder parameters. It only considers the exact `development_YYYYMMDD_HHMM.db` pattern inside the adjacent backup folder, uses literal paths, preserves unrelated files, and retains the newest ten matching backups plus sidecars.
+- `scripts/start_app.ps1` calls the helper and continues with a warning if backup creation fails. A matching manual filename is intentionally treated as an application backup and can be rotated out once it is older than the newest ten.
+- Added temporary-folder tests for keep-10, unrelated-file preservation, recent-backup skipping and copy failure. Added static assertions for localhost binding and non-wildcard CORS configuration.
+- Verification: API suite 82 passed; frontend suite and build remain unchanged from OPS1. All PowerShell scripts, including the backup helper, pass syntax parsing. No app process, scheduled task or real database was used.
+
 ## Task 5 Part A2: detection contracts and conservative fallback
 
 - Arrangement detection now returns `Unknown` when remote and on-site wording conflict without an explicit hybrid signal. Explicit hybrid wording and a bounded office-day phrase still return `Hybrid`.

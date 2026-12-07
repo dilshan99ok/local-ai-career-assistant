@@ -2,6 +2,8 @@ import os
 import sqlite3
 import tempfile
 import unittest
+import subprocess
+import re
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -11,6 +13,41 @@ from app.main import create_app
 
 
 class OpsServingTests(unittest.TestCase):
+    ROOT = Path(__file__).parents[2]
+
+    def run_backup(self, database: Path, folder: Path):
+        return subprocess.run(["powershell.exe", "-NoProfile", "-File", str(self.ROOT / "scripts" / "backup_database.ps1"), "-DatabasePath", str(database), "-BackupDirectory", str(folder)], capture_output=True, text=True)
+
+    def test_backup_keeps_newest_ten_and_ignores_unrelated_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); database = root / "development.db"; database.write_text("db", encoding="utf-8"); folder = root / "backups"; folder.mkdir()
+            for index in range(12):
+                path = folder / f"development_20260101_{index:04d}.db"; path.write_text(str(index), encoding="utf-8"); os.utime(path, (1_700_000_000 + index, 1_700_000_000 + index))
+            unrelated = folder / "manual-notes.txt"; unrelated.write_text("keep", encoding="utf-8")
+            result = self.run_backup(database, folder)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            names = [path.name for path in folder.glob("*.db") if re.match(r"^development_\d{8}_\d{4}\.db$", path.name)]
+            self.assertEqual(len(names), 10)
+            self.assertTrue(unrelated.exists())
+            self.assertFalse((folder / "development_20260101_0000.db").exists())
+
+    def test_backup_skips_recent_and_reports_copy_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); database = root / "development.db"; database.write_text("db", encoding="utf-8"); folder = root / "backups"; folder.mkdir()
+            recent = folder / "development_20261207_1200.db"; recent.write_text("recent", encoding="utf-8")
+            result = self.run_backup(database, folder)
+            self.assertEqual(result.returncode, 0)
+            self.assertIn("Skipped backup", result.stdout)
+            failure = self.run_backup(root / "missing.db", folder)
+            self.assertNotEqual(failure.returncode, 0)
+
+    def test_bind_and_cors_are_local_only(self):
+        script = (self.ROOT / "scripts" / "start_app.ps1").read_text(encoding="utf-8")
+        main = (self.ROOT / "api" / "app" / "main.py").read_text(encoding="utf-8")
+        self.assertIn("--host 127.0.0.1", script)
+        self.assertNotIn("0.0.0.0", script + main)
+        self.assertNotIn('allow_origins=["*"]', main)
+        self.assertNotIn("AIJA_V2_CORS_ORIGINS", "*")
     def make_client(self, dist: Path):
         database = dist.parent / "development.db"
         connection = sqlite3.connect(database)
