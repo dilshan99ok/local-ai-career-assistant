@@ -52,4 +52,16 @@ describe("JobDetailsForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply selected" }));
     expect(onApplyDetection).toHaveBeenCalledWith(["state_territory", "work_mode", "field"], true);
   });
+
+  it("disables Apply selected when no detected row is checked or while applying", () => {
+    const proposal = {
+      state_territory: { current: "", current_source: null, proposed: "ACT", reason: "evidence", method: "rules", confidence: "high", will_change: false, would_overwrite_user_value: false },
+      work_mode: { current: "", current_source: null, proposed: "Unknown", reason: "none", method: "rules", confidence: "low", will_change: false, would_overwrite_user_value: false },
+      field: { current: "", current_source: null, proposed: "Cybersecurity", reason: "evidence", method: "rules", confidence: "high", will_change: false, would_overwrite_user_value: false },
+    } as any;
+    const { rerender } = render(<JobDetailsForm values={values} options={options} proposal={proposal} applying={false} {...handlers()} />);
+    expect(screen.getByRole("button", { name: "Apply selected" })).toBeDisabled();
+    rerender(<JobDetailsForm values={values} options={options} proposal={{ ...proposal, field: { ...proposal.field, will_change: true } }} applying={true} {...handlers()} />);
+    expect(screen.getByRole("button", { name: "Applying…" })).toBeDisabled();
+  });
 });

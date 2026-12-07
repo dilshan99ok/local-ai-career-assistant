@@ -92,6 +92,13 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Every test subprocess must use a timeout and a non-interactive stdin configuration.
 - Test reports must list every failing or hanging test by its exact name; failures must not be described only as existing or unrelated.
 
+## Task 5G — Apply details and job-page layout fixes
+
+- The apply endpoint was reproduced against a temporary database with a Gold Coast/QLD job. Applying detected fields returned a serialisable job detail, and subsequent detail, list and dashboard-summary requests all returned successfully. The page failure was frontend state handling: action failures reused the initial-load error state, which rendered the full-page error branch.
+- Job-detail load errors are now separate from action errors. Apply failures stay inside the Detected details panel with Retry; a successful apply followed by a refresh failure reports `Details were saved, but the page could not refresh.` with Refresh. Empty HTTP errors include their status and action label.
+- Apply selected is disabled with no checked changes and while applying. Recruiter validation errors sit under Email/Phone, general save errors sit above a separate side-by-side action row, and the read-only Job details card no longer duplicates recruiter data.
+- Focused API tests: 19 passed. Full API suite: 105 passed. Full frontend suite: 61 passed; production build passed. Browser verification remains outstanding.
+
 ## Task 5D: field evaluation setup
 
 - Added `tests/corpus/field_labels.csv` with the required columns. It currently has no labelled postings because no text files are present in `tests/corpus` yet.

@@ -167,6 +167,27 @@ class JobDetailDetectionTests(unittest.TestCase):
                 self.assertEqual(client.post("/api/jobs/999/detect-details").status_code, 404)
                 self.assertEqual(client.post("/api/jobs/999/apply-detected-details", json={}).status_code, 404)
 
+    def test_apply_detected_details_survives_detail_list_and_summary_refreshes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "v2.db"
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, state_territory TEXT, work_mode TEXT, raw_description TEXT, source_url TEXT, created_at TEXT)")
+            connection.execute("INSERT INTO jobs VALUES (1, 'Support role', 'Synthetic employer', 'Gold Coast', 'QLD', NULL, 'Cybersecurity operations', NULL, '2026-01-01')")
+            connection.commit(); connection.close()
+            with TestClient(create_app(Settings(path, Path(directory) / "live.db"))) as client:
+                proposal = {
+                    "state_territory": {"current": "QLD", "current_source": None, "proposed": "ACT", "reason": "test", "method": "rules", "confidence": "high", "will_change": True, "would_overwrite_user_value": False},
+                    "work_mode": {"current": None, "current_source": None, "proposed": "Unknown", "reason": "test", "method": "rules", "confidence": "high", "will_change": True, "would_overwrite_user_value": False},
+                    "field": {"current": None, "current_source": None, "proposed": "Cybersecurity", "reason": "test", "method": "rules", "confidence": "high", "will_change": True, "would_overwrite_user_value": False},
+                }
+                with patch.object(client.app.state.job_intakes, "detect_details", return_value=proposal):
+                    applied = client.post("/api/jobs/1/apply-detected-details", json={"fields": ["state_territory", "work_mode", "field"], "overwrite_user_values": True})
+                self.assertEqual(applied.status_code, 200, applied.text)
+                self.assertEqual(applied.json()["field"], "Cybersecurity")
+                self.assertEqual(client.get("/api/jobs/1").status_code, 200)
+                self.assertEqual(client.get("/api/jobs").status_code, 200)
+                self.assertEqual(client.get("/api/dashboard/summary").status_code, 200)
+
     def test_detect_details_response_has_the_complete_ui_contract(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "v2.db"

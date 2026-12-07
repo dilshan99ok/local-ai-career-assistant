@@ -2,15 +2,17 @@ import type { ApiError, Application, ApplicationUpdate, CvLibraryItem, Dashboard
 
 export class StudioApiError extends Error {
   code: string;
+  status?: number;
 
-  constructor(code: string, message: string) {
+  constructor(code: string, message: string, status?: number) {
     super(message);
     this.code = code;
+    this.status = status;
   }
 }
 
 const errorLabels: Record<string, string> = { state_territory: "State", work_mode: "Work arrangement", field: "Field", title: "Job title", company: "Company", location: "Location" };
-export function formatApiError(reason: unknown, fallback = "The request could not be completed."): string {
+export function formatApiError(reason: unknown, fallback = "The request could not be completed.", action?: string): string {
   if (reason instanceof Error && !(reason instanceof StudioApiError)) return reason.message || fallback;
   const value: any = reason instanceof StudioApiError ? reason.message : reason;
   if (typeof value === "string" && value.trim()) return value;
@@ -24,6 +26,7 @@ export function formatApiError(reason: unknown, fallback = "The request could no
     }).join("\n") || fallback;
   }
   if (typeof detail === "object" && detail) return detail.message || detail.error || fallback;
+  if (reason instanceof StudioApiError && reason.status) return `Request failed (HTTP ${reason.status}) while ${action || fallback}`;
   return fallback;
 }
 
@@ -83,9 +86,9 @@ async function readError(
 ): Promise<StudioApiError> {
   try {
     const payload = await response.json();
-    return new StudioApiError(response.status === 409 ? "REMINDER_CONFLICT" : (payload as ApiError).code, formatApiError(payload, fallbackMessage));
+    return new StudioApiError(response.status === 409 ? "REMINDER_CONFLICT" : (payload as ApiError).code, formatApiError(payload, fallbackMessage), response.status);
   } catch {
-    return new StudioApiError("REQUEST_FAILED", fallbackMessage);
+    return new StudioApiError("REQUEST_FAILED", `Request failed (HTTP ${response.status})`, response.status);
   }
 }
 
