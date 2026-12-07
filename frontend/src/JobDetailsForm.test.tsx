@@ -1,0 +1,55 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { JobDetailsForm } from "./JobDetailsForm";
+
+const options = { states: ["ACT", "NSW", "VIC", "Unknown"], work_arrangements: ["On-site", "Hybrid", "Remote", "Unknown"], fields: ["Cloud", "IT Support", "Infrastructure and Systems", "Other"] };
+const values = { title: "Role", company: "Company", location: "Melbourne", state_territory: "", work_mode: "Unknown", field: "" };
+const handlers = () => ({ onChange: vi.fn(), onSubmit: vi.fn(), onApplyDetection: vi.fn(), onCancelDetection: vi.fn() });
+afterEach(cleanup);
+
+describe("JobDetailsForm", () => {
+  it("uses selects restricted to the allowed values and shows the Auto label", () => {
+    render(<JobDetailsForm values={values} options={options} sources={{ state_territory: "auto", work_mode: "auto", field: "auto" }} {...handlers()} />);
+    const selects = screen.getAllByRole("combobox");
+    expect(selects[0]).toHaveValue("");
+    expect(selects[1]).toHaveValue("Unknown");
+    expect(selects[2]).toHaveValue("");
+    expect(screen.getAllByText("Auto")).toHaveLength(3);
+    expect(selects[2].querySelectorAll("option")).toHaveLength(5);
+  });
+
+  it("shows the legacy arrangement note and keeps the select at Unknown", () => {
+    render(<JobDetailsForm values={{ ...values, work_mode: "Unknown" }} options={options} arrangementNote="in-office three days" {...handlers()} />);
+    expect(screen.getAllByRole("combobox")[1]).toHaveValue("Unknown");
+    expect(screen.getByText("Previously saved as: in-office three days")).toBeInTheDocument();
+  });
+
+  it("defaults detection checkboxes conservatively and labels no-change/user rows", () => {
+    const proposal = {
+      state_territory: { current: "NSW", current_source: "user", proposed: "VIC", reason: "evidence", method: "rules", confidence: "high", will_change: true, would_overwrite_user_value: true },
+      work_mode: { current: "Unknown", current_source: null, proposed: "Hybrid", reason: "evidence", method: "rules", confidence: "high", will_change: true, would_overwrite_user_value: false },
+      field: { current: "Cloud", current_source: "auto", proposed: "Cloud", reason: "same", method: "rules", confidence: "high", will_change: false, would_overwrite_user_value: false },
+    } as any;
+    render(<JobDetailsForm values={values} options={options} proposal={proposal} {...handlers()} />);
+    const boxes = screen.getAllByRole("checkbox");
+    expect(boxes[0]).not.toBeChecked();
+    expect(boxes[1]).toBeChecked();
+    expect(boxes[2]).toBeDisabled();
+    expect(screen.getByText(/You set this/)).toBeInTheDocument();
+    expect(screen.getByText("No change")).toBeInTheDocument();
+  });
+
+  it("sends only checked fields and overwrite true only for a checked user row", () => {
+    const onApplyDetection = vi.fn();
+    const proposal = {
+      state_territory: { current: "NSW", current_source: "user", proposed: "VIC", reason: "evidence", method: "rules", confidence: "high", will_change: true, would_overwrite_user_value: true },
+      work_mode: { current: "Unknown", current_source: null, proposed: "Hybrid", reason: "evidence", method: "rules", confidence: "high", will_change: true, would_overwrite_user_value: false },
+      field: { current: "", current_source: null, proposed: "Cloud", reason: "evidence", method: "rules", confidence: "high", will_change: true, would_overwrite_user_value: false },
+    } as any;
+    render(<JobDetailsForm values={values} options={options} proposal={proposal} {...handlers()} onApplyDetection={onApplyDetection} />);
+    const boxes = screen.getAllByRole("checkbox");
+    fireEvent.click(boxes[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Apply selected" }));
+    expect(onApplyDetection).toHaveBeenCalledWith(["state_territory", "work_mode", "field"], true);
+  });
+});

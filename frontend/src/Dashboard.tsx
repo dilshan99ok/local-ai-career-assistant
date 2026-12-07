@@ -83,7 +83,7 @@ export function JobHeader({ jobId, tab, job }: { jobId: number; tab: string; job
   const base = `/jobs/${jobId}`;
   return <header className="job-header"><a className="back-link" href="/jobs">← Back to jobs</a>
     <h1>{details?.title || `Saved job #${jobId}`}</h1>
-    {details && <><p>{details.company}</p><div className="metadata">{[details.location, details.state_territory, details.work_mode, details.application_status || "Not started"].filter(Boolean).map((item, i) => <span key={i}>{item}</span>)}</div></>}
+    {details && <><p>{details.company}</p><div className="metadata">{[formatJobLocation(details).label, details.work_mode && details.work_mode !== "Unknown" ? details.work_mode : null, details.application_status || "Not started"].filter(Boolean).map((item, i) => <span key={i}>{item}</span>)}{details.state_conflict && <span className="state-conflict-chip">Check state</span>}</div></>}
     <nav className="context-nav" aria-label="Job navigation">{[["", "Overview"], ["tailor", "Tailor CV"]].map(([suffix,label]) => <a key={label} href={base + (suffix ? "/" + suffix : "")} aria-current={tab === suffix ? "page" : undefined}>{label}</a>)}</nav>
   </header>;
 }
@@ -443,7 +443,7 @@ export function JobDetailPage({ jobId }: { jobId: number }) {
   const [analysisDirty, setAnalysisDirty] = useState(false);
   const [descriptionCorrection, setDescriptionCorrection] = useState<DescriptionCorrection | null>(null);
   const [form, setForm] = useState({ title: "", company: "", location: "", work_mode: "", state_territory: "", field: "", contact_name: "", contact_role: "", contact_email: "", contact_phone: "" });
-  const [detailOptions, setDetailOptions] = useState({ states: states.map(([code]) => code), work_arrangements: ["On-site", "Hybrid", "Remote"], fields: ["Networking", "Cloud", "Cybersecurity", "IT Support", "Other"] });
+  const [detailOptions, setDetailOptions] = useState({ states: states.map(([code]) => code), work_arrangements: ["On-site", "Hybrid", "Remote", "Unknown"], fields: ["Networking", "Cloud", "Cybersecurity", "IT Support", "Infrastructure and Systems", "Other"] });
   const [detection, setDetection] = useState<any>(null);
   const [detecting, setDetecting] = useState(false);
   const [detailsNotice, setDetailsNotice] = useState<ReminderNoticeState | null>(null);
@@ -454,7 +454,7 @@ export function JobDetailPage({ jobId }: { jobId: number }) {
         if (!active) return;
         setJob(loadedJob);
         const application = applications.find((item) => item.job_id === jobId) ?? null;
-        setForm({ title: loadedJob.title, company: loadedJob.company, location: loadedJob.location ?? "", work_mode: loadedJob.work_mode ?? "", state_territory: canonicalState(loadedJob.state_territory ?? ""), field: loadedJob.field ?? "", contact_name: application?.contact_name ?? loadedJob.contact_name ?? "", contact_role: application?.contact_role ?? loadedJob.contact_role ?? "", contact_email: application?.contact_email ?? loadedJob.contact_email ?? "", contact_phone: application?.contact_phone ?? loadedJob.contact_phone ?? "" });
+        setForm({ title: loadedJob.title, company: loadedJob.company, location: loadedJob.location ?? "", work_mode: loadedJob.arrangement_note ? "Unknown" : (loadedJob.work_mode ?? "Unknown"), state_territory: canonicalState(loadedJob.state_territory ?? ""), field: loadedJob.field ?? "", contact_name: application?.contact_name ?? loadedJob.contact_name ?? "", contact_role: application?.contact_role ?? loadedJob.contact_role ?? "", contact_email: application?.contact_email ?? loadedJob.contact_email ?? "", contact_phone: application?.contact_phone ?? loadedJob.contact_phone ?? "" });
         setAnalysis(loadedAnalysis);
         setJobApplication(application);
         setDetailOptions(options);
@@ -468,7 +468,7 @@ export function JobDetailPage({ jobId }: { jobId: number }) {
   if (error) return <main className="page-shell"><JobHeader jobId={jobId} job={job ?? undefined} tab="" /><PageError error={error} /></main>;
   if (!job || !analysis) return <PageStatus label="Loading job details" />;
   const currentAnalysis = analysis;
-  async function saveDetails(event: FormEvent) { event.preventDefault(); setError(null); try { const updated = await updateJob(jobId, form); if (jobApplication) setJobApplication(await updateApplication(jobApplication.id, { contact_name: form.contact_name, contact_role: form.contact_role, contact_email: form.contact_email, contact_phone: form.contact_phone })); setJob(updated); setEditing(false); } catch (reason) { setError(reason instanceof Error ? reason.message : "The job details could not be saved."); } }
+  async function saveDetails(event: FormEvent) { event.preventDefault(); setError(null); try { const updated = await updateJob(jobId, form); if (jobApplication) setJobApplication(await updateApplication(jobApplication.id, { contact_name: form.contact_name, contact_role: form.contact_role, contact_email: form.contact_email, contact_phone: form.contact_phone })); setJob(updated); setEditing(false); window.dispatchEvent(new Event("job-updated")); } catch (reason) { setError(reason instanceof Error ? reason.message : "The job details could not be saved."); } }
   async function runDetection() { setDetecting(true); setError(null); try { setDetection(await detectJobDetails(jobId)); } catch (reason) { setError(reason instanceof Error ? reason.message : "Details could not be detected."); } finally { setDetecting(false); } }
   async function applyDetection(fields: string[], overwrite: boolean) { try { const updated = await applyDetectedDetails(jobId, fields, overwrite); setJob(updated); setDetection(null); setDetailsNotice({ applicationId: 0, jobTitle: "Details updated", previousDate: "" }); } catch (reason) { setError(reason instanceof Error ? reason.message : "Detected details could not be applied."); } }
   async function runAnalysis() { setAnalysing(true); setError(null); try { setAnalysis(await analyseJob(jobId)); } catch (reason) { setError(reason instanceof Error ? reason.message : "The job could not be analysed."); } finally { setAnalysing(false); } }

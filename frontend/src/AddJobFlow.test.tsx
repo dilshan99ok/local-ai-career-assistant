@@ -106,6 +106,16 @@ describe("Add job dialog workflow", () => {
     expect(mocked.createJobIntake).toHaveBeenCalledTimes(2);
   });
 
+  it("uses editable arrangement, state and field selects on the review step", async () => {
+    renderDialog();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "https://example.test/job" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Check before saving" });
+    expect(screen.getByRole("combobox", { name: "State or territory" })).toHaveValue("VIC");
+    expect(screen.getByRole("combobox", { name: "Work arrangement" })).toHaveValue("Hybrid");
+    expect(screen.getByRole("combobox", { name: "Field" })).toHaveValue("IT Support");
+  });
+
   it("returns focus to the button that opened the dialog", async () => {
     render(<><button>Add job</button><AddJobDialog><AddJobFlow onSaved={vi.fn()} onClose={vi.fn()} onBusyChange={vi.fn()} onDirtyChange={vi.fn()} /></AddJobDialog></>);
     const opener = screen.getByRole("button", { name: "Add job" });
