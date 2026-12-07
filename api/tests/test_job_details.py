@@ -142,6 +142,8 @@ class JobDetailDetectionTests(unittest.TestCase):
                 invalid = client.patch("/api/jobs/1", json={"field": "Made up"})
                 self.assertEqual(invalid.status_code, 422)
                 self.assertIn("field", invalid.text)
+                cleared = client.patch("/api/jobs/1", json={"field": None})
+                self.assertEqual(cleared.status_code, 200)
 
     def test_detection_and_application_routes_respect_preview_and_overwrite_rules(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -32,6 +32,7 @@ import {
   updateJobIntake,
   updateJob,
   updateJobAnalysis,
+  formatApiError,
 } from "./api";
 import type { Application, Criterion, CvLibraryItem, DashboardAttention, DashboardSummary, DescriptionCorrection, JobAnalysis, JobDetail, JobIntake, JobListItem, ResearchWorkspace, StudioSnapshot, WorkRightsFinding } from "./types";
 
@@ -465,14 +466,14 @@ export function JobDetailPage({ jobId }: { jobId: number }) {
     return () => { active = false; };
   }, [jobId]);
   useUnsavedChanges((editingAnalysis && analysisDirty) || (!!job && editing && Object.entries(form).some(([key,value]) => value !== (key === "state_territory" ? canonicalState(job.state_territory ?? "") : job[key as keyof JobDetail] ?? ""))));
-  if (error) return <main className="page-shell"><JobHeader jobId={jobId} job={job ?? undefined} tab="" /><PageError error={error} /></main>;
+  if (error) return <main className="page-shell"><JobHeader jobId={jobId} job={job ?? undefined} tab="" /><PageError error={formatApiError(error, "The job could not be loaded.")} retry={() => { setError(null); window.location.reload(); }} /></main>;
   if (!job || !analysis) return <PageStatus label="Loading job details" />;
   const currentAnalysis = analysis;
-  async function saveDetails(event: FormEvent) { event.preventDefault(); setError(null); try { const updated = await updateJob(jobId, form); if (jobApplication) setJobApplication(await updateApplication(jobApplication.id, { contact_name: form.contact_name, contact_role: form.contact_role, contact_email: form.contact_email, contact_phone: form.contact_phone })); setJob(updated); setEditing(false); window.dispatchEvent(new Event("job-updated")); } catch (reason) { setError(reason instanceof Error ? reason.message : "The job details could not be saved."); } }
+  async function saveDetails(event: FormEvent) { event.preventDefault(); setError(null); try { const updated = await updateJob(jobId, form); if (jobApplication) setJobApplication(await updateApplication(jobApplication.id, { contact_name: form.contact_name, contact_role: form.contact_role, contact_email: form.contact_email, contact_phone: form.contact_phone })); setJob(updated); setEditing(false); window.dispatchEvent(new Event("job-updated")); } catch (reason) { setError(formatApiError(reason, "The job details could not be saved.")); } }
   async function runDetection() { setDetecting(true); setError(null); try { setDetection(await detectJobDetails(jobId)); } catch (reason) { setError(reason instanceof Error ? reason.message : "Details could not be detected."); } finally { setDetecting(false); } }
   async function applyDetection(fields: string[], overwrite: boolean) { try { const updated = await applyDetectedDetails(jobId, fields, overwrite); setJob(updated); setDetection(null); setDetailsNotice({ applicationId: 0, jobTitle: "Details updated", previousDate: "" }); } catch (reason) { setError(reason instanceof Error ? reason.message : "Detected details could not be applied."); } }
   async function runAnalysis() { setAnalysing(true); setError(null); try { setAnalysis(await analyseJob(jobId)); } catch (reason) { setError(reason instanceof Error ? reason.message : "The job could not be analysed."); } finally { setAnalysing(false); } }
-  async function saveAnalysis() { setError(null); try { setAnalysis(await updateJobAnalysis(jobId, { criteria: currentAnalysis.criteria, locations: currentAnalysis.locations, work_arrangement: currentAnalysis.work_arrangement, work_rights: currentAnalysis.work_rights })); setEditingAnalysis(false); setAnalysisDirty(false); } catch (reason) { setError(reason instanceof Error ? reason.message : "The analysis correction could not be saved."); } }
+  async function saveAnalysis() { setError(null); try { setAnalysis(await updateJobAnalysis(jobId, { criteria: currentAnalysis.criteria, locations: currentAnalysis.locations, work_arrangement: currentAnalysis.work_arrangement, work_rights: currentAnalysis.work_rights })); setEditingAnalysis(false); setAnalysisDirty(false); } catch (reason) { setError(formatApiError(reason, "The analysis correction could not be saved.")); } }
   const setField = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
   const setCriterionStrength = (id: string, strength: Criterion["strength"]) => setAnalysis({ ...currentAnalysis, criteria: currentAnalysis.criteria.map((item) => item.id === id ? { ...item, strength } : item) });
   const setRightStatus = (index: number, status: WorkRightsFinding["status"]) => setAnalysis({ ...currentAnalysis, work_rights: currentAnalysis.work_rights.map((item, itemIndex) => itemIndex === index ? { ...item, status } : item) });

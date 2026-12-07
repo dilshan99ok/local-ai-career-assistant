@@ -9,6 +9,24 @@ export class StudioApiError extends Error {
   }
 }
 
+const errorLabels: Record<string, string> = { state_territory: "State", work_mode: "Work arrangement", field: "Field", title: "Job title", company: "Company", location: "Location" };
+export function formatApiError(reason: unknown, fallback = "The request could not be completed."): string {
+  if (reason instanceof Error && !(reason instanceof StudioApiError)) return reason.message || fallback;
+  const value: any = reason instanceof StudioApiError ? reason.message : reason;
+  if (typeof value === "string" && value.trim()) return value;
+  const detail = value?.detail ?? value?.message ?? value;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail)) {
+    return detail.slice(0, 5).map((item: any) => {
+      const loc = Array.isArray(item?.loc) ? item.loc.filter((part: unknown) => part !== "body").join(".") : "Request";
+      const label = errorLabels[loc.split(".").pop() || ""] || loc || "Request";
+      return `${label}: ${item?.msg || item?.message || "Invalid value"}`;
+    }).join("\n") || fallback;
+  }
+  if (typeof detail === "object" && detail) return detail.message || detail.error || fallback;
+  return fallback;
+}
+
 // Keep an unavailable local API from making actions look inert for too long.
 export const API_REQUEST_TIMEOUT_MS = 5_000;
 
@@ -54,7 +72,7 @@ export async function loadStudio(jobId: number): Promise<StudioSnapshot> {
     } catch {
       // Keep the stable fallback message when the server response is not JSON.
     }
-    throw new StudioApiError(payload.code, payload.message);
+    throw new StudioApiError(payload.code, formatApiError(payload));
   }
   return (await response.json()) as StudioSnapshot;
 }
@@ -64,9 +82,8 @@ async function readError(
   fallbackMessage = "The request could not be completed.",
 ): Promise<StudioApiError> {
   try {
-    const payload = (await response.json()) as ApiError;
-    const detail = (payload as ApiError & { detail?: string }).detail;
-    return new StudioApiError(response.status === 409 ? "REMINDER_CONFLICT" : payload.code, payload.message || detail || fallbackMessage);
+    const payload = await response.json();
+    return new StudioApiError(response.status === 409 ? "REMINDER_CONFLICT" : (payload as ApiError).code, formatApiError(payload, fallbackMessage));
   } catch {
     return new StudioApiError("REQUEST_FAILED", fallbackMessage);
   }
@@ -133,7 +150,8 @@ export function detectJobDetails(jobId: number): Promise<Record<string, unknown>
 export function applyDetectedDetails(jobId: number, fields: string[], overwrite_user_values: boolean): Promise<JobDetail> { return jsonRequest<JobDetail>(`/api/jobs/${jobId}/apply-detected-details`, { method: "POST", body: JSON.stringify({ fields, overwrite_user_values }) }); }
 
 export function updateJob(jobId: number, payload: Partial<Pick<JobDetail, "title" | "company" | "location" | "work_mode" | "state_territory" | "field">>): Promise<JobDetail> {
-  return jsonRequest<JobDetail>(`/api/jobs/${jobId}`, { method: "PATCH", body: JSON.stringify(payload) });
+  const cleaned = Object.fromEntries(Object.entries(payload).map(([key, value]) => [key, value === "" || value === "Not set" || value === "Not specified" ? null : value]));
+  return jsonRequest<JobDetail>(`/api/jobs/${jobId}`, { method: "PATCH", body: JSON.stringify(cleaned) });
 }
 
 export function loadJobAnalysis(jobId: number): Promise<JobAnalysis> {
