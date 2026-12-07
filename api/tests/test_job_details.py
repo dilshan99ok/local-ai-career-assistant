@@ -3,6 +3,7 @@ import tempfile
 import unittest
 import os
 import importlib.util
+from unittest.mock import patch
 from pathlib import Path
 
 from app.job_details import FIELD_CACHE, detect_arrangement, detect_field, detect_state
@@ -39,7 +40,9 @@ class JobDetailDetectionTests(unittest.TestCase):
 
     def test_mocked_model_cases_and_no_model(self):
         old = os.environ.get("AIJA_V2_CHECKLIST_MODEL")
+        old_key = os.environ.get("OPENAI_API_KEY")
         os.environ["AIJA_V2_CHECKLIST_MODEL"] = "synthetic"
+        os.environ["OPENAI_API_KEY"] = "test-key"
         try:
             self.assertEqual(detect_field("Unrelated", "plain", lambda title, description: {"field": "Cloud", "confidence": "high"}).method, "model")
             self.assertEqual(detect_field("Cloud Administrator", "cloud", lambda title, description: {"field": "Other value", "confidence": "high"}).method, "rules")
@@ -48,6 +51,8 @@ class JobDetailDetectionTests(unittest.TestCase):
         finally:
             if old is None: os.environ.pop("AIJA_V2_CHECKLIST_MODEL", None)
             else: os.environ["AIJA_V2_CHECKLIST_MODEL"] = old
+            if old_key is None: os.environ.pop("OPENAI_API_KEY", None)
+            else: os.environ["OPENAI_API_KEY"] = old_key
         self.assertEqual(detect_field("Cloud Administrator", "cloud", lambda title, description: {"field": "Cloud", "confidence": "high"}).method, "rules")
 
     def test_model_payload_is_limited_and_redacted(self):
@@ -159,6 +164,58 @@ class JobDetailDetectionTests(unittest.TestCase):
                 self.assertEqual(client.get("/api/jobs/1").json()["field"], "Cloud")
                 self.assertEqual(client.post("/api/jobs/999/detect-details").status_code, 404)
                 self.assertEqual(client.post("/api/jobs/999/apply-detected-details", json={}).status_code, 404)
+
+    def test_all_allowed_manual_values_save_with_user_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "v2.db"
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, state_territory TEXT, work_mode TEXT, raw_description TEXT, source_url TEXT, created_at TEXT)")
+            connection.execute("INSERT INTO jobs VALUES (1, 'Synthetic role', 'Synthetic employer', 'Melbourne, VIC', NULL, NULL, 'Description', NULL, '2026-01-01')")
+            connection.commit(); connection.close()
+            with TestClient(create_app(Settings(path, Path(directory) / "live.db"))) as client:
+                options = client.get("/api/job-details/options").json()
+                self.assertEqual(client.get("/api/job-details/options").status_code, 200)
+                for value in options["fields"]:
+                    self.assertEqual(client.patch("/api/jobs/1", json={"field": value}).status_code, 200)
+                    self.assertEqual(client.get("/api/jobs/1").json()["field_source"], "user")
+                for value in options["work_arrangements"]:
+                    self.assertEqual(client.patch("/api/jobs/1", json={"work_mode": value}).status_code, 200)
+                    self.assertEqual(client.get("/api/jobs/1").json()["arrangement_source"], "user")
+                for value in options["states"]:
+                    self.assertEqual(client.patch("/api/jobs/1", json={"state_territory": value}).status_code, 200)
+                    self.assertEqual(client.get("/api/jobs/1").json()["state_source"], "user")
+
+    def test_none_detection_proposal_does_not_clear_existing_value(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "v2.db"
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, state_territory TEXT, work_mode TEXT, raw_description TEXT, source_url TEXT, created_at TEXT)")
+            connection.execute("INSERT INTO jobs VALUES (1, 'General role', 'Synthetic employer', 'Richmond', 'VIC', 'Remote', 'General duties', NULL, '2026-01-01')")
+            connection.commit(); connection.close()
+            with TestClient(create_app(Settings(path, Path(directory) / "live.db"))) as client:
+                client.patch("/api/jobs/1", json={"field": "Cloud"})
+                client.post("/api/jobs/1/apply-detected-details", json={"fields": ["field", "state_territory", "work_mode"], "overwrite_user_values": True})
+                detail = client.get("/api/jobs/1").json()
+                self.assertEqual(detail["field"], "Cloud")
+                self.assertEqual(detail["state_territory"], "VIC")
+                self.assertEqual(detail["work_mode"], "Remote")
+
+    def test_provider_timeout_retries_once_and_rules_result_is_returned(self):
+        FIELD_CACHE.clear()
+        old = os.environ.get("AIJA_V2_CHECKLIST_MODEL")
+        old_key = os.environ.get("OPENAI_API_KEY")
+        os.environ["AIJA_V2_CHECKLIST_MODEL"] = "synthetic"
+        os.environ["OPENAI_API_KEY"] = "test-key"
+        try:
+            with patch("app.job_details.httpx.post", side_effect=TimeoutError("timeout")) as request:
+                result = detect_field("Unrelated", "cloud", model_requester=None)
+            self.assertEqual(request.call_count, 2)
+            self.assertEqual(result.reason, "model unavailable")
+        finally:
+            if old is None: os.environ.pop("AIJA_V2_CHECKLIST_MODEL", None)
+            else: os.environ["AIJA_V2_CHECKLIST_MODEL"] = old
+            if old_key is None: os.environ.pop("OPENAI_API_KEY", None)
+            else: os.environ["OPENAI_API_KEY"] = old_key
 
 
 if __name__ == "__main__":

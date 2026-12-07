@@ -26,6 +26,7 @@ from .models import (
     JobDetailUpdate,
     JobDetailsProposal,
     ApplyDetectedDetails,
+    JobDetailsOptions,
     JobAnalysis,
     JobAnalysisUpdate, GatedPassageRequest, GatedPassageProposal,
     DescriptionCorrection,
@@ -135,6 +136,11 @@ def create_app(
     @app.get("/api/dashboard/summary", response_model=DashboardSummary)
     def dashboard_summary(request: Request) -> DashboardSummary:
         return request.app.state.tracking.dashboard_summary()
+
+    @app.get("/api/job-details/options", response_model=JobDetailsOptions)
+    def job_details_options() -> JobDetailsOptions:
+        from .job_details import JOB_FIELDS, WORK_ARRANGEMENTS
+        return JobDetailsOptions(work_arrangements=list(WORK_ARRANGEMENTS), fields=list(JOB_FIELDS), states=["ACT", "NSW", "NT", "QLD", "SA", "TAS", "VIC", "WA", "Unknown"])
 
     @app.get("/api/cvs", response_model=list[CvLibraryItem])
     def cvs(request: Request) -> list[CvLibraryItem]:

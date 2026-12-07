@@ -305,6 +305,12 @@ class ApplyDetectedDetails(StrictModel):
     overwrite_user_values: bool = False
 
 
+class JobDetailsOptions(StrictModel):
+    work_arrangements: list[str]
+    fields: list[str]
+    states: list[str]
+
+
 class Criterion(StrictModel):
     id: str
     text: str
