@@ -231,9 +231,6 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .optional-contact legend span { color: var(--muted); font-size: .85rem; font-weight: 500; }
 .job-form label small { color: var(--muted); font-weight: 500; }
 .form-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.fallback-notice { margin-bottom: 22px; border-left: 3px solid #D6B779; padding: 13px 15px; background: #FFFBEB; }
-.fallback-notice p { margin: 5px 0; color: #475569; }
-.fallback-notice span { display: block; color: var(--muted); overflow-wrap: anywhere; font-size: .82rem; }
 .review-grid { grid-template-columns: 1fr 1fr; }
 .full-width { grid-column: 1 / -1; }
 .source-line { display: grid; gap: 6px; padding: 12px 0; }

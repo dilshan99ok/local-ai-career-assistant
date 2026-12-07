@@ -224,3 +224,10 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Dialog now uses one accessible heading, focus/scroll locking, busy-state close protection, discard confirmation, responsive styling and focus-visible controls.
 - Verification: frontend 33 tests passed; build passed. API unchanged. Browser visual verification remains outstanding.
 
+## Task ADD1c — Add job dialog cleanup and coverage
+
+- Baseline: `7ebca3c` with 33 frontend tests. Removed the unused legacy `AddJobPage` and its standalone fallback-only styles; `AddJobFlow` remains the dialog workflow and `/jobs/new` remains supported by the Jobs route. The only remaining old review-page reference is `ReviewJobPage`, which is still used for the separate `/jobs/new/{id}/review` compatibility route.
+- The dialog’s global Add job click capture now prevents the Applications page button from navigating away. Busy state is included in the dialog key-handler lifecycle, and analysis requests receive the AbortSignal so Cancel actually aborts the request.
+- Added mocked tests in `frontend/src/AddJobFlow.test.tsx`: `opens from the Applications Add job button and stays on that page`; `save closes the dialog, triggers the refetch event, and shows Job saved with a working Open job link`; `prevents double save and sends one confirm request`; `ignores Escape and backdrop clicks while analysis is in flight`; `shows discard confirmation for typed input but not for an empty dialog`; `Cancel on the loading step aborts the analysis request`; `shows an analysis error and Retry runs the request again`; `returns focus to the button that opened the dialog`; and `opens /jobs/new over Jobs and closing returns to /jobs`.
+- Verification: frontend 42 tests passed (9 new); production build passed. API files/routes and API test totals were not changed. Browser visual verification remains outstanding.
+

@@ -388,54 +388,6 @@ export function ResearchPage({ jobId }: { jobId: number }) {
   return <main className="page-shell dashboard-page"><section className="page-heading"><div><h2>Employer research</h2></div></section><section className="detail-card"><div className="detail-card__heading"><h2>Official website</h2>{research.official_url && <a className="button" href={research.official_url} target="_blank" rel="noreferrer">Open source</a>}</div><p>{research.official_url || "No confirmed official website is saved for this job."}</p></section>{research.findings.length ? <section className="research-list" aria-label="Research findings">{research.findings.map((finding) => <article className="detail-card research-card" key={finding.id}><div className="research-card__heading"><span className="status-chip">{finding.category}</span><span className="status-chip">{finding.status}</span></div><h2>{finding.approved_use || finding.proposed_use}</h2><details><summary>View source evidence</summary><p>{finding.source_passage}</p>{finding.source_url && <a href={finding.source_url} target="_blank" rel="noreferrer">{finding.page_title || finding.source_url}</a>}</details></article>)}</section> : <section className="empty-state"><h2>No saved research yet</h2><p>Research findings will appear here after an official source has been confirmed and reviewed.</p></section>}</main>;
 }
 
-export function AddJobPage() {
-  const [method, setMethod] = useState<"url" | "text">("url");
-  const [url, setUrl] = useState("");
-  const [description, setDescription] = useState("");
-  const [intake, setIntake] = useState<JobIntake | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault(); setBusy(true); setError(null);
-    try {
-      const created = await createJobIntake(method === "url" ? { input_method: "url", source_url: url.trim() } : { input_method: "text", source_text: description.trim() });
-      const analysed = await analyseJobIntake(created.id);
-      setIntake(analysed);
-      if (analysed.analysis_state === "ready") navigate(`/jobs/new/${analysed.id}/review`);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "The job could not be analysed.");
-    } finally { setBusy(false); }
-  }
-
-  async function usePasteFallback(event: FormEvent) {
-    event.preventDefault();
-    if (!intake) return;
-    setBusy(true); setError(null);
-    try {
-      const updated = await updateJobIntake(intake.id, { input_method: "text", source_text: description.trim() });
-      const analysed = await analyseJobIntake(updated.id);
-      setIntake(analysed);
-      if (analysed.analysis_state === "ready") navigate(`/jobs/new/${analysed.id}/review`);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "The pasted description could not be analysed."); }
-    finally { setBusy(false); }
-  }
-
-  const fallback = intake?.analysis_state === "failed";
-  return <main className="page-shell form-page">
-    <button className="back-link" onClick={() => navigate("/jobs")}>← Back to jobs</button>
-    <section className="form-card"><div className="form-card__heading"><p className="eyebrow">Add job</p><h1>{fallback ? "Paste the job description" : "Add a job"}</h1><p>{fallback ? "The URL was kept. Paste the description to continue with the same job intake." : "Import a posting or paste the description."}</p></div>
-      {!fallback && <div className="method-tabs" role="tablist" aria-label="Job input method"><button role="tab" aria-selected={method === "url"} className={method === "url" ? "active" : ""} onClick={() => setMethod("url")}>Job URL</button><button role="tab" aria-selected={method === "text"} className={method === "text" ? "active" : ""} onClick={() => setMethod("text")}>Paste description</button></div>}
-      {fallback && <div className="fallback-notice" role="status"><strong>Could not import this page</strong><p>{intake.failure_message}</p><span>{intake.source_url}</span></div>}
-      <form onSubmit={fallback ? usePasteFallback : submit} className="job-form">
-        {!fallback && method === "url" ? <label>Job URL<input type="url" required value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://company.example/jobs/role" autoComplete="url" /><small>You will review the extracted details before saving.</small></label> : <label>Job description<textarea required minLength={40} rows={14} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Paste the full job description" /><small>Include the title, company and location when available.</small></label>}
-        {error && <div className="inline-error" role="alert">{error}</div>}
-        <div className="form-actions"><button className="button button--primary" disabled={busy}>{busy ? "Analysing…" : fallback ? "Analyse pasted description" : "Continue"}</button>{fallback && <button type="button" className="button button--quiet" onClick={() => { setIntake(null); setMethod("url"); }}>Try another URL</button>}</div>
-      </form>
-    </section>
-  </main>;
-}
-
 export function ReviewJobPage({ intakeId }: { intakeId: number }) {
   const [intake, setIntake] = useState<JobIntake | null>(null);
   const [form, setForm] = useState({ title: "", company: "", location: "", state_territory: "", work_mode: "Unknown", field: "", raw_description: "", contact_name: "", contact_role: "", contact_email: "", contact_phone: "" });

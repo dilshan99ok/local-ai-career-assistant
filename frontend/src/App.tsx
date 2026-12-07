@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createDraft, discardDraft, downloadDraft, loadDraft, loadStudio, StudioApiError, updateSuggestion } from "./api";
-import { AddJobPage, AppShell, useUnsavedChanges, JobHeader, JobApplication, ApplicationDetailPage, ApplicationsPage, OverviewPage, CvLibraryPage, CvReviewPage, JobDetailPage, JobsPage, ResearchPage, ReviewJobPage } from "./Dashboard";
+import { AppShell, useUnsavedChanges, JobHeader, JobApplication, ApplicationDetailPage, ApplicationsPage, OverviewPage, CvLibraryPage, CvReviewPage, JobDetailPage, JobsPage, ResearchPage, ReviewJobPage } from "./Dashboard";
 import type { CvSection, Measure, StudioSnapshot, TailoringDraft, TailoringSuggestion } from "./types";
 import "./styles.css";
 

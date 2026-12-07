@@ -148,8 +148,8 @@ export function updateJobAnalysis(jobId: number, payload: JobAnalysisUpdate): Pr
   return jsonRequest<JobAnalysis>(`/api/jobs/${jobId}/analysis`, { method: "PATCH", body: JSON.stringify(payload) });
 }
 
-export function createJobIntake(payload: { input_method: "url" | "text"; source_url?: string; source_text?: string }): Promise<JobIntake> {
-  return jsonRequest<JobIntake>("/api/job-intakes", { method: "POST", body: JSON.stringify(payload) });
+export function createJobIntake(payload: { input_method: "url" | "text"; source_url?: string; source_text?: string }, signal?: AbortSignal): Promise<JobIntake> {
+  return jsonRequest<JobIntake>("/api/job-intakes", { method: "POST", body: JSON.stringify(payload), signal });
 }
 
 export function loadJobIntake(intakeId: number): Promise<JobIntake> {
@@ -168,8 +168,8 @@ export function acceptDescriptionCorrection(jobId: number): Promise<DescriptionC
   return jsonRequest<DescriptionCorrection>(`/api/jobs/${jobId}/description-correction/accept`, { method: "POST" });
 }
 
-export function analyseJobIntake(intakeId: number): Promise<JobIntake> {
-  return jsonRequest<JobIntake>(`/api/job-intakes/${intakeId}/analyse`, { method: "POST" });
+export function analyseJobIntake(intakeId: number, signal?: AbortSignal): Promise<JobIntake> {
+  return jsonRequest<JobIntake>(`/api/job-intakes/${intakeId}/analyse`, { method: "POST", signal });
 }
 
 export function updateJobIntake(intakeId: number, payload: JobIntakeUpdate): Promise<JobIntake> {
