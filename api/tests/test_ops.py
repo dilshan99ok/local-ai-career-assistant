@@ -17,7 +17,7 @@ class OpsServingTests(unittest.TestCase):
     ROOT = Path(__file__).parents[2]
 
     def run_backup(self, database: Path, folder: Path | str):
-        return subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(self.ROOT / "scripts" / "backup_database.ps1"), "-DatabasePath", str(database), "-BackupDirectory", str(folder)], capture_output=True, text=True)
+        return subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(self.ROOT / "scripts" / "backup_database.ps1"), "-DatabasePath", str(database), "-BackupDirectory", str(folder)], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=30)
 
     def test_backup_keeps_newest_ten_and_ignores_unrelated_files(self):
         with tempfile.TemporaryDirectory() as directory:

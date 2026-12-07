@@ -86,6 +86,12 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Cleanup revalidates each candidate path, skips reparse points and never removes directories. `start_app.ps1` records rejected-backup warnings in `app.log` and continues starting.
 - Added dedicated tests for sibling and parent-segment rejection plus valid end-to-end database/WAL/SHM backup creation. Focused OPS tests: 13 passed.
 
+## Test reliability rules
+
+- Tests must not depend on the real date or clock; use an injected provider, a mocked clock or fake timers.
+- Every test subprocess must use a timeout and a non-interactive stdin configuration.
+- Test reports must list every failing or hanging test by its exact name; failures must not be described only as existing or unrelated.
+
 ## Task 5D: field evaluation setup
 
 - Added `tests/corpus/field_labels.csv` with the required columns. It currently has no labelled postings because no text files are present in `tests/corpus` yet.

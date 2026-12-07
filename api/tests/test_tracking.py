@@ -2,7 +2,8 @@ import sqlite3
 import os
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
+from unittest.mock import patch
 from pathlib import Path
 
 from app.migrations import ensure_v2_schema
@@ -28,7 +29,7 @@ class TrackingTests(unittest.TestCase):
         """)
         connection.commit(); connection.close()
         ensure_v2_schema(self.path)
-        self.repository = TrackingRepository(self.path)
+        self.repository = TrackingRepository(self.path, today_provider=lambda: date(2026, 12, 7))
 
     def tearDown(self):
         self.temp.cleanup()
@@ -105,7 +106,10 @@ class TrackingTests(unittest.TestCase):
     def test_default_today_timezone_is_melbourne(self):
         previous = os.environ.pop("AIJA_APP_TIMEZONE", None)
         try:
-            self.assertEqual(_today_in_configured_timezone().isoformat(), date.today().isoformat())
+            fixed_now = datetime(2026, 12, 7, 12, tzinfo=timezone(timedelta(hours=11)))
+            with patch("app.tracking.datetime") as clock:
+                clock.now.return_value = fixed_now
+                self.assertEqual(_today_in_configured_timezone(), date(2026, 12, 7))
         finally:
             if previous is not None:
                 os.environ["AIJA_APP_TIMEZONE"] = previous
