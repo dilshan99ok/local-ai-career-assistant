@@ -4,6 +4,8 @@ from __future__ import annotations
 import os
 import json
 import re
+import hashlib
+import logging
 from dataclasses import dataclass
 import httpx
 
@@ -58,8 +60,10 @@ def detect_arrangement(text: str | None) -> Detection:
     return Detection("Unknown", "low", "no unambiguous arrangement evidence")
 
 FIELD_PATTERNS = (("Cybersecurity", r"cyber|security operations|information security|incident response"), ("Cloud", r"\bcloud\b|azure|aws|gcp"), ("Networking", r"network|routing|switching|firewall"), ("IT Support", r"it support|service desk|help desk|desktop support|technical support"), ("Infrastructure and Systems", r"infrastructure|systems engineer|systems administrator|sysadmin|system administration|windows server|linux server|microsoft 365 administrator"))
+FIELD_CACHE: dict[str, dict] = {}
+logger = logging.getLogger(__name__)
 
-def _safe_model_input(title: str | None, description: str | None) -> str:
+def _sanitized_description(description: str | None) -> str:
     lines = []
     for line in (description or "").splitlines():
         if re.search(r"contact|recruiter|email|phone|notes?\s*:", line, re.I):
@@ -67,45 +71,69 @@ def _safe_model_input(title: str | None, description: str | None) -> str:
         line = re.sub(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b", "", line)
         line = re.sub(r"\+?\d[\d ()-]{7,}\d", "", line)
         lines.append(line)
-    return f"Title: {(title or '').strip()}\nDescription:\n{chr(10).join(lines)[:2000]}"
+    return chr(10).join(lines)[:2000]
+
+def _safe_model_input(title: str | None, description: str | None) -> str:
+    return f"Title: {(title or '').strip()}\nDescription:\n{_sanitized_description(description)}"
 
 def _hosted_field_provider(title: str | None, description: str | None) -> dict:
-    model = os.getenv("AIJA_V2_CHECKLIST_MODEL", "").strip()
+    model = (os.getenv("AIJA_V2_DETAILS_MODEL") or os.getenv("AIJA_V2_CHECKLIST_MODEL") or "").strip()
     key = os.getenv("OPENAI_API_KEY", "").strip()
     if not model or not key:
         raise ValueError("Field model provider is not configured")
     schema = {"type": "object", "additionalProperties": False, "properties": {"field": {"type": ["string", "null"], "enum": [*JOB_FIELDS, None]}, "confidence": {"type": "string", "enum": ["high", "medium", "low"]}}, "required": ["field", "confidence"]}
-    response = httpx.post("https://api.openai.com/v1/responses", headers={"Authorization": f"Bearer {key}"}, timeout=45, json={"model": model, "instructions": "Classify the job into one allowed field only. Use null when uncertain. Return confidence.", "input": _safe_model_input(title, description), "store": False, "text": {"format": {"type": "json_schema", "name": "job_field", "strict": True, "schema": schema}}})
-    response.raise_for_status()
-    data = response.json()
-    content = [part["text"] for item in data.get("output", []) for part in item.get("content", []) if part.get("type") == "output_text"]
-    if len(content) != 1:
-        raise ValueError("Incomplete field provider response")
-    return json.loads(content[0])
-
-def detect_field(title: str | None, description: str | None, model_requester=None) -> Detection:
-    text = f"{title or ''} {description or ''}"
-    requester = model_requester or _hosted_field_provider
-    if os.getenv("AIJA_V2_CHECKLIST_MODEL", "").strip():
+    payload = {"model": model, "instructions": "Classify the job into one allowed field only. Use null when uncertain. Return confidence.", "input": _safe_model_input(title, description), "store": False, "text": {"format": {"type": "json_schema", "name": "job_field", "strict": True, "schema": schema}}}
+    last_error = None
+    for _ in range(2):
         try:
-            result = requester(title, (description or "")[:2000])
-            value = result.get("field") if isinstance(result, dict) else result
-            confidence = result.get("confidence") if isinstance(result, dict) else "high"
-            if value in JOB_FIELDS and confidence in {"high", "medium"}:
-                return Detection(value, confidence, "configured classifier", "model")
-        except Exception:
-            pass
+            response = httpx.post("https://api.openai.com/v1/responses", headers={"Authorization": f"Bearer {key}"}, timeout=10, json=payload)
+            response.raise_for_status()
+            data = response.json()
+            content = [part["text"] for item in data.get("output", []) for part in item.get("content", []) if part.get("type") == "output_text"]
+            if len(content) != 1:
+                raise ValueError("Incomplete field provider response")
+            return json.loads(content[0])
+        except Exception as error:
+            last_error = error
+    raise RuntimeError("model unavailable") from last_error
+
+def detect_field(title: str | None, description: str | None, model_requester=None, job_id: int | None = None) -> Detection:
+    text = f"{title or ''} {description or ''}"
     title_matches = [name for name, pattern in FIELD_PATTERNS if re.search(pattern, title or "", re.I)]
     if len(title_matches) == 1:
-        return Detection(title_matches[0], "high", "title field evidence")
+        result = Detection(title_matches[0], "high", "title field evidence")
+        logger.info("job_detail_detection field job_id=%s method=%s result=%s", job_id, result.method, result.value)
+        return result
     counts = {name: len(re.findall(pattern, description or "", re.I)) for name, pattern in FIELD_PATTERNS}
     highest = max(counts.values(), default=0)
     winners = [name for name, count in counts.items() if count == highest and count > 0]
-    if len(winners) == 1:
-        return Detection(winners[0], "medium", "description keyword evidence")
-    if len(winners) > 1:
-        return Detection(None, "low", "field keyword tie")
-    return Detection(None, "low", "no field evidence")
+    rules_result = Detection(winners[0], "medium", "description keyword evidence") if len(winners) == 1 else Detection(None, "low", "field keyword tie" if winners else "no field evidence")
+    if not description:
+        result = rules_result
+        logger.info("job_detail_detection field job_id=%s method=%s result=%s", job_id, result.method, result.value)
+        return result
+    model_name = os.getenv("AIJA_V2_DETAILS_MODEL") or os.getenv("AIJA_V2_CHECKLIST_MODEL")
+    if (model_requester or model_name) and rules_result.confidence != "high":
+        try:
+            safe_description = _sanitized_description(description)
+            cache_key = hashlib.sha256(f"{title or ''}\n{safe_description}".encode()).hexdigest()
+            if cache_key in FIELD_CACHE:
+                result = FIELD_CACHE[cache_key]
+            else:
+                result = (model_requester or _hosted_field_provider)(title, safe_description)
+                FIELD_CACHE[cache_key] = result
+            value = result.get("field") if isinstance(result, dict) else result
+            confidence = result.get("confidence") if isinstance(result, dict) else "high"
+            if value in JOB_FIELDS and confidence in {"high", "medium"}:
+                detection = Detection(value, confidence, "configured classifier", "model")
+                logger.info("job_detail_detection field job_id=%s method=%s result=%s", job_id, detection.method, detection.value)
+                return detection
+        except Exception:
+            rules_result = Detection(rules_result.value, rules_result.confidence, "model unavailable", "rules")
+    elif not model_name and not model_requester:
+        rules_result = Detection(rules_result.value, rules_result.confidence, "model not configured", "rules")
+    logger.info("job_detail_detection field job_id=%s method=%s result=%s", job_id, rules_result.method, rules_result.value)
+    return rules_result
 
 def normalise_arrangement(value: str | None) -> str | None:
     if not value: return None

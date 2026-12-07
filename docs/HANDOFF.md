@@ -81,6 +81,15 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - `POST /api/jobs/{job_id}/apply-detected-details` accepts `{ "fields": ["field", "work_mode", "state_territory"], "overwrite_user_values": false }`. It fills empty/auto values by default, optionally overwrites listed user values, never clears with null, and returns `JobDetail`. Unknown jobs return 404.
 - Verification: focused job-detail tests 9 passed; full API suite and frontend verification remain required before final release reporting.
 
+## Task 5C: hybrid model field detection
+
+- `AIJA_V2_DETAILS_MODEL` takes precedence for detail detection; `AIJA_V2_CHECKLIST_MODEL` is the fallback model setting. With neither setting, or without `OPENAI_API_KEY`, field detection remains rule-based.
+- State and work-arrangement detection never call the model. Field detection uses a high-confidence title result directly; ties, no-result and lower-confidence rule results may call the hosted OpenAI Responses provider.
+- Provider input is limited to the title and the first 2000 characters of a redacted description. Email addresses, phone numbers and contact/recruiter/notes lines are removed before the call. Calls use a 10-second timeout, at most one retry, and an in-memory hash cache.
+- Model results are accepted only for an allowed field with high or medium confidence. Invalid, low-confidence, timeout and provider-error results fall back to rules with a non-content reason. Detection logs contain only job id, field name, method and result value.
+- Added `scripts/eval_field_detection.py`. Default execution is rules-only; model evaluation requires explicit `--use-model`. To count model-needed detections, compare the default `rules` output with a deliberate `--use-model` run while keeping credentials out of logs.
+- Verification: focused job-detail tests 13 passed; full API suite 88 passed; frontend suite 30 passed; frontend build passed. No model evaluator run and no network model call was made.
+
 ## Stage 2 Part 2 UI pass
 
 - Jobs now uses the backend `total`, supports the manual field filter and follow-up sort, and shows the field column plus a non-destructive state-conflict hint.

@@ -2,9 +2,10 @@ import sqlite3
 import tempfile
 import unittest
 import os
+import importlib.util
 from pathlib import Path
 
-from app.job_details import detect_arrangement, detect_field, detect_state
+from app.job_details import FIELD_CACHE, detect_arrangement, detect_field, detect_state
 from app.migrations import ensure_v2_schema
 from fastapi.testclient import TestClient
 from app.config import Settings
@@ -48,6 +49,52 @@ class JobDetailDetectionTests(unittest.TestCase):
             if old is None: os.environ.pop("AIJA_V2_CHECKLIST_MODEL", None)
             else: os.environ["AIJA_V2_CHECKLIST_MODEL"] = old
         self.assertEqual(detect_field("Cloud Administrator", "cloud", lambda title, description: {"field": "Cloud", "confidence": "high"}).method, "rules")
+
+    def test_model_payload_is_limited_and_redacted(self):
+        old = os.environ.get("AIJA_V2_CHECKLIST_MODEL")
+        os.environ["AIJA_V2_CHECKLIST_MODEL"] = "synthetic"
+        captured = []
+        try:
+            detect_field("Synthetic title", "email me at person@example.com or call 0400 123 456\n" + "x" * 3000, lambda title, description: (captured.append((title, description)) or {"field": "Cloud", "confidence": "high"}))
+        finally:
+            if old is None: os.environ.pop("AIJA_V2_CHECKLIST_MODEL", None)
+            else: os.environ["AIJA_V2_CHECKLIST_MODEL"] = old
+        self.assertEqual(captured[0][0], "Synthetic title")
+        self.assertLessEqual(len(captured[0][1]), 2000)
+        self.assertNotIn("person@example.com", captured[0][1])
+        self.assertNotIn("0400 123 456", captured[0][1])
+
+    def test_cache_hit_and_rules_confidence_skip_model(self):
+        old = os.environ.get("AIJA_V2_CHECKLIST_MODEL")
+        os.environ["AIJA_V2_CHECKLIST_MODEL"] = "synthetic"
+        FIELD_CACHE.clear(); calls = []
+        try:
+            requester = lambda title, description: (calls.append(1) or {"field": "Cloud", "confidence": "high"})
+            detect_field("Unrelated", "cloud", requester)
+            detect_field("Unrelated", "cloud", requester)
+            detect_field("Cloud Administrator", "cloud", lambda *_: (_ for _ in ()).throw(AssertionError("must not call")))
+        finally:
+            if old is None: os.environ.pop("AIJA_V2_CHECKLIST_MODEL", None)
+            else: os.environ["AIJA_V2_CHECKLIST_MODEL"] = old
+        self.assertEqual(len(calls), 1)
+
+    def test_empty_description_never_calls_model(self):
+        old = os.environ.get("AIJA_V2_CHECKLIST_MODEL")
+        os.environ["AIJA_V2_CHECKLIST_MODEL"] = "synthetic"
+        try:
+            result = detect_field("Unrelated", "", lambda *_: (_ for _ in ()).throw(AssertionError("must not call")))
+        finally:
+            if old is None: os.environ.pop("AIJA_V2_CHECKLIST_MODEL", None)
+            else: os.environ["AIJA_V2_CHECKLIST_MODEL"] = old
+        self.assertEqual(result.method, "rules")
+
+    def test_field_evaluation_script_counts_results(self):
+        script = Path(__file__).parents[2] / "scripts" / "eval_field_detection.py"
+        spec = importlib.util.spec_from_file_location("field_eval", script)
+        module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as directory:
+            corpus = Path(directory); (corpus / "one.txt").write_text("cloud azure", encoding="utf-8")
+            self.assertEqual(module.evaluate(corpus, {"one.txt": "Cloud"}), {"correct": 1, "wrong": 0, "blank": 0})
 
     def test_detection_module_contains_no_fixture_specific_strings(self):
         source = Path(__file__).parents[1] / "app" / "job_details.py"

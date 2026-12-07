@@ -727,7 +727,9 @@ class JobIntakeRepository:
         job = self.get_job(job_id)
         state = detect_state(job.location, job.raw_description)
         arrangement = detect_arrangement(job.raw_description)
-        field = detect_field(job.title, job.raw_description)
+        field = detect_field(job.title, job.raw_description, job_id=job_id)
+        for name, result in (("state", state), ("work_mode", arrangement), ("field", field)):
+            logging.getLogger(__name__).info("job_detail_detection job_id=%s field=%s method=%s result=%s", job_id, name, result.method, result.value)
         detections = {}
         for key, current, source, proposal in (("state_territory", job.state_territory, job.state_source, state), ("work_mode", job.work_mode, job.arrangement_source, arrangement), ("field", job.field, job.field_source, field)):
             changed = bool(proposal.value) and proposal.value != current
