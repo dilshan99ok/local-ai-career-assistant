@@ -291,3 +291,9 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - The explicitly requested `C:\\Temp\\aija_copy\\development_copy.db` was opened read-only. It contains three jobs and has no stored state column; no Princess Polly company was present, so no apply test was run against a guessed substitute. The copy was not modified.
 - Frontend verification: 62 tests passed across 9 files and the production build passed.
 
+## Task 5E apply-failure follow-up
+
+- Fixed `apply_detected_details()` for older V2 schemas that do not contain `jobs.state_territory`. The route now selects only detail columns that exist, while continuing to update available fields such as `field`.
+- Added `test_apply_field_works_when_legacy_state_column_is_absent`. Focused job-detail tests pass 22/22; full API suite passes 108 tests; frontend passes 62 tests and the production build passes.
+- Reproduction of the reported failure produced `OperationalError: no such column: state_territory` before the fix. This was the source of the HTTP 500 shown by the UI.
+

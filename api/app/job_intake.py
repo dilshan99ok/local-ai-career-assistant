@@ -742,13 +742,17 @@ class JobIntakeRepository:
         proposal = self.detect_details(job_id)
         with self._connect() as connection:
             columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
-            current = connection.execute("SELECT state_territory, work_mode, field FROM jobs WHERE id=?", (job_id,)).fetchone()
+            available_keys = [key for key in ("state_territory", "work_mode", "field") if key in columns]
+            current = connection.execute(
+                f"SELECT {', '.join(available_keys)} FROM jobs WHERE id=?",
+                (job_id,),
+            ).fetchone() if available_keys else None
             updates = {}
             for key, source in (("state_territory", "state_source"), ("work_mode", "arrangement_source"), ("field", "field_source")):
                 if key not in payload.fields or key not in columns:
                     continue
                 proposed = proposal[key]["proposed"]
-                current_value = (current[key] or "").strip()
+                current_value = (current[key] or "").strip() if current else ""
                 current_source = connection.execute(f"SELECT {source} FROM jobs WHERE id=?", (job_id,)).fetchone()[0] if source in columns else None
                 allowed = not current_value or current_source in (None, "auto") or (current_source == "user" and payload.overwrite_user_values)
                 if allowed and proposed and proposed != current_value and not (key == "work_mode" and proposed == "Unknown"):
