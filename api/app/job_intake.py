@@ -735,7 +735,7 @@ class JobIntakeRepository:
             proposed = proposal.value if proposal.value not in {"Unknown", ""} else None
             changed = proposed is not None and proposed != current
             effective_source = source or ("user" if current is not None else None)
-            detections[key] = {"current": current, "current_source": effective_source, "proposed": proposed, "reason": proposal.reason, "method": proposal.method, "confidence": proposal.confidence, "will_change": changed, "would_overwrite_user_value": bool(effective_source == "user" and changed)}
+            detections[key] = {"current": current, "current_source": effective_source, "proposed": proposed, "reason": proposal.reason, "method": proposal.method, "confidence": proposal.confidence, "will_change": changed, "would_overwrite_user_value": bool(effective_source == "user" and changed), "evidence": proposal.evidence[:60] if changed and proposal.evidence else None}
         return {"state_territory": detections["state_territory"], "work_mode": detections["work_mode"], "field": detections["field"], "proposed_state_territory": state.value, "proposed_work_mode": arrangement.value, "proposed_field": field.value}
 
     def apply_detected_details(self, job_id: int, payload: ApplyDetectedDetails) -> JobDetail:

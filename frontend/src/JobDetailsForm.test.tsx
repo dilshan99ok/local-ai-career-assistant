@@ -14,8 +14,13 @@ describe("JobDetailsForm", () => {
     expect(selects[0]).toHaveValue("");
     expect(selects[1]).toHaveValue("Unknown");
     expect(selects[2]).toHaveValue("");
-    expect(screen.getAllByText("Auto")).toHaveLength(3);
+    expect(screen.getAllByText("Auto")).toHaveLength(1);
     expect(selects[2].querySelectorAll("option")).toHaveLength(5);
+  });
+
+  it("shows Auto only beside non-empty, non-Unknown values", () => {
+    render(<JobDetailsForm values={{ ...values, state_territory: "VIC", work_mode: "Hybrid", field: "Cloud" }} options={options} sources={{ state_territory: "auto", work_mode: "auto", field: "auto" }} {...handlers()} />);
+    expect(screen.getAllByText("Auto")).toHaveLength(3);
   });
 
   it("shows the legacy arrangement note and keeps the select at Unknown", () => {

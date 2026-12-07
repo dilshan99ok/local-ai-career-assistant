@@ -206,13 +206,17 @@ def create_app(
 
     @app.patch("/api/jobs/{job_id}", response_model=JobDetail)
     def update_job(job_id: int, payload: JobDetailUpdate, request: Request) -> JobDetail:
-        request.app.state.job_intakes.get_job(job_id)
-        request.app.state.analysis.update_details(
-            job_id, payload.model_dump(exclude_unset=True)
-        )
+        current = request.app.state.job_intakes.get_job(job_id)
+        values = payload.model_dump(exclude_unset=True)
+        def normalise(key: str, value):
+            if key == "work_mode" and value in {None, "", "Unknown"}: return None
+            if key in {"state_territory", "field"} and value in {None, "", "Not set"}: return None
+            return value
+        changed = {key for key, value in values.items() if normalise(key, value) != normalise(key, getattr(current, key, None))}
+        request.app.state.analysis.update_details(job_id, values)
         if payload.field is not None:
             request.app.state.job_intakes.update_field(job_id, payload.field)
-        request.app.state.job_intakes.mark_user_sources(job_id, set(payload.model_dump(exclude_unset=True)))
+        request.app.state.job_intakes.mark_user_sources(job_id, changed)
         return request.app.state.job_intakes.get_job(
             job_id, request.app.state.analysis.details_overrides(job_id)
         )

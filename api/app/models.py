@@ -288,6 +288,7 @@ class DetectedJobDetail(StrictModel):
     confidence: Literal["high", "medium", "low"]
     will_change: bool
     would_overwrite_user_value: bool
+    evidence: str | None = None
 
 
 class JobDetailsProposal(StrictModel):

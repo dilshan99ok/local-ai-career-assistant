@@ -302,3 +302,11 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Fixed the Edit details form so the job PATCH contains only job fields. Recruiter contact fields continue through the existing application update route, avoiding FastAPI `extra_forbidden` errors for `contact_name`, `contact_role`, `contact_email` and `contact_phone`.
 - Frontend verification: 62 tests passed and the production build passed.
 
+## Task 5J-2 — Edit details completion
+
+- Edit details now computes a whitelist of changed job fields, normalising empty/Not set/null and Unknown/null before comparison. It skips the PATCH and reports `No changes to save` when neither job nor contact values changed.
+- Job source provenance changes to `user` only for values that differ; unchanged auto values retain `auto`. Extra fields remain forbidden by the API schema.
+- Detection responses now include capped evidence for changed proposals. The preview uses `Unknown` for unset arrangement, `Not set` for unset state/field, closes after successful Apply, and only renders Auto beside populated values.
+- Added city/state coverage for the requested unambiguous cities and Richmond ambiguity. Synthetic Data3-style detection yields state VIC from Melbourne, arrangement Unknown, and field Infrastructure and Systems from the Systems Engineer/Microsoft 365 title.
+- Verification: API unittest suite 110 passed; frontend suite 63 passed across 9 files; production build passed. Failing or hanging tests: none.
+

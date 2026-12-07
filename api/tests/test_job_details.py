@@ -28,6 +28,12 @@ class JobDetailDetectionTests(unittest.TestCase):
         self.assertEqual(detect_state("", "Based in Perth, Western Australia").value, "WA")
         self.assertEqual(detect_state("ACT").value, "ACT")
 
+    def test_common_city_state_hints_and_ambiguous_richmond(self):
+        expected = {"Melbourne": "VIC", "Sydney": "NSW", "Brisbane": "QLD", "Perth": "WA", "Adelaide": "SA", "Hobart": "TAS", "Darwin": "NT", "Canberra": "ACT", "Gold Coast": "QLD", "Newcastle": "NSW", "Geelong": "VIC", "Wollongong": "NSW", "Sunshine Coast": "QLD", "Cairns": "QLD", "Townsville": "QLD"}
+        failures = {city: detect_state(city).value for city, state in expected.items() if detect_state(city).value != state}
+        self.assertEqual(failures, {})
+        self.assertIsNone(detect_state("Richmond").value)
+
     def test_arrangement_detection_is_conservative(self):
         self.assertEqual(detect_arrangement("remote and on-site words without hybrid").value, "Unknown")
         self.assertEqual(detect_arrangement("3 days in the office").value, "Hybrid")
@@ -159,6 +165,19 @@ class JobDetailDetectionTests(unittest.TestCase):
                 cleared = client.patch("/api/jobs/1", json={"field": None})
                 self.assertEqual(cleared.status_code, 200)
 
+    def test_unchanged_job_value_keeps_auto_source_and_changed_value_becomes_user(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "v2.db"
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, state_territory TEXT, work_mode TEXT, raw_description TEXT, source_url TEXT, created_at TEXT)")
+            connection.execute("INSERT INTO jobs VALUES (1, 'Synthetic role', 'Synthetic employer', 'Melbourne', 'VIC', 'Hybrid', 'Cloud operations', NULL, '2026-01-01')")
+            connection.commit(); connection.close()
+            ensure_v2_schema(path)
+            connection = sqlite3.connect(path); connection.execute("UPDATE jobs SET field='Cloud', field_source='auto', work_mode='Hybrid', arrangement_source='auto' WHERE id=1"); connection.commit(); connection.close()
+            with TestClient(create_app(Settings(path, Path(directory) / "live.db"))) as client:
+                self.assertEqual(client.patch("/api/jobs/1", json={"field": "Cloud"}).json()["field_source"], "auto")
+                self.assertEqual(client.patch("/api/jobs/1", json={"field": "IT Support"}).json()["field_source"], "user")
+
     def test_detection_and_application_routes_respect_preview_and_overwrite_rules(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "v2.db"
@@ -226,7 +245,7 @@ class JobDetailDetectionTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 payload = response.json()
                 for field in ("state_territory", "work_mode", "field"):
-                    self.assertEqual(set(payload[field]), {"current", "current_source", "proposed", "reason", "method", "confidence", "will_change", "would_overwrite_user_value"})
+                    self.assertEqual(set(payload[field]), {"current", "current_source", "proposed", "reason", "method", "confidence", "will_change", "would_overwrite_user_value", "evidence"})
                     self.assertIsInstance(payload[field]["will_change"], bool)
                     self.assertIsInstance(payload[field]["would_overwrite_user_value"], bool)
 

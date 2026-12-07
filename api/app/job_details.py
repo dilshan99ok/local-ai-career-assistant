@@ -20,8 +20,9 @@ class Detection:
     confidence: str
     reason: str
     method: str = "rules"
+    evidence: str | None = None
 
-STATE_CITY_HINTS = {"gold coast": "QLD", "brisbane": "QLD", "perth": "WA", "melbourne": "VIC", "sydney": "NSW", "adelaide": "SA", "hobart": "TAS", "darwin": "NT", "canberra": "ACT"}
+STATE_CITY_HINTS = {"gold coast": "QLD", "brisbane": "QLD", "perth": "WA", "melbourne": "VIC", "sydney": "NSW", "newcastle": "NSW", "wollongong": "NSW", "adelaide": "SA", "hobart": "TAS", "darwin": "NT", "canberra": "ACT", "geelong": "VIC", "sunshine coast": "QLD", "cairns": "QLD", "townsville": "QLD"}
 POSTCODE_RANGES = {"NSW": (2000, 2599), "VIC": (3000, 3999), "QLD": (4000, 4999), "SA": (5000, 5999), "WA": (6000, 6999), "TAS": (7000, 7999), "NT": (800, 899), "ACT": (2600, 2914)}
 
 def _states(text: str, *, location: bool = False) -> set[str]:
@@ -52,7 +53,10 @@ def detect_state(location_text: str | None, description_text: str | None = None)
         description = description_text or ""
         found = _states(description) | _postcode_state(description if re.search(r"location|based in|work(?:place|ing)? in", description, re.I) else "")
     if len(found) == 1:
-        return Detection(next(iter(found)), "high", "explicit state or postcode")
+        evidence = next((city for city in STATE_CITY_HINTS if re.search(rf"\b{re.escape(city)}\b", location.casefold())), None)
+        if not evidence:
+            evidence = next((name for name in STATE_ORDER if re.search(rf"\b{re.escape(name)}\b", location, re.I)), None)
+        return Detection(next(iter(found)), "high", "explicit state or postcode", evidence=evidence or next(iter(found)))
     if len(found) > 1:
         return Detection(None, "low", "conflicting state evidence")
     return Detection(None, "low", "no unambiguous state evidence")
@@ -67,13 +71,13 @@ def detect_arrangement(text: str | None) -> Detection:
     if remote and re.search(r"\bnot\s+(?:a\s+)?remote\b", value[:remote.start()+12], re.I):
         remote = None
     if hybrid:
-        return Detection("Hybrid", "high", "hybrid or mixed workplace wording")
+        return Detection("Hybrid", "high", "hybrid or mixed workplace wording", evidence="hybrid")
     if remote and onsite:
         return Detection("Unknown", "low", "remote and on-site wording conflicts")
     if remote:
-        return Detection("Remote", "high", "remote workplace wording")
+        return Detection("Remote", "high", "remote workplace wording", evidence="remote")
     if onsite:
-        return Detection("On-site", "high", "on-site workplace wording")
+        return Detection("On-site", "high", "on-site workplace wording", evidence="on-site")
     return Detection("Unknown", "low", "no unambiguous arrangement evidence")
 
 FIELD_KEYWORDS = {
@@ -125,7 +129,8 @@ def detect_field(title: str | None, description: str | None, model_requester=Non
     normal_title = re.sub(r"\bi\.?t\.?(?=\s|$)", "IT", title or "", flags=re.I)
     title_matches = [name for name, keywords in FIELD_KEYWORDS.items() if any(re.search(rf"(?<!\w){re.escape(keyword)}(?!\w)", normal_title, re.I) for keyword in keywords)]
     if len(title_matches) == 1:
-        result = Detection(title_matches[0], "high", "title field evidence")
+        keyword = next(keyword for keyword in FIELD_KEYWORDS[title_matches[0]] if re.search(rf"(?<!\w){re.escape(keyword)}(?!\w)", normal_title, re.I))
+        result = Detection(title_matches[0], "high", "title field evidence", evidence=keyword)
         logger.info("job_detail_detection field job_id=%s method=%s result=%s", job_id, result.method, result.value)
         return result
     normalized_description = re.sub(r"\bi\.?t\.?(?=\s|$)", "IT", description or "", flags=re.I)
@@ -133,7 +138,8 @@ def detect_field(title: str | None, description: str | None, model_requester=Non
     highest = max(counts.values(), default=0)
     winners = [name for name, count in counts.items() if count == highest and count > 0]
     runner_up = sorted(counts.values(), reverse=True)[1] if len(counts) > 1 else 0
-    rules_result = Detection(winners[0], "medium", "description keyword evidence") if len(winners) == 1 and highest >= 3 and highest >= max(1, runner_up * 2) else Detection(None, "low", "field keyword tie" if winners else "no field evidence")
+    evidence = ", ".join(keyword for keyword in FIELD_KEYWORDS[winners[0]] if re.search(rf"(?<!\w){re.escape(keyword)}(?!\w)", normalized_description)) if winners else None
+    rules_result = Detection(winners[0], "medium", "description keyword evidence", evidence=evidence) if len(winners) == 1 and highest >= 3 and highest >= max(1, runner_up * 2) else Detection(None, "low", "field keyword tie" if winners else "no field evidence")
     if not description:
         result = rules_result
         logger.info("job_detail_detection field job_id=%s method=%s result=%s", job_id, result.method, result.value)
