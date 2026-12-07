@@ -749,7 +749,7 @@ class JobIntakeRepository:
                 current_value = (current[key] or "").strip()
                 current_source = connection.execute(f"SELECT {source} FROM jobs WHERE id=?", (job_id,)).fetchone()[0] if source in columns else None
                 allowed = not current_value or current_source in (None, "auto") or (current_source == "user" and payload.overwrite_user_values)
-                if allowed and proposed and proposed != current_value:
+                if allowed and proposed and proposed != current_value and not (key == "work_mode" and proposed == "Unknown"):
                     updates[key] = proposed
                     if source in columns: updates[source] = "auto"
             if updates:
