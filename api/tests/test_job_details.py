@@ -94,7 +94,9 @@ class JobDetailDetectionTests(unittest.TestCase):
         module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
         with tempfile.TemporaryDirectory() as directory:
             corpus = Path(directory); (corpus / "one.txt").write_text("cloud azure", encoding="utf-8")
-            self.assertEqual(module.evaluate(corpus, {"one.txt": "Cloud"}), {"correct": 1, "wrong": 0, "blank": 0})
+            counts, rows = module.evaluate(corpus, {"one.txt": "Cloud"})
+            self.assertEqual(counts, {"correct": 1, "wrong": 0, "blank": 0})
+            self.assertEqual(rows[0]["file_name"], "one.txt")
 
     def test_detection_module_contains_no_fixture_specific_strings(self):
         source = Path(__file__).parents[1] / "app" / "job_details.py"

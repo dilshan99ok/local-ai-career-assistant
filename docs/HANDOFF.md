@@ -70,6 +70,13 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Added temporary-folder tests for keep-10, unrelated-file preservation, recent-backup skipping and copy failure. Added static assertions for localhost binding and non-wildcard CORS configuration.
 - Verification: API suite 82 passed; frontend suite and build remain unchanged from OPS1. All PowerShell scripts, including the backup helper, pass syntax parsing. No app process, scheduled task or real database was used.
 
+## Task 5D: field evaluation setup
+
+- Added `tests/corpus/field_labels.csv` with the required columns. It currently has no labelled postings because no text files are present in `tests/corpus` yet.
+- `scripts/eval_field_detection.py` now reads that CSV, ignores empty labels, and prints only counts plus filename/expected/detected/reason rows. The rules-only run completed with `correct=0`, `wrong=0`, `blank=0` because the template is empty.
+- Added `docs/EVALUATION.md` with rules-only and explicit model-run commands, cost/privacy notes, and the allowed field vocabulary. Corpus README now requires public job-posting text only.
+- Verification: API suite 91 passed; frontend suite 30 passed; frontend build passed. No model run, database access or app start occurred.
+
 ## Task 5 Part A2: detection contracts and conservative fallback
 
 - Arrangement detection now returns `Unknown` when remote and on-site wording conflict without an explicit hybrid signal. Explicit hybrid wording and a bounded office-day phrase still return `Hybrid`.
