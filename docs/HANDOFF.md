@@ -203,3 +203,10 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Undo is now owned by a shared page-level `ReminderNotice`, not by an application row. Removal refetches immediately while the notice remains for eight seconds, supports one replacement at a time, has a keyboard-reachable close button, restores the exact previous date, and reports Undo failures in the notice.
 - Overview and Applications both use the same notice and removal callback. Lifecycle tests cover replacement, successful restore, exact-date PATCH, timeout, and failed Undo. Verification: API 73 passed, frontend 27 passed, build passed. Browser verification remains outstanding.
 
+## Task 5 Part B — Job details UI
+
+- Added reusable `JobDetailsForm` controls for the allowed state, work-arrangement and field values, including `Not set`/`Unknown`, auto-detected source labels and imported arrangement notes.
+- Added detection preview and explicit apply/cancel wiring to the existing detect/apply routes. User values require an explicit overwrite checkbox; successful application shows the existing notice without Undo.
+- Added inline recruiter/follow-up contact editing through the existing application PATCH route with basic email validation. Add-job review now uses arrangement and field selects while preserving its existing save flow.
+- Step 0 backend contracts are covered by API tests and committed separately. Frontend verification: 30 tests passed and build passed. Full API suite: 92 passed; two existing PowerShell-backed ops tests were blocked by the sandbox's `AuthorizationManager` policy. Browser visual verification remains outstanding.
+

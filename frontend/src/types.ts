@@ -98,6 +98,12 @@ export type JobListItem = {
   contact_email?: string | null;
   contact_phone?: string | null;
   fit?: string | null;
+  field_source?: "auto" | "user" | null;
+  arrangement_source?: "auto" | "user" | null;
+  state_source?: "auto" | "user" | null;
+  arrangement_note?: string | null;
+  has_application?: boolean;
+  application_id?: number | null;
 };
 
 export type JobListResponse = { items: JobListItem[]; total: number };
@@ -141,6 +147,9 @@ export type JobDetail = JobListItem & {
   contact_email?: string | null;
   contact_phone?: string | null;
 };
+
+export type JobDetailsOptions = { work_arrangements: string[]; fields: string[]; states: string[] };
+export type DetectedJobDetail = { current: string | null; current_source: "auto" | "user" | null; proposed: string | null; reason: string; method: "rules" | "model"; confidence: "high" | "medium" | "low"; will_change: boolean; would_overwrite_user_value: boolean };
 
 export type Criterion = {
   id: string;
@@ -197,6 +206,7 @@ export type JobIntake = {
   company: string;
   location: string;
   work_mode: string;
+  field?: string | null;
   state_territory?: string;
   raw_description: string;
   description_quality: "clean" | "needs_review" | "raw";
@@ -215,6 +225,6 @@ export type DescriptionCorrection = { job_id: number; original_text: string; can
 
 export type JobIntakeUpdate = Partial<Pick<JobIntake,
   "input_method" | "source_url" | "source_text" | "title" | "company" |
-  "location" | "state_territory" | "work_mode" | "raw_description" | "description_reviewed"
+  "location" | "state_territory" | "work_mode" | "field" | "raw_description" | "description_reviewed"
   | "contact_name" | "contact_role" | "contact_email" | "contact_phone"
 >>;

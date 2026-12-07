@@ -1,4 +1,4 @@
-import type { ApiError, Application, ApplicationUpdate, CvLibraryItem, DashboardSummary, DescriptionCorrection, JobAnalysis, JobAnalysisUpdate, JobDetail, JobIntake, JobIntakeUpdate, JobListResponse, ResearchWorkspace, StudioSnapshot, TailoringDraft } from "./types";
+import type { ApiError, Application, ApplicationUpdate, CvLibraryItem, DashboardSummary, DescriptionCorrection, JobAnalysis, JobAnalysisUpdate, JobDetail, JobDetailsOptions, JobIntake, JobIntakeUpdate, JobListResponse, ResearchWorkspace, StudioSnapshot, TailoringDraft } from "./types";
 
 export class StudioApiError extends Error {
   code: string;
@@ -128,6 +128,9 @@ export async function deleteApplication(id: number): Promise<void> {
 export function loadJob(jobId: number): Promise<JobDetail> {
   return jsonRequest<JobDetail>(`/api/jobs/${jobId}`);
 }
+export function loadJobDetailsOptions(): Promise<JobDetailsOptions> { return jsonRequest<JobDetailsOptions>("/api/job-details/options"); }
+export function detectJobDetails(jobId: number): Promise<Record<string, unknown>> { return jsonRequest<Record<string, unknown>>(`/api/jobs/${jobId}/detect-details`, { method: "POST", body: "{}" }); }
+export function applyDetectedDetails(jobId: number, fields: string[], overwrite_user_values: boolean): Promise<JobDetail> { return jsonRequest<JobDetail>(`/api/jobs/${jobId}/apply-detected-details`, { method: "POST", body: JSON.stringify({ fields, overwrite_user_values }) }); }
 
 export function updateJob(jobId: number, payload: Partial<Pick<JobDetail, "title" | "company" | "location" | "work_mode" | "state_territory" | "field">>): Promise<JobDetail> {
   return jsonRequest<JobDetail>(`/api/jobs/${jobId}`, { method: "PATCH", body: JSON.stringify(payload) });
