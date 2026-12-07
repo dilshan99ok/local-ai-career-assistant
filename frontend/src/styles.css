@@ -384,4 +384,17 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .status-chip--rejected { color: #991B1B; background: #FEE2E2; border-color: #FECACA; }
 .topbar { height: 60px; }
 .page-shell, .job-header { width: min(1120px, calc(100% - 40px)); }
+.add-job-backdrop { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 20px; background: rgba(31,41,55,.45); animation: add-job-fade 150ms ease-out; }
+.add-job-dialog { width: min(720px, 100%); max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #e3e8eb; border-radius: 12px; padding: 24px; background: #fff; animation: add-job-slide 150ms ease-out; }
+.add-job-dialog__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.add-job-dialog__header h1 { margin: 0; font-size: 1.5rem; }
+.add-job-dialog__body { overflow-y: auto; min-height: 0; }
+.add-job-dialog__body > main { width: 100%; padding: 0; }
+.add-job-dialog__body > main > .back-link { display: none; }
+.add-job-dialog__body .form-card { max-width: none; padding: 0; border: 0; }
+.add-job-dialog__confirm { position: absolute; inset: 0; display: grid; place-content: center; gap: 10px; padding: 24px; background: rgba(255,255,255,.96); text-align: center; }
+@keyframes add-job-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes add-job-slide { from { transform: translateY(12px); } to { transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .add-job-backdrop, .add-job-dialog { animation: none; } }
+@media (max-width: 600px) { .add-job-backdrop { align-items: end; padding: 0; } .add-job-dialog { width: 100%; max-height: 95vh; border-radius: 12px 12px 0 0; } }
 .overview-page { max-width: 1120px; }

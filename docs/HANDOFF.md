@@ -210,3 +210,10 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Added inline recruiter/follow-up contact editing through the existing application PATCH route with basic email validation. Add-job review now uses arrangement and field selects while preserving its existing save flow.
 - Step 0 backend contracts are covered by API tests and committed separately. Frontend verification: 30 tests passed and build passed. Full API suite: 92 passed; two existing PowerShell-backed ops tests were blocked by the sandbox's `AuthorizationManager` policy. Browser visual verification remains outstanding.
 
+## Task ADD1 — Add job overlay
+
+- Baseline before work: `911ca7a`; frontend 30 tests. Added `AddJobDialog` with a dimmed responsive overlay, keyboard focus containment, body scroll lock, Escape/backdrop/close handling, discard confirmation for edited content, and `/jobs/new` deep-link opening.
+- Existing Add Job page remains the child workflow inside the overlay, so its intake/review validation and API behavior are preserved. Add-job entry points on Overview and Jobs now open the overlay; the global click handler also covers the Applications button without changing its page logic.
+- Frontend verification: 32 tests passed and build passed. API code/tests were not changed. Browser visual verification remains outstanding.
+- Known gap: the legacy child workflow still navigates to its existing review route after extraction and does not yet provide the requested post-save `Job saved` notice/refetch lifecycle inside the overlay. This should be the next focused follow-up.
+
