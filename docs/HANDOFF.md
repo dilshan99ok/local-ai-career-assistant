@@ -297,3 +297,8 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Added `test_apply_field_works_when_legacy_state_column_is_absent`. Focused job-detail tests pass 22/22; full API suite passes 108 tests; frontend passes 62 tests and the production build passes.
 - Reproduction of the reported failure produced `OperationalError: no such column: state_territory` before the fix. This was the source of the HTTP 500 shown by the UI.
 
+## Job-details contact payload follow-up
+
+- Fixed the Edit details form so the job PATCH contains only job fields. Recruiter contact fields continue through the existing application update route, avoiding FastAPI `extra_forbidden` errors for `contact_name`, `contact_role`, `contact_email` and `contact_phone`.
+- Frontend verification: 62 tests passed and the production build passed.
+
