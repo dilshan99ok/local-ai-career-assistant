@@ -68,6 +68,30 @@ class OpsServingTests(unittest.TestCase):
                 self.assertTrue(result.stderr or result.returncode != 0)
             self.assertTrue(existing.exists())
 
+    def test_sibling_backup_folder_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); database_dir = root / "database"; database_dir.mkdir(); database = database_dir / "development.db"; database.write_text("db", encoding="utf-8"); sibling = root / "backups"; sibling.mkdir(); existing = sibling / "manual.db"; existing.write_text("keep", encoding="utf-8")
+            result = self.run_backup(database, sibling)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue(existing.exists())
+            self.assertIn("Rejected backup folder", result.stderr)
+
+    def test_parent_segments_in_backup_folder_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); database_dir = root / "database"; database_dir.mkdir(); database = database_dir / "development.db"; database.write_text("db", encoding="utf-8"); sibling = root / "backups"; sibling.mkdir(); existing = sibling / "manual.db"; existing.write_text("keep", encoding="utf-8")
+            result = self.run_backup(database, str(database_dir / "backups" / ".." / "backups"))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue(existing.exists())
+
+    def test_valid_backups_folder_works_end_to_end(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); database = root / "development.db"; database.write_text("db", encoding="utf-8"); (root / "development.db-wal").write_text("wal", encoding="utf-8"); (root / "development.db-shm").write_text("shm", encoding="utf-8")
+            result = self.run_backup(database, root / "backups")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            created = list((root / "backups").glob("development_*.db")); self.assertEqual(len(created), 1)
+            self.assertEqual((created[0].with_name(created[0].name + "-wal")).read_text(encoding="utf-8"), "wal")
+            self.assertEqual((created[0].with_name(created[0].name + "-shm")).read_text(encoding="utf-8"), "shm")
+
     def test_skip_rule_uses_file_time_and_creates_when_older(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); database = root / "development.db"; database.write_text("db", encoding="utf-8"); folder = root / "backups"; folder.mkdir(); recent = folder / "development_20261207_1200.db"; recent.write_text("recent", encoding="utf-8")

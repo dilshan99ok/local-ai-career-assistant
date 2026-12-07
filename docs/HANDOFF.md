@@ -80,6 +80,12 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - `api/tests/test_ops.py` now has dedicated coverage for exact backup-file cleanup, newest-file retention by file modification time, invalid backup-folder handling, the 12-hour skip rule and copy-failure preservation. Tests use temporary folders only.
 - The invalid-folder tests currently expose a production-script gap: the existing helper creates a missing folder and accepts an outside folder instead of warning and doing nothing. The script was intentionally not changed in this test-only task.
 
+## OPS1d backup folder safety
+
+- `scripts/backup_database.ps1` now accepts only the real `backups` child directory beside the configured database. Empty, missing, sibling, differently named, `..`-containing and reparse-point paths are rejected before any creation, copy or deletion.
+- Cleanup revalidates each candidate path, skips reparse points and never removes directories. `start_app.ps1` records rejected-backup warnings in `app.log` and continues starting.
+- Added dedicated tests for sibling and parent-segment rejection plus valid end-to-end database/WAL/SHM backup creation. Focused OPS tests: 13 passed.
+
 ## Task 5D: field evaluation setup
 
 - Added `tests/corpus/field_labels.csv` with the required columns. It currently has no labelled postings because no text files are present in `tests/corpus` yet.

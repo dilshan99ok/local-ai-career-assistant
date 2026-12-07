@@ -16,10 +16,12 @@ if ($health.status -eq "ok") { if ($Open) { Start-Process "http://127.0.0.1:$Por
 $listener = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object { $_.Port -eq $Port -and $_.Address.ToString() -eq "127.0.0.1" }
 if ($listener) { throw "Port $Port is in use but the app health route did not answer." }
 $backupDir = Join-Path (Split-Path $Db -Parent) "backups"
-try { & (Join-Path $PSScriptRoot "backup_database.ps1") -DatabasePath $Db -BackupDirectory $backupDir -Keep 10 -SkipHours 12 } catch { Write-Warning "Database backup failed; starting anyway: $($_.Exception.Message)" }
+$backupWarning = $null
+try { & (Join-Path $PSScriptRoot "backup_database.ps1") -DatabasePath $Db -BackupDirectory $backupDir -Keep 10 -SkipHours 12 } catch { $backupWarning = "WARNING: Database backup skipped; starting anyway: $($_.Exception.Message)" }
 $log = Join-Path $LogDir "app.log"
 if (Test-Path $log) { Move-Item $log (Join-Path $LogDir ("app_{0}.log" -f (Get-Date -Format "yyyyMMdd_HHmmss"))) -Force }
 Get-ChildItem $LogDir -Filter "app*.log" | Sort-Object LastWriteTime -Descending | Select-Object -Skip 5 | Remove-Item -Force
+if ($backupWarning) { Add-Content -LiteralPath $log -Value $backupWarning }
 $env:AIJA_V2_DB_PATH = $Db
 $errLog = Join-Path $LogDir "app-error.log"
 $proc = Start-Process -FilePath $Python -ArgumentList "-m uvicorn app.main:app --app-dir api --host 127.0.0.1 --port $Port" -WorkingDirectory $Root -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError $errLog -PassThru
