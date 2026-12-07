@@ -732,8 +732,10 @@ class JobIntakeRepository:
             logging.getLogger(__name__).info("job_detail_detection job_id=%s field=%s method=%s result=%s", job_id, name, result.method, result.value)
         detections = {}
         for key, current, source, proposal in (("state_territory", job.state_territory, job.state_source, state), ("work_mode", job.work_mode, job.arrangement_source, arrangement), ("field", job.field, job.field_source, field)):
-            changed = bool(proposal.value) and proposal.value != current
-            detections[key] = {"current": current, "current_source": source, "proposed": proposal.value, "reason": proposal.reason, "method": proposal.method, "confidence": proposal.confidence, "will_change": changed, "would_overwrite_user_value": bool(source == "user" and changed)}
+            proposed = proposal.value if proposal.value not in {"Unknown", ""} else None
+            changed = proposed is not None and proposed != current
+            effective_source = source or ("user" if current is not None else None)
+            detections[key] = {"current": current, "current_source": effective_source, "proposed": proposed, "reason": proposal.reason, "method": proposal.method, "confidence": proposal.confidence, "will_change": changed, "would_overwrite_user_value": bool(effective_source == "user" and changed)}
         return {"state_territory": detections["state_territory"], "work_mode": detections["work_mode"], "field": detections["field"], "proposed_state_territory": state.value, "proposed_work_mode": arrangement.value, "proposed_field": field.value}
 
     def apply_detected_details(self, job_id: int, payload: ApplyDetectedDetails) -> JobDetail:

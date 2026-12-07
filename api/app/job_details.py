@@ -21,19 +21,32 @@ class Detection:
     reason: str
     method: str = "rules"
 
-def _states(text: str) -> set[str]:
-    return {STATE_NAMES[name] for name in STATE_ORDER if re.search(rf"\b{re.escape(name)}\b", text, re.I)}
+STATE_CITY_HINTS = {"gold coast": "QLD", "brisbane": "QLD", "perth": "WA", "melbourne": "VIC", "sydney": "NSW", "adelaide": "SA", "hobart": "TAS", "darwin": "NT", "canberra": "ACT"}
+POSTCODE_RANGES = {"NSW": (2000, 2599), "VIC": (3000, 3999), "QLD": (4000, 4999), "SA": (5000, 5999), "WA": (6000, 6999), "TAS": (7000, 7999), "NT": (800, 899), "ACT": (2600, 2914)}
+
+def _states(text: str, *, location: bool = False) -> set[str]:
+    found = {STATE_NAMES[name] for name in STATE_ORDER if len(name) > 3 and re.search(rf"\b{re.escape(name)}\b", text, re.I)}
+    for abbreviation in ("NSW", "VIC", "QLD", "SA", "WA", "TAS", "NT", "ACT"):
+        if re.search(rf"(?<![A-Za-z]){abbreviation}(?![A-Za-z])", text):
+            found.add(abbreviation)
+    if location:
+        lowered = text.casefold()
+        found.update(value for city, value in STATE_CITY_HINTS.items() if re.search(rf"\b{re.escape(city)}\b", lowered))
+    return found
+
+def _postcode_state(text: str) -> set[str]:
+    found = set()
+    for match in re.finditer(r"\b(0[89]\d{2}|[1-9]\d{3})\b", text):
+        number = int(match.group(1))
+        found.update(state for state, (low, high) in POSTCODE_RANGES.items() if low <= number <= high)
+    return found
 
 def detect_state(location_text: str | None, description_text: str | None = None) -> Detection:
-    text = f"{location_text or ''} {description_text or ''}"
-    found = _states(text)
-    postcode = re.search(r"\b(0[89]\d{2}|[1-9]\d{3})\b", location_text or "")
-    if postcode:
-        number = int(postcode.group(1))
-        ranges = {"NSW": (2000, 2599), "VIC": (3000, 3999), "QLD": (4000, 4999), "SA": (5000, 5999), "WA": (6000, 6999), "TAS": (7000, 7999), "NT": (800, 899), "ACT": (2600, 2914)}
-        for state, (low, high) in ranges.items():
-            if low <= number <= high:
-                found.add(state)
+    location = (location_text or "").strip()
+    found = _states(location, location=True) | _postcode_state(location)
+    if not location:
+        description = description_text or ""
+        found = _states(description) | _postcode_state(description if re.search(r"location|based in|work(?:place|ing)? in", description, re.I) else "")
     if len(found) == 1:
         return Detection(next(iter(found)), "high", "explicit state or postcode")
     if len(found) > 1:
@@ -59,7 +72,14 @@ def detect_arrangement(text: str | None) -> Detection:
         return Detection("On-site", "high", "on-site workplace wording")
     return Detection("Unknown", "low", "no unambiguous arrangement evidence")
 
-FIELD_PATTERNS = (("Cybersecurity", r"cyber|security operations|information security|incident response"), ("Cloud", r"\bcloud\b|azure|aws|gcp"), ("Networking", r"network|routing|switching|firewall"), ("IT Support", r"it support|service desk|help desk|desktop support|technical support"), ("Infrastructure and Systems", r"infrastructure|systems engineer|systems administrator|sysadmin|system administration|windows server|linux server|microsoft 365 administrator"))
+FIELD_KEYWORDS = {
+    "Cybersecurity": ("cybersecurity", "cyber security", "security operations", "information security", "incident response", "threat detection"),
+    "Cloud": ("cloud", "azure", "aws", "gcp"),
+    "Networking": ("network", "routing", "switching", "firewall", "lan", "wan"),
+    "IT Support": ("it support", "ict support", "information technology", "information and communications technology", "support officer", "support analyst", "support technician", "support specialist", "help desk", "service desk", "desktop support", "end user support", "technical support"),
+    "Infrastructure and Systems": ("infrastructure", "systems engineer", "systems administrator", "sysadmin", "system administration", "windows server", "linux server", "microsoft 365 administrator"),
+}
+FIELD_PATTERNS = tuple((name, "|".join(re.escape(keyword) for keyword in keywords)) for name, keywords in FIELD_KEYWORDS.items())
 FIELD_CACHE: dict[str, dict] = {}
 logger = logging.getLogger(__name__)
 
@@ -98,16 +118,18 @@ def _hosted_field_provider(title: str | None, description: str | None) -> dict:
     raise RuntimeError("model unavailable") from last_error
 
 def detect_field(title: str | None, description: str | None, model_requester=None, job_id: int | None = None) -> Detection:
-    text = f"{title or ''} {description or ''}"
-    title_matches = [name for name, pattern in FIELD_PATTERNS if re.search(pattern, title or "", re.I)]
+    normal_title = re.sub(r"\bi\.?t\.?(?=\s|$)", "IT", title or "", flags=re.I)
+    title_matches = [name for name, keywords in FIELD_KEYWORDS.items() if any(re.search(rf"(?<!\w){re.escape(keyword)}(?!\w)", normal_title, re.I) for keyword in keywords)]
     if len(title_matches) == 1:
         result = Detection(title_matches[0], "high", "title field evidence")
         logger.info("job_detail_detection field job_id=%s method=%s result=%s", job_id, result.method, result.value)
         return result
-    counts = {name: len(re.findall(pattern, description or "", re.I)) for name, pattern in FIELD_PATTERNS}
+    normalized_description = re.sub(r"\bi\.?t\.?(?=\s|$)", "IT", description or "", flags=re.I)
+    counts = {name: sum(bool(re.search(rf"(?<!\w){re.escape(keyword)}(?!\w)", normalized_description, re.I)) for keyword in keywords) for name, keywords in FIELD_KEYWORDS.items()}
     highest = max(counts.values(), default=0)
     winners = [name for name, count in counts.items() if count == highest and count > 0]
-    rules_result = Detection(winners[0], "medium", "description keyword evidence") if len(winners) == 1 else Detection(None, "low", "field keyword tie" if winners else "no field evidence")
+    runner_up = sorted(counts.values(), reverse=True)[1] if len(counts) > 1 else 0
+    rules_result = Detection(winners[0], "medium", "description keyword evidence") if len(winners) == 1 and highest >= 3 and highest >= max(1, runner_up * 2) else Detection(None, "low", "field keyword tie" if winners else "no field evidence")
     if not description:
         result = rules_result
         logger.info("job_detail_detection field job_id=%s method=%s result=%s", job_id, result.method, result.value)

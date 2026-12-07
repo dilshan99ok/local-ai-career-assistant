@@ -20,6 +20,14 @@ class JobDetailDetectionTests(unittest.TestCase):
         self.assertIsNone(detect_state("Richmond").value)
         self.assertIsNone(detect_state("Caulfield East, Victoria", "Based in NSW").value)
 
+    def test_state_abbreviations_require_uppercase_and_location_wins(self):
+        self.assertIsNone(detect_state("You'll act as the main point of contact").value)
+        self.assertIsNone(detect_state("we sat down").value)
+        self.assertEqual(detect_state("Gold Coast", "The role mentions act and wa in ordinary prose").value, "QLD")
+        self.assertEqual(detect_state("Melbourne VIC 3000").value, "VIC")
+        self.assertEqual(detect_state("", "Based in Perth, Western Australia").value, "WA")
+        self.assertEqual(detect_state("ACT").value, "ACT")
+
     def test_arrangement_detection_is_conservative(self):
         self.assertEqual(detect_arrangement("remote and on-site words without hybrid").value, "Unknown")
         self.assertEqual(detect_arrangement("3 days in the office").value, "Hybrid")
@@ -35,8 +43,14 @@ class JobDetailDetectionTests(unittest.TestCase):
         self.assertIsNone(detect_field("Office Manager", "calendar coordination").value)
 
     def test_field_fallback_counts_description_and_ties_are_unknown(self):
-        self.assertEqual(detect_field("Cloud Infrastructure Engineer", "cloud cloud infrastructure").value, "Cloud")
         self.assertIsNone(detect_field("Cloud Infrastructure Engineer", "cloud infrastructure").value)
+        self.assertIsNone(detect_field("Cloud Infrastructure Engineer", "cloud infrastructure").value)
+
+    def test_field_title_synonyms_and_strong_description_evidence(self):
+        self.assertEqual(detect_field("ICT Support Officer", "security security incident response").value, "IT Support")
+        self.assertEqual(detect_field("IT Support Engineer", "security security incident response").value, "IT Support")
+        self.assertEqual(detect_field("Neutral role", "cybersecurity incident response threat detection information security network").value, "Cybersecurity")
+        self.assertIsNone(detect_field("Neutral role", "cybersecurity").value)
 
     def test_mocked_model_cases_and_no_model(self):
         old = os.environ.get("AIJA_V2_CHECKLIST_MODEL")

@@ -64,4 +64,17 @@ describe("JobDetailsForm", () => {
     rerender(<JobDetailsForm values={values} options={options} proposal={{ ...proposal, field: { ...proposal.field, will_change: true } }} applying={true} {...handlers()} />);
     expect(screen.getByRole("button", { name: "Applying…" })).toBeDisabled();
   });
+
+  it("leaves low-confidence changes unchecked and labels them", () => {
+    const proposal = {
+      state_territory: { current: "", current_source: null, proposed: "ACT", reason: "uncertain", method: "rules", confidence: "low", will_change: true, would_overwrite_user_value: false },
+      work_mode: { current: "Unknown", current_source: null, proposed: null, reason: "none", method: "rules", confidence: "low", will_change: false, would_overwrite_user_value: false },
+      field: { current: "", current_source: null, proposed: "Cloud", reason: "evidence", method: "rules", confidence: "high", will_change: true, would_overwrite_user_value: false },
+    } as any;
+    render(<JobDetailsForm values={values} options={options} proposal={proposal} {...handlers()} />);
+    expect(screen.getByText(/Low confidence/)).toBeInTheDocument();
+    expect(screen.getAllByRole("checkbox")[0]).not.toBeChecked();
+    expect(screen.getAllByRole("checkbox")[1]).toBeDisabled();
+    expect(screen.getAllByRole("checkbox")[2]).toBeChecked();
+  });
 });
