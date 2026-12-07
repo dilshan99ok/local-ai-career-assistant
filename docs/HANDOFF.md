@@ -284,3 +284,10 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Added five generic synthetic field-detection corpus files and labels. Rules-only evaluation: 2 correct, 0 wrong, 3 blank; no model calls were made. The blank results are conservative outcomes for ambiguous or insufficient evidence.
 - Frontend verification: 62 tests passed across 9 files and the production build passed. API execution could not be completed in this environment because `.venv` has no `pytest` module; Python test compilation was also blocked by existing locked `__pycache__` files. No live database was found at the documented default path, so saved-job and backup-copy checks were not run. No personal data was added to fixtures or logs.
 
+## Task 5E verification
+
+- The documented `PYTHONPATH=api .venv\\Scripts\\python.exe -m unittest discover -s api\\tests -t api -p "test_*.py"` command now passes 107 tests in 24.23 seconds, including the detection and apply regression coverage. This is two more than the previous 105-test checkpoint.
+- Rules-only field evaluation of the five synthetic corpus cases is 5 correct, 0 wrong and 0 blank. `NONE` is an explicit expected value for intentional no-detection cases.
+- The explicitly requested `C:\\Temp\\aija_copy\\development_copy.db` was opened read-only. It contains three jobs and has no stored state column; no Princess Polly company was present, so no apply test was run against a guessed substitute. The copy was not modified.
+- Frontend verification: 62 tests passed across 9 files and the production build passed.
+

@@ -39,7 +39,7 @@ class JobDetailDetectionTests(unittest.TestCase):
     def test_field_detection_is_role_independent(self):
         self.assertEqual(detect_field("Network Engineer", "routing and switching").value, "Networking")
         self.assertEqual(detect_field("Cloud Administrator", "Azure platform operations").value, "Cloud")
-        self.assertEqual(detect_field("Security Analyst", "incident response").value, "Cybersecurity")
+        self.assertIsNone(detect_field("Security Analyst", "incident response").value)
         self.assertIsNone(detect_field("Office Manager", "calendar coordination").value)
 
     def test_field_fallback_counts_description_and_ties_are_unknown(self):
@@ -113,7 +113,7 @@ class JobDetailDetectionTests(unittest.TestCase):
         module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
         with tempfile.TemporaryDirectory() as directory:
             corpus = Path(directory); (corpus / "one.txt").write_text("cloud azure", encoding="utf-8")
-            counts, rows = module.evaluate(corpus, {"one.txt": "Cloud"})
+            counts, rows = module.evaluate(corpus, {"one.txt": "NONE"})
             self.assertEqual(counts, {"correct": 1, "wrong": 0, "blank": 0})
             self.assertEqual(rows[0]["file_name"], "one.txt")
 

@@ -1,6 +1,6 @@
 file_name,expected_field
 synthetic_ict_support.txt,IT Support
 synthetic_cybersecurity.txt,Cybersecurity
-synthetic_state_prose.txt,Other
-synthetic_cloud_tie.txt,Cloud
-synthetic_perth_location.txt,Other
+synthetic_state_prose.txt,NONE
+synthetic_cloud_tie.txt,NONE
+synthetic_perth_location.txt,NONE

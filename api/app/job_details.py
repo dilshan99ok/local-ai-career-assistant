@@ -44,6 +44,10 @@ def _postcode_state(text: str) -> set[str]:
 def detect_state(location_text: str | None, description_text: str | None = None) -> Detection:
     location = (location_text or "").strip()
     found = _states(location, location=True) | _postcode_state(location)
+    if location and len(found) == 1 and description_text:
+        description_states = _states(description_text) | _postcode_state(description_text if re.search(r"location|based in|work(?:place|ing)? in", description_text, re.I) else "")
+        if description_states and description_states != found:
+            return Detection(None, "low", "conflicting state evidence")
     if not location:
         description = description_text or ""
         found = _states(description) | _postcode_state(description if re.search(r"location|based in|work(?:place|ing)? in", description, re.I) else "")

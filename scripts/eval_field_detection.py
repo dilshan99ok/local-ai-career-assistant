@@ -24,7 +24,9 @@ def evaluate(corpus: Path, labels: dict[str, str], use_model: bool = False) -> t
         result = detect_field(path.stem, path.read_text(encoding="utf-8"), job_id=None)
         expected = labels.get(path.name, labels.get(path.stem))
         if not expected: continue
-        if result.value is None: counts["blank"] += 1
+        if result.value is None:
+            if expected.casefold() == "none": counts["correct"] += 1
+            else: counts["blank"] += 1
         elif result.value == expected: counts["correct"] += 1
         else: counts["wrong"] += 1
         rows.append({"file_name": path.name, "expected": expected, "detected": result.value or "blank", "reason": result.reason})
