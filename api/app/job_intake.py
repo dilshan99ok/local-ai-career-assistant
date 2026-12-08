@@ -725,6 +725,9 @@ class JobIntakeRepository:
 
     def detect_details(self, job_id: int) -> dict:
         job = self.get_job(job_id)
+        with self._connect() as connection:
+            job_columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
+        state_storage = "available" if "state_territory" in job_columns else "unavailable"
         state = detect_state(job.location, job.raw_description)
         arrangement = detect_arrangement(job.raw_description)
         field = detect_field(job.title, job.raw_description, job_id=job_id)
@@ -736,6 +739,7 @@ class JobIntakeRepository:
             changed = proposed is not None and proposed != current
             effective_source = source or ("user" if current is not None else None)
             detections[key] = {"current": current, "current_source": effective_source, "proposed": proposed, "reason": proposal.reason, "method": proposal.method, "confidence": proposal.confidence, "will_change": changed, "would_overwrite_user_value": bool(effective_source == "user" and changed), "evidence": proposal.evidence[:60] if changed and proposal.evidence else None}
+            if key == "state_territory": detections[key]["state_storage"] = state_storage
         return {"state_territory": detections["state_territory"], "work_mode": detections["work_mode"], "field": detections["field"], "proposed_state_territory": state.value, "proposed_work_mode": arrangement.value, "proposed_field": field.value}
 
     def apply_detected_details(self, job_id: int, payload: ApplyDetectedDetails) -> JobDetail:

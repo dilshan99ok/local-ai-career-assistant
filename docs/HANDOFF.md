@@ -317,3 +317,10 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Auto labels use muted uppercase styling with a 6px gap and only appear beside populated auto-derived values.
 - Verification: API unittest suite 111 passed in 25.74 seconds; frontend suite 63 passed across 9 files; production build passed. Failing or hanging tests: none.
 
+## Task 5K — State detection and Edit details polish
+
+- Detection now reports `state_storage` for the state proposal. Missing-column repositories still return the Melbourne/VIC proposal with evidence, but mark storage as unavailable; migrated databases store and return the value normally.
+- Edit details disables Save when there are no normalized changes, uses a neutral timed note rather than an error, and shows only the form Cancel while editing. The top row keeps only Open source.
+- Apply synchronizes the form selects with the stored response and the preview displays `Storage unavailable` instead of `No change` when state persistence is unavailable.
+- Verification: API suite 111 passed; frontend suite 63 passed across 9 files; production build passed. Failing or hanging tests: none.
+

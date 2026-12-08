@@ -289,6 +289,7 @@ class DetectedJobDetail(StrictModel):
     will_change: bool
     would_overwrite_user_value: bool
     evidence: str | None = None
+    state_storage: Literal["available", "unavailable"] | None = None
 
 
 class JobDetailsProposal(StrictModel):
