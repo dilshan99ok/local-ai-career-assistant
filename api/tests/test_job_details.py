@@ -282,6 +282,18 @@ class JobDetailDetectionTests(unittest.TestCase):
                 self.assertEqual(client.get("/api/jobs").status_code, 200)
                 self.assertEqual(client.get("/api/dashboard/summary").status_code, 200)
 
+    def test_apply_location_proposal_updates_cleaned_location(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "v2.db"
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, state_territory TEXT, work_mode TEXT, raw_description TEXT, source_url TEXT, created_at TEXT)")
+            connection.execute("INSERT INTO jobs VALUES (1, 'Support role', 'Synthetic employer', 'Melbourne, Victoria, Australia 99 applicants', 'VIC', NULL, 'Support operations', NULL, '2026-01-01')")
+            connection.commit(); connection.close()
+            with TestClient(create_app(Settings(path, Path(directory) / "live.db"))) as client:
+                response = client.post("/api/jobs/1/apply-detected-details", json={"fields": ["location"]})
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json()["location"], "Melbourne, Victoria, Australia")
+
     def test_apply_field_works_when_legacy_state_column_is_absent(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "v2.db"

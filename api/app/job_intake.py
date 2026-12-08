@@ -811,7 +811,7 @@ class JobIntakeRepository:
         proposal = self.detect_details(job_id)
         with self._connect() as connection:
             columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
-            available_keys = [key for key in ("state_territory", "work_mode", "field") if key in columns]
+            available_keys = [key for key in ("state_territory", "work_mode", "field", "location") if key in columns]
             current = connection.execute(
                 f"SELECT {', '.join(available_keys)} FROM jobs WHERE id=?",
                 (job_id,),
