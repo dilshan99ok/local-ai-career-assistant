@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 
 from .config import ConfigurationError, Settings
-from .migrations import ensure_v2_schema
+from .migrations import MIGRATION_VERSION, ensure_v2_schema, schema_status
 from .job_intake import IntakeError, JobIntakeRepository, SafeUrlFetcher
 from .job_analysis import JobAnalysisError, JobAnalysisRepository
 from .models import (
@@ -60,6 +60,7 @@ def create_app(
         active_settings = settings or Settings.from_environment()
         active_settings.validate()
         ensure_v2_schema(active_settings.database_path)
+        logger.info("v2 schema version=%s", MIGRATION_VERSION)
         app.state.settings = active_settings
         app.state.repository = V1SnapshotRepository(active_settings.database_path)
         app.state.tailoring = TailoringRepository(active_settings.database_path)
@@ -119,12 +120,14 @@ def create_app(
 
     @app.get("/api/health")
     def health(request: Request) -> dict:
+        schema = schema_status(request.app.state.settings.database_path)
         return {
             "status": "ok",
             "version": app.version,
             "database": "isolated-development",
             "source_records_read_only": True,
             "v2_drafts_writable": True,
+            **schema,
         }
 
     @app.get("/api/jobs", response_model=JobListResponse)

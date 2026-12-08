@@ -141,9 +141,23 @@ class JobDetailDetectionTests(unittest.TestCase):
             connection.close()
             ensure_v2_schema(path)
             connection = sqlite3.connect(path)
-            row = connection.execute("SELECT job_title, work_mode, field, arrangement_source, field_source, state_source FROM jobs WHERE id=1").fetchone()
+            row = connection.execute("SELECT job_title, work_mode, field, state_territory, arrangement_source, field_source, state_source FROM jobs WHERE id=1").fetchone()
+            columns = {item[1] for item in connection.execute("PRAGMA table_info(jobs)")}
             connection.close()
-            self.assertEqual(row, ("Role", "Legacy wording", None, None, None, None))
+            self.assertEqual(row, ("Role", "Legacy wording", None, None, None, None, None))
+            self.assertIn("state_territory", columns)
+
+    def test_health_reports_schema_after_old_database_startup_migration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "old.db"
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, work_mode TEXT, raw_description TEXT)")
+            connection.execute("INSERT INTO jobs VALUES (1, 'Role', 'Employer', 'Melbourne', NULL, 'Description')")
+            connection.commit(); connection.close()
+            with TestClient(create_app(Settings(path, Path(directory) / "live.db"))) as client:
+                health = client.get("/api/health").json()
+                self.assertTrue(health["schema_ok"])
+                self.assertEqual(health["missing_columns"], [])
 
     def test_patch_allowed_values_are_saved_with_user_source_and_invalid_values_rejected(self):
         with tempfile.TemporaryDirectory() as directory:

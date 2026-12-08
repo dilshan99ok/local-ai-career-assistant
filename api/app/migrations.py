@@ -4,7 +4,12 @@ import sqlite3
 from pathlib import Path
 
 
-MIGRATION_VERSION = 10
+MIGRATION_VERSION = 11
+
+EXPECTED_COLUMNS = {
+    "jobs": ("state_territory", "field", "arrangement_source", "field_source", "state_source"),
+    "v2_applications": ("follow_up_source", "reminder_state"),
+}
 
 
 def ensure_v2_schema(database_path: Path) -> None:
@@ -187,6 +192,8 @@ def ensure_v2_schema(database_path: Path) -> None:
         job_columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
         if "field" not in job_columns:
             connection.execute("ALTER TABLE jobs ADD COLUMN field TEXT")
+        if "state_territory" not in job_columns:
+            connection.execute("ALTER TABLE jobs ADD COLUMN state_territory TEXT")
         for name in ("arrangement_source", "field_source", "state_source"):
             if name not in job_columns:
                 connection.execute(f"ALTER TABLE jobs ADD COLUMN {name} TEXT CHECK({name} IN ('auto','user'))")
@@ -234,5 +241,17 @@ def ensure_v2_schema(database_path: Path) -> None:
                     (row[0], "scheduled", row[1], row[1], row[2]),
                 )
         connection.commit()
+    finally:
+        connection.close()
+
+
+def schema_status(database_path: Path) -> dict:
+    connection = sqlite3.connect(database_path)
+    try:
+        missing = []
+        for table, columns in EXPECTED_COLUMNS.items():
+            actual = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+            missing.extend(f"{table}.{column}" for column in columns if column not in actual)
+        return {"schema_ok": not missing, "missing_columns": missing}
     finally:
         connection.close()

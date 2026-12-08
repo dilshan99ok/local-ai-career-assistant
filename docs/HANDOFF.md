@@ -310,3 +310,10 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Added city/state coverage for the requested unambiguous cities and Richmond ambiguity. Synthetic Data3-style detection yields state VIC from Melbourne, arrangement Unknown, and field Infrastructure and Systems from the Systems Engineer/Microsoft 365 title.
 - Verification: API unittest suite 110 passed; frontend suite 63 passed across 9 files; production build passed. Failing or hanging tests: none.
 
+## Task 5I — Old-schema safety and health
+
+- Startup already runs `ensure_v2_schema()` in the FastAPI lifespan after `start_app.ps1` completes its backup. The missing real-data migration was `jobs.state_territory`; migration version 11 now adds it additively, preserving existing rows.
+- Health now reports `schema_ok`, `missing_columns`, and logs the schema version. The permitted `C:\\Temp\\aija_copy2\\development_live_copy.db` was checked by path and was not present, so it was not opened.
+- Auto labels use muted uppercase styling with a 6px gap and only appear beside populated auto-derived values.
+- Verification: API unittest suite 111 passed in 25.74 seconds; frontend suite 63 passed across 9 files; production build passed. Failing or hanging tests: none.
+

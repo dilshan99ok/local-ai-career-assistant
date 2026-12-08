@@ -251,7 +251,7 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .detail-grid div { border-top: 1px solid var(--border); padding-top: 12px; }
 .detail-grid dt { color: var(--muted); font-size: .74rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
 .detail-grid dd { margin: 6px 0 0; line-height: 1.45; }
-.auto-label { color: var(--accent); font-size: .78rem; font-weight: 700; }
+.auto-label { color: var(--muted); font-size: .72rem; font-weight: 700; letter-spacing: .04em; margin-left: 6px; text-transform: uppercase; }
 .detection-preview { grid-column: 1 / -1; margin-top: 18px; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: #FAFBFC; }
 .detection-preview h3 { margin: 0; }
 .detection-row { display: grid; grid-template-columns: 1.1fr 1fr 1.2fr 1.5fr; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); font-size: .86rem; }
