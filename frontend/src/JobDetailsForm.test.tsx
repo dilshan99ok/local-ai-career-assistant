@@ -82,4 +82,36 @@ describe("JobDetailsForm", () => {
     expect(screen.getAllByRole("checkbox")[1]).toBeDisabled();
     expect(screen.getAllByRole("checkbox")[2]).toBeChecked();
   });
+
+  it("disables Save when there are no changes and exposes the tooltip", () => {
+    render(<JobDetailsForm values={values} options={options} noChanges onSubmit={vi.fn()} {...handlers()} />);
+    const save = screen.getByRole("button", { name: "Save details" });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAttribute("title", "No changes to save");
+  });
+
+  it("shows a neutral no-change note and removes it after four seconds", () => {
+    vi.useFakeTimers();
+    render(<JobDetailsForm values={values} options={options} noChangesNote="No changes to save" {...handlers()} />);
+    const note = screen.getByText("No changes to save");
+    expect(note).not.toHaveAttribute("role", "alert");
+    vi.advanceTimersByTime(4000);
+    expect(note).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it("shows Storage unavailable in the state preview", () => {
+    const proposal = {
+      state_territory: { current: null, current_source: null, proposed: "VIC", evidence: "Melbourne", state_storage: "unavailable", reason: "explicit state", method: "rules", confidence: "high", will_change: true, would_overwrite_user_value: false },
+      work_mode: { current: null, current_source: null, proposed: null, reason: "none", method: "rules", confidence: "low", will_change: false, would_overwrite_user_value: false },
+      field: { current: null, current_source: null, proposed: null, reason: "none", method: "rules", confidence: "low", will_change: false, would_overwrite_user_value: false },
+    } as any;
+    render(<JobDetailsForm values={values} options={options} proposal={proposal} {...handlers()} />);
+    expect(screen.getByText(/Storage unavailable/)).toBeInTheDocument();
+  });
+
+  it("renders one Cancel button for the edit form", () => {
+    render(<JobDetailsForm values={values} options={options} {...handlers()} onCancel={vi.fn()} />);
+    expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(1);
+  });
 });

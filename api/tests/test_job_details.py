@@ -14,6 +14,53 @@ from app.main import create_app
 
 
 class JobDetailDetectionTests(unittest.TestCase):
+    def _make_old_jobs_db(self, directory: str) -> Path:
+        path = Path(directory) / "old.db"
+        connection = sqlite3.connect(path)
+        connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, work_mode TEXT, raw_description TEXT, source_url TEXT, created_at TEXT)")
+        connection.execute("INSERT INTO jobs VALUES (1, 'Synthetic role', 'Synthetic employer', 'Melbourne', NULL, 'Technical support', NULL, '2026-01-01')")
+        connection.execute("CREATE TABLE v2_job_analysis (job_id INTEGER PRIMARY KEY, source_hash TEXT NOT NULL DEFAULT '', analysis_json TEXT NOT NULL DEFAULT '{}', detail_overrides_json TEXT NOT NULL DEFAULT '{}', analysis_overrides_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '')")
+        connection.commit(); connection.close()
+        return path
+
+    def test_new_schema_melbourne_detect_and_apply_saves_vic_as_auto(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "new.db"
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, state_territory TEXT, work_mode TEXT, raw_description TEXT, source_url TEXT, created_at TEXT)")
+            connection.execute("INSERT INTO jobs VALUES (1, 'Synthetic role', 'Synthetic employer', 'Melbourne', NULL, NULL, 'Technical support', NULL, '2026-01-01')")
+            connection.commit(); connection.close()
+            with TestClient(create_app(Settings(path, Path(directory) / "live.db"))) as client:
+                proposal = client.post("/api/jobs/1/detect-details").json()["state_territory"]
+                self.assertEqual((proposal["proposed"], proposal["evidence"], proposal["state_storage"]), ("VIC", "Melbourne", "available"))
+                self.assertEqual(client.post("/api/jobs/1/apply-detected-details", json={"fields": ["state_territory"]}).status_code, 200)
+                detail = client.get("/api/jobs/1").json()
+                self.assertEqual((detail["state_territory"], detail["state_source"]), ("VIC", "auto"))
+
+    def test_old_schema_detects_melbourne_and_marks_state_storage_unavailable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self._make_old_jobs_db(directory)
+            from app.job_intake import JobIntakeRepository
+            proposal = JobIntakeRepository(path).detect_details(1)["state_territory"]
+            self.assertEqual((proposal["proposed"], proposal["evidence"], proposal["state_storage"]), ("VIC", "Melbourne", "unavailable"))
+
+    def test_old_schema_routes_are_not_500_after_startup_migration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self._make_old_jobs_db(directory)
+            with TestClient(create_app(Settings(path, Path(directory) / "live.db"))) as client:
+                statuses = [client.get("/api/jobs/1").status_code, client.get("/api/jobs").status_code, client.patch("/api/jobs/1", json={"state_territory": "VIC"}).status_code, client.post("/api/jobs/1/detect-details").status_code, client.get("/api/dashboard/summary").status_code]
+                self.assertTrue(all(status in {200, 404} for status in statuses), statuses)
+
+    def test_health_schema_ok_and_missing_columns_contract(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self._make_old_jobs_db(directory)
+            with TestClient(create_app(Settings(path, Path(directory) / "live.db"))) as client:
+                self.assertTrue(client.get("/api/health").json()["schema_ok"])
+            from unittest.mock import patch
+            with TestClient(create_app(Settings(path, Path(directory) / "live2.db"))) as client:
+                with patch("app.main.schema_status", return_value={"schema_ok": False, "missing_columns": ["jobs.state_territory"]}):
+                    health = client.get("/api/health").json()
+                self.assertEqual((health["schema_ok"], health["missing_columns"]), (False, ["jobs.state_territory"]))
     def test_state_detection_handles_city_name_postcode_and_conflict(self):
         self.assertEqual(detect_state("Gold Coast, Queensland").value, "QLD")
         self.assertEqual(detect_state("3000").value, "VIC")
