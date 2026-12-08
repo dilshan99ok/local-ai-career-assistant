@@ -53,7 +53,7 @@ def detect_state(location_text: str | None, description_text: str | None = None)
         description = description_text or ""
         found = _states(description) | _postcode_state(description if re.search(r"location|based in|work(?:place|ing)? in", description, re.I) else "")
     if len(found) == 1:
-        evidence = next((city for city in STATE_CITY_HINTS if re.search(rf"\b{re.escape(city)}\b", location.casefold())), None)
+        evidence = next((location[match.start():match.end()] for city in STATE_CITY_HINTS if (match := re.search(rf"\b{re.escape(city)}\b", location, re.I))), None)
         if not evidence:
             evidence = next((name for name in STATE_ORDER if re.search(rf"\b{re.escape(name)}\b", location, re.I)), None)
         return Detection(next(iter(found)), "high", "explicit state or postcode", evidence=evidence or next(iter(found)))
