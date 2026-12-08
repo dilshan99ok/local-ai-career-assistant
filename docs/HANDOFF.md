@@ -107,6 +107,12 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - The standalone application editor component remains in the bundle for the existing `/jobs/{id}/application` compatibility route and still needs a later dead-code cleanup after that route is retired.
 - Browser verification and focused job-page interaction tests remain outstanding; use Overview Needs attention, Applications, job page with Application card, delete confirmation, and Add contact landing as screenshot checks.
 
+## JOBPAGE1b verification
+
+- Added ten focused Application-card tests in `frontend/src/JobPage1.test.tsx`; the frontend suite now passes 78 tests across 10 files.
+- The legacy `/applications/{id}` redirect and the `/jobs/{id}/application` compatibility path were checked. The standalone editor remains exported for compatibility and is not yet deleted.
+- API unittest discovery passes 115 tests and exits in about 32 seconds on two consecutive runs when the diagnostic `faulthandler.dump_traceback_later()` watchdog is cancelled after the suite. Without cancelling that diagnostic watchdog, the test results print `OK` but the Python process remains alive; no application thread, server or file handle was identified as leaking.
+
 ## Task 5G — Apply details and job-page layout fixes
 
 - The apply endpoint was reproduced against a temporary database with a Gold Coast/QLD job. Applying detected fields returned a serialisable job detail, and subsequent detail, list and dashboard-summary requests all returned successfully. The page failure was frontend state handling: action failures reused the initial-load error state, which rendered the full-page error branch.
