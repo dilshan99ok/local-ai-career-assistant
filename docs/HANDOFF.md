@@ -120,6 +120,10 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Job/application row links remain real links, with empty-row activation and interactive controls kept separate. Contact edit mode remains `/jobs/{id}?edit=contact`.
 - Added 15 focused frontend tests covering shared dismissal, accessibility state, date-popover cancellation, row/card invariants, route cleanup and recruiter focus. Frontend verification: 93 tests passed; API verification: 115 tests passed; `npm run build`: passed. Browser screenshots remain outstanding.
 
+## Application follow-up spacing
+
+- Added more vertical separation and a divider before the follow-up controls in the job-page Application card. Reminder behavior and layout elsewhere are unchanged.
+
 ## Task 5G — Apply details and job-page layout fixes
 
 - The apply endpoint was reproduced against a temporary database with a Gold Coast/QLD job. Applying detected fields returned a serialisable job detail, and subsequent detail, list and dashboard-summary requests all returned successfully. The page failure was frontend state handling: action failures reused the initial-load error state, which rendered the full-page error branch.
