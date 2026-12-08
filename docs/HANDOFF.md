@@ -100,6 +100,13 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Needs-attention actions remain a single nowrap flex row on desktop and tablet layouts. BarRow labels widen to 190px from 1500px upward.
 - Visual screenshots remain to be checked at 1280px, 1920px and 2560px for Overview, Jobs, Applications, a job page and the Add job dialog.
 
+## JOBPAGE1 one-page application surface
+
+- Applications list rows now link to the saved job, Overview no longer shows the separate Open action, and Add contact targets `/jobs/{job_id}?edit=contact`.
+- The job page now renders an Application card for status and notes, with reminder controls and application deletion confirmation. The legacy `/applications/{id}` route redirects to the owning job while preserving its query string.
+- The standalone application editor component remains in the bundle for the existing `/jobs/{id}/application` compatibility route and still needs a later dead-code cleanup after that route is retired.
+- Browser verification and focused job-page interaction tests remain outstanding; use Overview Needs attention, Applications, job page with Application card, delete confirmation, and Add contact landing as screenshot checks.
+
 ## Task 5G — Apply details and job-page layout fixes
 
 - The apply endpoint was reproduced against a temporary database with a Gold Coast/QLD job. Applying detected fields returned a serialisable job detail, and subsequent detail, list and dashboard-summary requests all returned successfully. The page failure was frontend state handling: action failures reused the initial-load error state, which rendered the full-page error branch.

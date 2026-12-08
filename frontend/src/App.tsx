@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createDraft, discardDraft, downloadDraft, loadDraft, loadStudio, StudioApiError, updateSuggestion } from "./api";
+import { createDraft, discardDraft, downloadDraft, loadApplication, loadDraft, loadStudio, StudioApiError, updateSuggestion } from "./api";
 import { AppShell, useUnsavedChanges, JobHeader, JobApplication, ApplicationDetailPage, ApplicationsPage, OverviewPage, CvLibraryPage, CvReviewPage, JobDetailPage, JobsPage, ResearchPage, ReviewJobPage } from "./Dashboard";
 import type { CvSection, Measure, StudioSnapshot, TailoringDraft, TailoringSuggestion } from "./types";
 import "./styles.css";
@@ -159,6 +159,11 @@ function currentRoute(): string {
   return window.location.pathname.replace(/\/$/, "") || "/";
 }
 
+function LegacyApplicationRedirect({ applicationId }: { applicationId: number }) {
+  useEffect(() => { loadApplication(applicationId).then((application) => { window.history.replaceState({}, "", `/jobs/${application.job_id}${window.location.search}`); window.dispatchEvent(new PopStateEvent("popstate")); }).catch(() => undefined); }, [applicationId]);
+  return <main className="page-shell" aria-live="polite"><div className="loading-card"><strong>Opening job</strong></div></main>;
+}
+
 export default function App() {
   const [route, setRoute] = useState(currentRoute);
   useEffect(() => {
@@ -185,7 +190,7 @@ export default function App() {
       {tab === "cv" ? <CvReviewPage key={id} jobId={id} /> : tab === "research" ? <ResearchPage key={id} jobId={id} /> : tab === "application" ? <JobApplication key={id} jobId={id} /> : <StudioLoader key={id} routeJobId={id} />}
     </AppShell>;
   }
-  if (applicationMatch) return <AppShell><ApplicationDetailPage applicationId={Number(applicationMatch[1])} /></AppShell>;
+  if (applicationMatch) return <AppShell><LegacyApplicationRedirect applicationId={Number(applicationMatch[1])} /></AppShell>;
   let page: React.ReactNode;
   if (route === "/" || route === "/overview") page = <OverviewPage />;
   else if (route === "/jobs") page = <JobsPage />;

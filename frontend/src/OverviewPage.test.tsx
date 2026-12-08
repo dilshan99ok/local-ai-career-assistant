@@ -42,8 +42,8 @@ describe("Overview summary", () => {
     expect(screen.getAllByRole("img").slice(0, 5).map((item) => item.getAttribute("aria-label"))).toEqual(["Saved, 1", "Applied, 1", "Interview, 1", "Offer, 0", "Rejected, 0"]);
     expect(screen.getByRole("img", { name: "Saved, 1" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Applied, 1" })).toBeInTheDocument();
-    const openAction = screen.getAllByRole("link", { name: "Open" })[0];
-    expect(openAction.closest(".compact-actions")).toHaveClass("compact-actions");
+    expect(screen.getAllByRole("button", { name: "Mark followed up" })).toHaveLength(3);
+    expect(screen.getAllByRole("button", { name: "More" })).toHaveLength(3);
     expect(screen.queryByText("Recent jobs")).not.toBeInTheDocument();
     expect(screen.getByText("Set a field on your jobs to see this trend.")).toBeInTheDocument();
   });
@@ -102,10 +102,8 @@ describe("Overview summary", () => {
 
   it("keeps filled button links white while plain links use teal", async () => {
     render(<OverviewPage />);
-    const open = (await screen.findAllByRole("link", { name: "Open" }))[0];
-    expect(open).toHaveClass("button", "button--primary");
-    expect(open).not.toHaveClass("plain-link");
-    const addContact = screen.getByRole("link", { name: "Add contact" });
+    expect(screen.queryByRole("link", { name: "Open" })).not.toBeInTheDocument();
+    const addContact = await screen.findByRole("link", { name: "Add contact" });
     expect(addContact).not.toHaveClass("button");
   });
 

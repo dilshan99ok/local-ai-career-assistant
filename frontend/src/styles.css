@@ -292,6 +292,7 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .list-controls input, .list-controls select { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; color: #172525; background: #ffffff; }
 .application-list { display: grid; gap: 10px; }
 .application-row { display: grid; grid-template-columns: minmax(220px,1.2fr) auto minmax(170px,.9fr) minmax(230px,1.1fr); gap: 18px; align-items: start; padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: #FFFFFF; }
+.application-row:hover { background: #F0FDFA; }
 .review-notice { margin-bottom: 20px; padding: 14px 16px; border: 1px solid #D6B779; border-left: 3px solid #92400E; border-radius: 10px; background: #FFFBEB; color: #1F2937; }
 .review-notice p { margin: 6px 0 12px; color: #475569; }
 .review-check { display: flex !important; grid-template-columns: auto 1fr; align-items: center; gap: 8px !important; font-weight: 650 !important; }
@@ -308,12 +309,20 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .correction-comparison { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
 .correction-comparison > div { padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: #FFFFFF; }
 .correction-comparison p { white-space: pre-wrap; color: #1F2937; line-height: 1.55; }
-.row-link { display: grid; gap: 4px; border: 0; padding: 0; color: inherit; background: transparent; text-align: left; cursor: pointer; }
+.row-link { display: grid; gap: 4px; border: 0; padding: 0; color: inherit; background: transparent; text-align: left; cursor: pointer; position: relative; z-index: 1; text-decoration: none; }
+.row-link::after { content: ""; position: absolute; inset: -18px; z-index: -1; }
+.application-row .application-contact, .application-row .application-followup { position: relative; z-index: 2; }
 .row-link span, .application-row small, .application-contact span { color: var(--muted); }
 .application-row small { display: block; margin-top: 10px; }
 .application-contact { display: grid; gap: 5px; overflow-wrap: anywhere; }
 .application-contact a { color: var(--accent); }
 .application-followup { display: grid; gap: 10px; }
+.application-card { position: relative; }
+.application-card__form, .application-card__followup { display: grid; gap: 10px; margin-top: 14px; }
+.application-card__form label { display: grid; gap: 5px; font-weight: 700; }
+.application-card__form select, .application-card__form textarea { border: 1px solid var(--border); border-radius: 8px; padding: 9px; }
+.application-card__actions { display: flex; align-items: center; gap: 10px; }
+.application-card__more { position: absolute; top: 18px; right: 18px; }
 .compact-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 .compact-actions .button { padding: 7px 9px; font-size: .78rem; }
 
@@ -412,7 +421,7 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 
 @media (min-width: 1500px) {
   :root { --content-max: 1320px; }
-  .bar-row { grid-template-columns: 190px minmax(0, 1fr) 28px; }
+  .bar-row { grid-template-columns: 230px minmax(0, 1fr) 28px; }
 }
 @media (min-width: 1900px) { :root { --content-max: 1520px; } }
 @media (min-width: 2300px) { :root { --content-max: 1680px; } }
