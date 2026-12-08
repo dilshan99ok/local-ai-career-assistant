@@ -205,7 +205,10 @@ export type JobIntake = {
   title: string;
   company: string;
   location: string;
+  raw_location?: string;
   work_mode: string;
+  work_mode_source?: string;
+  work_mode_evidence?: string;
   field?: string | null;
   state_territory?: string;
   raw_description: string;

@@ -356,3 +356,9 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Apply synchronizes the form selects with the stored response and the preview displays `Storage unavailable` instead of `No change` when state persistence is unavailable.
 - Verification: API suite 111 passed; frontend suite 63 passed across 9 files; production build passed. Failing or hanging tests: none.
 
+## TASK IMPORT1 — Import quality fixes
+
+- New imports now preserve the cleaned display location plus `raw_location`, remove common posting metadata noise, preserve HTML block/list boundaries, and recognize a LinkedIn workplace tag when it is present. Existing saved jobs are not rewritten by these extraction changes.
+- Detect details now includes Location and uses `No suggestion` when no proposal exists; location proposals can be applied through the normal job update path. Placeholder company names are blanked and the Add job review shows a required-field message when title or company is missing.
+- Synthetic coverage includes location noise and empty values, placeholder companies, bounded pasted title/location guesses, HTML/list boundaries, and workplace tags. Full API and frontend/build verification is recorded with the task commit.
+

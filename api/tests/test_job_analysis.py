@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.job_analysis import analyse_job_description
-from app.job_intake import JobIntakeRepository, extract_job_details
+from app.job_intake import JobIntakeRepository, clean_company, clean_location, extract_job_details
 from app.migrations import ensure_v2_schema
 from app.main import create_app
 
@@ -66,6 +66,40 @@ class StructuredChecklistTests(unittest.TestCase):
         self.assertEqual((result["title"], result["company"], result["location"]), ("Glazier", "Example Guild", "Perth, WA"))
         self.assertEqual(result["description_quality"], "clean")
         self.assertEqual(extract_job_details("<p>Requirements for many jobs at our partners</p><h2>Jobs for you</h2>", url)["description_quality"], "needs_review")
+
+    def test_synthetic_clean_location_removes_linkedin_noise(self):
+        self.assertEqual(clean_location("Melbourne, Victoria, Australia 99 applicants"), "Melbourne, Victoria, Australia")
+        self.assertEqual(clean_location("Sydney NSW · 2 days ago · 45 applicants"), "Sydney NSW")
+        self.assertEqual(clean_location("Bangholme, Australia, Oceania"), "Bangholme, Australia")
+
+    def test_synthetic_clean_location_preserves_clean_and_empty_values(self):
+        self.assertEqual(clean_location("Richmond, Victoria"), "Richmond, Victoria")
+        self.assertEqual(clean_location(""), "")
+        self.assertEqual(clean_location("Reposted"), "Reposted")
+
+    def test_synthetic_placeholder_companies_are_empty(self):
+        for value in ("Our Client", "Client", "Confidential", "Leading company", "A leading employer", "Hiring company", "Employer"):
+            self.assertEqual(clean_company(value), "")
+        self.assertEqual(clean_company("Example Health"), "Example Health")
+
+    def test_synthetic_pasted_title_and_location_guesses_are_bounded(self):
+        result = extract_job_details("Service Desk Analyst\nLocation: Brisbane, QLD\nSupport users and resolve incidents.")
+        self.assertEqual(result["title"], "Service Desk Analyst")
+        self.assertEqual(result["location"], "Brisbane, QLD")
+        too_long = extract_job_details("This is a sentence that is deliberately longer than twelve words and should not become a title because it exceeds the safe limit.\nSupport users and resolve incidents.")
+        self.assertEqual(too_long["title"], "")
+
+    def test_synthetic_html_blocks_and_lists_keep_boundaries(self):
+        result = extract_job_details("<h1>Example role</h1><div>First block</div><div>Second block</div><ul><li>One</li><li>Two</li></ul><p>Enough requirements for a synthetic posting.</p>")
+        self.assertIn("First block\nSecond block", result["raw_description"])
+        self.assertIn("- One", result["raw_description"])
+        self.assertIn("- Two", result["raw_description"])
+
+    def test_synthetic_workplace_type_tag_is_arrangement_evidence(self):
+        result = extract_job_details("<h1>Example role</h1><div>Workplace type: Hybrid</div><p>Support users and resolve incidents for the business.</p>")
+        self.assertEqual(result["work_mode"], "Hybrid")
+        self.assertEqual(result["work_mode_source"], "auto")
+        self.assertEqual(result["work_mode_evidence"], "workplace type tag")
 
     def response(self, criteria):
         response = Mock()

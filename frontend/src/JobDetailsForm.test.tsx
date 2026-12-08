@@ -41,7 +41,7 @@ describe("JobDetailsForm", () => {
     expect(boxes[1]).toBeChecked();
     expect(boxes[2]).toBeDisabled();
     expect(screen.getByText(/You set this/)).toBeInTheDocument();
-    expect(screen.getByText("No change")).toBeInTheDocument();
+    expect(screen.getByText("No suggestion")).toBeInTheDocument();
   });
 
   it("sends only checked fields and overwrite true only for a checked user row", () => {
@@ -108,6 +108,19 @@ describe("JobDetailsForm", () => {
     } as any;
     render(<JobDetailsForm values={values} options={options} proposal={proposal} {...handlers()} />);
     expect(screen.getByText(/Storage unavailable/)).toBeInTheDocument();
+  });
+
+  it("shows a location suggestion with capped evidence and a field no-suggestion reason", () => {
+    const proposal = {
+      location: { current: "Melbourne, Victoria, Australia 99 applicants", current_source: null, proposed: "Melbourne, Victoria, Australia", evidence: "99 applicants", reason: "Removed posting noise", method: "rules", confidence: "high", will_change: true, would_overwrite_user_value: false },
+      state_territory: { current: "VIC", current_source: "auto", proposed: null, reason: "No clear evidence", method: "rules", confidence: "low", will_change: false, would_overwrite_user_value: false },
+      work_mode: { current: "Unknown", current_source: null, proposed: null, reason: "Model not configured", method: "rules", confidence: "low", will_change: false, would_overwrite_user_value: false },
+      field: { current: null, current_source: null, proposed: null, reason: "No clear evidence", method: "rules", confidence: "low", will_change: false, would_overwrite_user_value: false },
+    } as any;
+    render(<JobDetailsForm values={values} options={options} proposal={proposal} {...handlers()} />);
+    expect(screen.getAllByText("Location").length).toBeGreaterThan(1);
+    expect(screen.getByText(/Evidence: 99 applicants/)).toBeInTheDocument();
+    expect(screen.getAllByText("No suggestion").length).toBeGreaterThan(0);
   });
 
   it("renders one Cancel button for the edit form", () => {

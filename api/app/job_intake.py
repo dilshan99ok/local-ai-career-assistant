@@ -243,8 +243,10 @@ class _JobHtmlParser(HTMLParser):
         if tag == "script":
             self._script_type = (attributes.get("type") or "").lower()
             self._script_parts = []
-        if tag in {"p", "div", "li", "h1", "h2", "h3", "br"} and not self._ignored:
+        if tag in {"p", "div", "li", "h1", "h2", "h3", "br", "tr"} and not self._ignored:
             self.text.append("\n")
+            if tag == "li":
+                self.text.append("- ")
             if self._description_depth:
                 self.description_parts.append("\n")
 
@@ -255,7 +257,7 @@ class _JobHtmlParser(HTMLParser):
             self.json_ld.append("".join(self._script_parts))
         if tag in self._SKIP_TAGS and self._ignored:
             self._ignored -= 1
-        if tag in {"p", "div", "li", "h1", "h2", "h3"} and not self._ignored:
+        if tag in {"p", "div", "li", "h1", "h2", "h3", "tr"} and not self._ignored:
             self.text.append("\n")
             if self._description_depth:
                 self.description_parts.append("\n")
@@ -320,6 +322,39 @@ _BOUNDARY_LINE = re.compile(r"^(jobs for you|similar jobs|recommended jobs|relat
 _AMBIGUOUS_LISTING_LINE = re.compile(r"\b(another vacancy|partner listings|more opportunities|other roles)\b", re.IGNORECASE)
 
 
+def clean_location(text: str | None) -> str:
+    """Remove common posting UI noise while preserving the location wording."""
+    value = " ".join((text or "").split()).strip()
+    if not value:
+        return ""
+    if value.casefold() in {"reposted", "promoted", "employer", "client"}:
+        return value
+    for pattern in (
+        r"\bover\s+\d+\s+applicants?\b", r"\b\d+\+?\s+applicants?\b",
+        r"\b\d+\s+people\s+clicked\s+apply\b", r"\b\d+\s+clicked\s+apply\b",
+        r"\bbe\s+an\s+early\s+applicant\b", r"\breposted(?:\s+\d+\s+(?:day|days|week|weeks)\s+ago)?\b",
+        r"\bpromoted\b", r"\beasy\s+apply\b", r"\bactively\s+recruiting\b",
+        r"\bresponses\s+managed\s+off\s+linkedin\b", r"\b\d+\s+(?:day|days|week|weeks)\s+ago\b",
+    ):
+        value = re.sub(pattern, " ", value, flags=re.IGNORECASE)
+    value = re.sub(r"\s*[·•|]\s*", " ", value)
+    value = re.sub(r"(?:,\s*|\s+)(?:Oceania|Australasia)\s*$", "", value, flags=re.IGNORECASE)
+    return re.sub(r"\s{2,}", " ", value).strip(" ,·•|-")
+
+
+_PLACEHOLDER_COMPANY = re.compile(r"^(?:our client|client|confidential|leading company|a leading .+|hiring company|employer)$", re.IGNORECASE)
+
+
+def clean_company(text: str | None) -> str:
+    value = " ".join((text or "").split()).strip()
+    return "" if _PLACEHOLDER_COMPANY.fullmatch(value) else value
+
+
+def _workplace_tag(text: str) -> str:
+    match = re.search(r"workplace\s+type\s*[:\-]?\s*(On-site|Hybrid|Remote)\b", text or "", re.IGNORECASE)
+    return match.group(1).title() if match else ""
+
+
 def _normalise_lines(value: str) -> list[str]:
     result: list[str] = []
     for raw in value.splitlines():
@@ -363,6 +398,7 @@ def extract_job_details(content: str, source_url: str | None = None) -> dict[str
     parser = _JobHtmlParser()
     parser.feed(content)
     title = company = location = work_mode = ""
+    raw_location = ""
     body_lines = _normalise_lines("".join(parser.text))
     scoped_lines = _normalise_lines("".join(parser.description_parts))
     filtered_lines, saw_noise, clear_boundary = _filtered_body(body_lines)
@@ -383,8 +419,9 @@ def extract_job_details(content: str, source_url: str | None = None) -> dict[str
     for node in structured:
         title = str(node.get("title") or "").strip()
         organisation = node.get("hiringOrganization") or {}
-        company = str(organisation.get("name") or "").strip() if isinstance(organisation, dict) else ""
-        location = _location_from_json(node) or ""
+        company = clean_company(str(organisation.get("name") or "").strip()) if isinstance(organisation, dict) else ""
+        raw_location = _location_from_json(node) or ""
+        location = clean_location(raw_location)
         work_mode = "Remote" if node.get("jobLocationType") == "TELECOMMUTE" else ""
         rich_description = str(node.get("description") or "").strip()
         if rich_description:
@@ -401,8 +438,9 @@ def extract_job_details(content: str, source_url: str | None = None) -> dict[str
         if structured and title and identity.get("title") and title.casefold() != identity["title"].casefold():
             raise FetchError("AMBIGUOUS_POSTING", "The page identifies different jobs. Paste the target description.")
         title = title or identity.get("title", "")
-        company = company or identity.get("company", "")
-        location = location or identity.get("location", "")
+        company = company or clean_company(identity.get("company", ""))
+        raw_location = raw_location or identity.get("location", "")
+        location = location or clean_location(raw_location)
         if not structured and not _meaningful(scoped_lines):
             description_quality = "needs_review"
         elif not structured:
@@ -411,15 +449,32 @@ def extract_job_details(content: str, source_url: str | None = None) -> dict[str
             description_quality = "clean" if _meaningful(selected) and (not noise or boundary) else "needs_review"
     lines = description.splitlines()
     labels = {"job title": "title", "title": "title", "company": "company", "location": "location", "work mode": "work_mode"}
-    values = {"title": title, "company": company, "location": location, "work_mode": work_mode}
+    values = {"title": title, "company": clean_company(company), "location": clean_location(location), "work_mode": work_mode}
     for line in lines[:40]:
         if ":" not in line:
             continue
         key, value = line.split(":", 1)
         field = labels.get(key.strip().lower())
         if field and not values[field]:
-            values[field] = value.strip()
+            values[field] = clean_company(value) if field == "company" else clean_location(value) if field == "location" else value.strip()
     identity_source = "structured_or_dom" if values["title"] else "missing"
+    if not values["title"] and not source_url:
+        first_line = next(iter(_normalise_lines(content)), "")
+        if first_line and not re.match(r"^(about|requirements?|qualifications?|responsibilities|skills|the role)\b", first_line, re.IGNORECASE) and len(first_line) <= 120 and not first_line.endswith(".") and len(first_line.split()) <= 12:
+            values["title"] = first_line
+            identity_source = "first_line_guess"
+    if not values["location"]:
+        for line in _normalise_lines(content):
+            match = re.match(r"(?:location|based in)\s*:\s*(.+)$", line, re.IGNORECASE)
+            if match:
+                raw_location = match.group(1).strip()
+                values["location"] = clean_location(raw_location)
+                break
+    if not raw_location:
+        raw_location = location
+    tagged_arrangement = _workplace_tag("\n".join(body_lines))
+    if tagged_arrangement and not values["work_mode"]:
+        values["work_mode"] = tagged_arrangement
     if not values["title"]:
         matches = re.findall(r"\b(?:[Ww]e['’]re|[Ww]e are) looking for (?:an?|the) ([A-Z][^\n.!?]+)", description)
         titles = {re.split(r"\s+(?:to|who|with|for|and)\s+", match, maxsplit=1)[0].strip() for match in matches}
@@ -430,13 +485,16 @@ def extract_job_details(content: str, source_url: str | None = None) -> dict[str
         names = {match.strip() for match in re.findall(r"(?m)^About ([A-Z][^\n.!?]{1,100})$", description)}
         names -= {"Us", "The Role", "The Job", "You"}
         if len(names) == 1:
-            values["company"] = names.pop()
+            values["company"] = clean_company(names.pop())
     logging.getLogger(__name__).info("intake_metadata method=deterministic model_request=false identity_source=%s title_present=%s company_present=%s",
                                      identity_source, bool(values["title"]), bool(values["company"]))
     return {
         **values,
         "diagnostics": {"method": "deterministic", "model_request": False, "identity_source": identity_source},
         "raw_description": description,
+        "raw_location": raw_location,
+        "work_mode_source": "auto" if tagged_arrangement else "",
+        "work_mode_evidence": "workplace type tag" if tagged_arrangement else "",
         "source_url": source_url or "",
         "description_quality": description_quality,
         "description_reviewed": False,
@@ -462,8 +520,8 @@ class JobIntakeRepository:
             source_text=row["source_text"], fetch_state=row["fetch_state"],
             analysis_state=row["analysis_state"], failure_code=row["failure_code"],
             failure_message=row["failure_message"], title=details.get("title", ""),
-            company=details.get("company", ""), location=details.get("location", ""),
-            state_territory=details.get("state_territory", ""), work_mode=details.get("work_mode", ""), field=details.get("field", ""), raw_description=details.get("raw_description", ""),
+            company=details.get("company", ""), location=details.get("location", ""), raw_location=details.get("raw_location", details.get("location", "")),
+            state_territory=details.get("state_territory", ""), work_mode=details.get("work_mode", ""), work_mode_source=details.get("work_mode_source", ""), work_mode_evidence=details.get("work_mode_evidence", ""), field=details.get("field", ""), raw_description=details.get("raw_description", ""),
             description_quality=details.get("description_quality", "raw"),
             description_reviewed=bool(details.get("description_reviewed", False)),
             eligibility=[WorkRightsFinding.model_validate(item) for item in details.get("eligibility", [])],
@@ -541,7 +599,7 @@ class JobIntakeRepository:
             raise IntakeError("INTAKE_CONFIRMED", "This job intake has already been saved.", status_code=409)
         data = payload.model_dump(exclude_unset=True)
         details = {
-            "title": intake.title, "company": intake.company, "location": intake.location,
+            "title": intake.title, "company": intake.company, "location": intake.location, "raw_location": intake.raw_location,
             "state_territory": intake.state_territory, "work_mode": intake.work_mode, "field": intake.field, "raw_description": intake.raw_description,
             "source_url": intake.source_url or "",
             "description_quality": intake.description_quality,
@@ -602,6 +660,7 @@ class JobIntakeRepository:
                 "job_title": intake.title.strip(), "company": intake.company.strip(),
                 "state_territory": intake.state_territory.strip() or None, "location": intake.location.strip() or None, "work_mode": intake.work_mode.strip() or None, "field": intake.field.strip() or None,
                 "raw_description": intake.raw_description.strip(), "source_url": intake.source_url,
+                "arrangement_source": "auto" if intake.work_mode and intake.work_mode_source == "auto" else None,
                 "created_at": _utc_now(), "analyzed_at": _utc_now(),
                 # Older V2 schemas enforce uniqueness on jobs.source_file. Keep
                 # the intake provenance while making each confirmed job unique.
@@ -731,6 +790,11 @@ class JobIntakeRepository:
         state = detect_state(job.location, job.raw_description)
         arrangement = detect_arrangement(job.raw_description)
         field = detect_field(job.title, job.raw_description, job_id=job_id)
+        cleaned_location = clean_location(job.location)
+        location_changed = bool(cleaned_location and cleaned_location != (job.location or "").strip())
+        removed_location_noise = (job.location or "").strip()
+        if location_changed:
+            removed_location_noise = re.sub(re.escape(cleaned_location), "", removed_location_noise, flags=re.IGNORECASE).strip(" ,·•|-")
         for name, result in (("state", state), ("work_mode", arrangement), ("field", field)):
             logging.getLogger(__name__).info("job_detail_detection job_id=%s field=%s method=%s result=%s", job_id, name, result.method, result.value)
         detections = {}
@@ -740,7 +804,8 @@ class JobIntakeRepository:
             effective_source = source or ("user" if current is not None else None)
             detections[key] = {"current": current, "current_source": effective_source, "proposed": proposed, "reason": proposal.reason, "method": proposal.method, "confidence": proposal.confidence, "will_change": changed, "would_overwrite_user_value": bool(effective_source == "user" and changed), "evidence": proposal.evidence[:60] if changed and proposal.evidence else None}
             if key == "state_territory": detections[key]["state_storage"] = state_storage
-        return {"state_territory": detections["state_territory"], "work_mode": detections["work_mode"], "field": detections["field"], "proposed_state_territory": state.value, "proposed_work_mode": arrangement.value, "proposed_field": field.value}
+        detections["location"] = {"current": job.location, "current_source": None, "proposed": cleaned_location if location_changed else None, "reason": "Removed posting noise" if location_changed else "No clear evidence", "method": "rules", "confidence": "high" if location_changed else "low", "will_change": location_changed, "would_overwrite_user_value": False, "evidence": removed_location_noise[:60] if location_changed else None}
+        return {"state_territory": detections["state_territory"], "work_mode": detections["work_mode"], "field": detections["field"], "location": detections["location"], "proposed_state_territory": state.value, "proposed_work_mode": arrangement.value, "proposed_field": field.value}
 
     def apply_detected_details(self, job_id: int, payload: ApplyDetectedDetails) -> JobDetail:
         proposal = self.detect_details(job_id)
@@ -752,16 +817,16 @@ class JobIntakeRepository:
                 (job_id,),
             ).fetchone() if available_keys else None
             updates = {}
-            for key, source in (("state_territory", "state_source"), ("work_mode", "arrangement_source"), ("field", "field_source")):
-                if key not in payload.fields or key not in columns:
+            for key, source in (("state_territory", "state_source"), ("work_mode", "arrangement_source"), ("field", "field_source"), ("location", "")):
+                if key not in payload.fields or (key != "location" and key not in columns):
                     continue
                 proposed = proposal[key]["proposed"]
                 current_value = (current[key] or "").strip() if current else ""
-                current_source = connection.execute(f"SELECT {source} FROM jobs WHERE id=?", (job_id,)).fetchone()[0] if source in columns else None
+                current_source = connection.execute(f"SELECT {source} FROM jobs WHERE id=?", (job_id,)).fetchone()[0] if source and source in columns else None
                 allowed = not current_value or current_source in (None, "auto") or (current_source == "user" and payload.overwrite_user_values)
                 if allowed and proposed and proposed != current_value and not (key == "work_mode" and proposed == "Unknown"):
                     updates[key] = proposed
-                    if source in columns: updates[source] = "auto"
+                    if source and source in columns: updates[source] = "auto"
             if updates:
                 connection.execute(f"UPDATE jobs SET {', '.join(f'{key}=?' for key in updates)} WHERE id=?", (*updates.values(), job_id))
                 detail_keys = [key for key in payload.fields if key in updates]

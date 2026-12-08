@@ -296,6 +296,7 @@ class JobDetailsProposal(StrictModel):
     state_territory: DetectedJobDetail
     work_mode: DetectedJobDetail
     field: DetectedJobDetail
+    location: DetectedJobDetail
     # Legacy flat values are retained for older callers during the transition.
     proposed_state_territory: str | None = None
     proposed_work_mode: str | None = None
@@ -303,7 +304,7 @@ class JobDetailsProposal(StrictModel):
 
 
 class ApplyDetectedDetails(StrictModel):
-    fields: list[Literal["field", "work_mode", "state_territory"]] = ["field", "work_mode", "state_territory"]
+    fields: list[Literal["field", "work_mode", "state_territory", "location"]] = ["field", "work_mode", "state_territory"]
     overwrite_user_values: bool = False
 
 
@@ -419,7 +420,10 @@ class JobIntake(StrictModel):
     title: str
     company: str
     location: str
+    raw_location: str = ""
     work_mode: str
+    work_mode_source: str = ""
+    work_mode_evidence: str = ""
     field: str = ""
     state_territory: str = ""
     raw_description: str
