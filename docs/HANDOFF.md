@@ -94,6 +94,12 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Every test subprocess must use a timeout and a non-interactive stdin configuration.
 - Test reports must list every failing or hanging test by its exact name; failures must not be described only as existing or unrelated.
 
+## LAYOUT1 wide-screen polish
+
+- Shared page width now uses `--content-max`: dashboard pages expand from 1120px to 1320px, 1520px and 1680px at wider desktop breakpoints; job details and forms remain capped at 1320px and the Add job dialog remains 720px.
+- Needs-attention actions remain a single nowrap flex row on desktop and tablet layouts. BarRow labels widen to 190px from 1500px upward.
+- Visual screenshots remain to be checked at 1280px, 1920px and 2560px for Overview, Jobs, Applications, a job page and the Add job dialog.
+
 ## Task 5G — Apply details and job-page layout fixes
 
 - The apply endpoint was reproduced against a temporary database with a Gold Coast/QLD job. Applying detected fields returned a serialisable job detail, and subsequent detail, list and dashboard-summary requests all returned successfully. The page failure was frontend state handling: action failures reused the initial-load error state, which rendered the full-page error branch.

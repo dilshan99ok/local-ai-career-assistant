@@ -42,6 +42,8 @@ describe("Overview summary", () => {
     expect(screen.getAllByRole("img").slice(0, 5).map((item) => item.getAttribute("aria-label"))).toEqual(["Saved, 1", "Applied, 1", "Interview, 1", "Offer, 0", "Rejected, 0"]);
     expect(screen.getByRole("img", { name: "Saved, 1" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Applied, 1" })).toBeInTheDocument();
+    const openAction = screen.getAllByRole("link", { name: "Open" })[0];
+    expect(openAction.closest(".compact-actions")).toHaveClass("compact-actions");
     expect(screen.queryByText("Recent jobs")).not.toBeInTheDocument();
     expect(screen.getByText("Set a field on your jobs to see this trend.")).toBeInTheDocument();
   });
