@@ -88,6 +88,8 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 
 ## Test reliability rules
 
+- Every report must include the result of `npm run build`.
+
 - Tests must not depend on the real date or clock; use an injected provider, a mocked clock or fake timers.
 - Every test subprocess must use a timeout and a non-interactive stdin configuration.
 - Test reports must list every failing or hanging test by its exact name; failures must not be described only as existing or unrelated.

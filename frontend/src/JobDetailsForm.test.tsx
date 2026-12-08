@@ -84,7 +84,7 @@ describe("JobDetailsForm", () => {
   });
 
   it("disables Save when there are no changes and exposes the tooltip", () => {
-    render(<JobDetailsForm values={values} options={options} noChanges onSubmit={vi.fn()} {...handlers()} />);
+    render(<JobDetailsForm values={values} options={options} noChanges {...handlers()} />);
     const save = screen.getByRole("button", { name: "Save details" });
     expect(save).toBeDisabled();
     expect(save).toHaveAttribute("title", "No changes to save");
