@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createDraft, discardDraft, downloadDraft, loadApplication, loadDraft, loadStudio, StudioApiError, updateSuggestion } from "./api";
-import { AppShell, useUnsavedChanges, JobHeader, JobApplication, ApplicationDetailPage, ApplicationsPage, OverviewPage, CvLibraryPage, CvReviewPage, JobDetailPage, JobsPage, ResearchPage, ReviewJobPage } from "./Dashboard";
+import { AppShell, useUnsavedChanges, JobHeader, ApplicationsPage, OverviewPage, CvLibraryPage, CvReviewPage, JobDetailPage, JobsPage, ResearchPage, ReviewJobPage } from "./Dashboard";
 import type { CvSection, Measure, StudioSnapshot, TailoringDraft, TailoringSuggestion } from "./types";
 import "./styles.css";
 
@@ -164,6 +164,11 @@ function LegacyApplicationRedirect({ applicationId }: { applicationId: number })
   return <main className="page-shell" aria-live="polite"><div className="loading-card"><strong>Opening job</strong></div></main>;
 }
 
+function LegacyJobApplicationRedirect({ jobId }: { jobId: number }) {
+  useEffect(() => { window.history.replaceState({}, "", `/jobs/${jobId}${window.location.search}`); window.dispatchEvent(new PopStateEvent("popstate")); }, [jobId]);
+  return <main className="page-shell" aria-live="polite"><div className="loading-card"><strong>Opening job</strong></div></main>;
+}
+
 export default function App() {
   const [route, setRoute] = useState(currentRoute);
   useEffect(() => {
@@ -180,14 +185,15 @@ export default function App() {
   const applicationMatch = route.match(/^\/applications\/(\d+)$/);
   const legacyStudio = route === "/" && new URLSearchParams(window.location.search).has("job");
   const scopedApplication = route.match(/^\/jobs\/(\d+)\/application$/);
-  const workspace = tailorMatch || cvMatch || researchMatch || scopedApplication;
-  const legacyJobDetail = cvMatch || researchMatch || scopedApplication;
+  const workspace = tailorMatch || cvMatch || researchMatch;
+  const legacyJobDetail = cvMatch || researchMatch;
+  if (scopedApplication) return <AppShell><LegacyJobApplicationRedirect jobId={Number(scopedApplication[1])} /></AppShell>;
   if (legacyJobDetail) return <AppShell><JobDetailPage jobId={Number(legacyJobDetail[1])} /></AppShell>;
   if (workspace || legacyStudio) {
     const id = workspace ? Number(workspace[1]) : currentJobId();
-    const tab = cvMatch ? "cv" : researchMatch ? "research" : scopedApplication ? "application" : "tailor";
+    const tab = cvMatch ? "cv" : researchMatch ? "research" : "tailor";
     return <AppShell><JobHeader key={id} jobId={id} tab={tab} />
-      {tab === "cv" ? <CvReviewPage key={id} jobId={id} /> : tab === "research" ? <ResearchPage key={id} jobId={id} /> : tab === "application" ? <JobApplication key={id} jobId={id} /> : <StudioLoader key={id} routeJobId={id} />}
+      {tab === "cv" ? <CvReviewPage key={id} jobId={id} /> : tab === "research" ? <ResearchPage key={id} jobId={id} /> : <StudioLoader key={id} routeJobId={id} />}
     </AppShell>;
   }
   if (applicationMatch) return <AppShell><LegacyApplicationRedirect applicationId={Number(applicationMatch[1])} /></AppShell>;

@@ -157,7 +157,7 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .section-heading a { color: var(--accent); font-weight: 700; white-space: nowrap; }
 .overview-section--attention { width: 100%; }
 .attention-list { display: grid; }
-.attention-row { display: grid; grid-template-columns: minmax(220px, 1.3fr) minmax(200px, 1.1fr) 90px minmax(140px, 160px) max-content; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--border); }
+.attention-row { position: relative; display: grid; grid-template-columns: minmax(220px, 1.3fr) minmax(200px, 1.1fr) 90px minmax(140px, 160px) max-content; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--border); cursor: pointer; }
 .attention-row > div:first-child { min-width: 0; }
 .attention-row > div:first-child a { display: block; color: #1F2937; font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
 .attention-row > div:first-child a:hover,
@@ -291,7 +291,7 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .list-controls select.jobs-filter--arrangement { flex-basis: 175px; width: 175px; max-width: 175px; }
 .list-controls input, .list-controls select { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; color: #172525; background: #ffffff; }
 .application-list { display: grid; gap: 10px; }
-.application-row { display: grid; grid-template-columns: minmax(220px,1.2fr) auto minmax(170px,.9fr) minmax(230px,1.1fr); gap: 18px; align-items: start; padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: #FFFFFF; }
+.application-row { position: relative; display: grid; grid-template-columns: minmax(220px,1.2fr) auto minmax(170px,.9fr) minmax(230px,1.1fr); gap: 18px; align-items: start; padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: #FFFFFF; cursor: pointer; }
 .application-row:hover { background: #F0FDFA; }
 .review-notice { margin-bottom: 20px; padding: 14px 16px; border: 1px solid #D6B779; border-left: 3px solid #92400E; border-radius: 10px; background: #FFFBEB; color: #1F2937; }
 .review-notice p { margin: 6px 0 12px; color: #475569; }
@@ -322,7 +322,6 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .application-card__form label { display: grid; gap: 5px; font-weight: 700; }
 .application-card__form select, .application-card__form textarea { border: 1px solid var(--border); border-radius: 8px; padding: 9px; }
 .application-card__actions { display: flex; align-items: center; gap: 10px; }
-.application-card__more { position: absolute; top: 18px; right: 18px; }
 .compact-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 .compact-actions .button { padding: 7px 9px; font-size: .78rem; }
 

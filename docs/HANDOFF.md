@@ -113,6 +113,13 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - The legacy `/applications/{id}` redirect and the `/jobs/{id}/application` compatibility path were checked. The standalone editor remains exported for compatibility and is not yet deleted.
 - API unittest discovery passes 115 tests and exits in about 32 seconds on two consecutive runs when the diagnostic `faulthandler.dump_traceback_later()` watchdog is cancelled after the suite. Without cancelling that diagnostic watchdog, the test results print `OK` but the Python process remains alive; no application thread, server or file handle was identified as leaking.
 
+## JOBPAGE1c menu and legacy-route cleanup
+
+- Added shared `useMenuDismiss` behavior for reminder More menus and the follow-up date popover. It closes on outside pointer-down, Escape, Tab, item selection and opens only one menu/popover at a time; Escape returns focus to the trigger and arrow keys move between menu items.
+- Application-card deletion now lives in the same More menu as reminder actions. The old standalone application editor component was removed; both `/applications/{id}` and `/jobs/{id}/application` now redirect to the one-page job view while preserving the query string where applicable.
+- Job/application row links remain real links, with empty-row activation and interactive controls kept separate. Contact edit mode remains `/jobs/{id}?edit=contact`.
+- Added 15 focused frontend tests covering shared dismissal, accessibility state, date-popover cancellation, row/card invariants, route cleanup and recruiter focus. Frontend verification: 93 tests passed; API verification: 115 tests passed; `npm run build`: passed. Browser screenshots remain outstanding.
+
 ## Task 5G — Apply details and job-page layout fixes
 
 - The apply endpoint was reproduced against a temporary database with a Gold Coast/QLD job. Applying detected fields returned a serialisable job detail, and subsequent detail, list and dashboard-summary requests all returned successfully. The page failure was frontend state handling: action failures reused the initial-load error state, which rendered the full-page error branch.

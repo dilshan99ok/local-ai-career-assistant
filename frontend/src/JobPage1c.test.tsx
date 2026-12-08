@@ -1,0 +1,29 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { JobHeader, ReminderControls } from "./Dashboard";
+import { RecruiterCard } from "./RecruiterCard";
+
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+const control = (props: Partial<React.ComponentProps<typeof ReminderControls>> = {}) => <ReminderControls applicationId={1} followUpDate="2026-12-10" reminderState="active" onChanged={vi.fn()} {...props} />;
+
+describe("JOBPAGE1c shared menu dismissal", () => {
+  it("closes an open More menu on an outside pointer down", () => { render(control()); fireEvent.click(screen.getByRole("button", { name: "More" })); fireEvent.pointerDown(document.body); expect(screen.queryByRole("menu")).not.toBeInTheDocument(); });
+  it("closes More on Escape and returns focus to its trigger", () => { render(control()); const trigger = screen.getByRole("button", { name: "More" }); fireEvent.click(trigger); fireEvent.keyDown(document, { key: "Escape" }); expect(screen.queryByRole("menu")).not.toBeInTheDocument(); expect(trigger).toHaveFocus(); });
+  it("closes More after choosing a menu item", () => { render(control()); fireEvent.click(screen.getByRole("button", { name: "More" })); fireEvent.click(screen.getByRole("menuitem", { name: "Change date" })); expect(screen.queryByRole("menu")).not.toBeInTheDocument(); });
+  it("opening a second More menu closes the first", () => { render(<><div data-testid="one">{control()}</div><div data-testid="two">{control()}</div></>); const buttons = screen.getAllByRole("button", { name: "More" }); fireEvent.click(buttons[0]); expect(screen.getByRole("menu")).toBeInTheDocument(); fireEvent.click(buttons[1]); expect(screen.getAllByRole("menu")).toHaveLength(1); });
+  it("closes the date popover outside without saving", () => { const fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock); render(control()); fireEvent.click(screen.getByRole("button", { name: "More" })); fireEvent.click(screen.getByRole("menuitem", { name: "Change date" })); expect(screen.getByLabelText("Follow-up date")).toBeInTheDocument(); fireEvent.pointerDown(document.body); expect(screen.queryByLabelText("Follow-up date")).not.toBeInTheDocument(); expect(fetchMock).not.toHaveBeenCalled(); });
+  it("exposes aria-expanded for the More trigger", () => { render(control()); const trigger = screen.getByRole("button", { name: "More" }); expect(trigger).toHaveAttribute("aria-expanded", "false"); fireEvent.click(trigger); expect(trigger).toHaveAttribute("aria-expanded", "true"); });
+  it("does not close when clicking inside the menu surface", () => { render(control()); fireEvent.click(screen.getByRole("button", { name: "More" })); const menu = screen.getByRole("menu"); fireEvent.pointerDown(menu); expect(screen.getByRole("menu")).toBeInTheDocument(); });
+  it("moves focus through menu items with ArrowDown", () => { render(control()); fireEvent.click(screen.getByRole("button", { name: "More" })); const items = screen.getAllByRole("menuitem"); expect(items[0]).toHaveFocus(); fireEvent.keyDown(document, { key: "ArrowDown" }); expect(items[1]).toHaveFocus(); });
+  it("closes the menu when focus tabs out", () => { render(control()); fireEvent.click(screen.getByRole("button", { name: "More" })); fireEvent.focus(document.body); fireEvent.keyDown(document, { key: "Tab" }); expect(screen.queryByRole("menu")).not.toBeInTheDocument(); });
+  it("keeps Delete application inside the shared More menu", () => { const onDelete = vi.fn(); render(control({ onDelete })); fireEvent.click(screen.getByRole("button", { name: "More" })); fireEvent.click(screen.getByRole("menuitem", { name: "Delete application" })); expect(onDelete).toHaveBeenCalledOnce(); });
+});
+
+describe("JOBPAGE1c job page route and card invariants", () => {
+  it("renders exactly one Back to jobs link in the job header", () => { render(<JobHeader jobId={3} tab="" job={{ id: 3, title: "Example", company: "Example Co", location: "Melbourne", state_territory: "VIC", work_mode: "Hybrid", field: null, application_status: "Applied", follow_up_date: null, date_added: "2026-12-01", state_conflict: false }} />); expect(screen.getAllByRole("link", { name: /Back to jobs/ })).toHaveLength(1); });
+  it("keeps contact editing focused on the first field", async () => { HTMLElement.prototype.scrollIntoView = vi.fn(); const app = { id: 1, source_application_id: null, job_id: 3, company: "Example Co", job_title: "Example", current_status: "Applied", contact_name: "Recruiter", contact_role: null, contact_email: "r@example.test", contact_phone: null, notes: null, follow_up_date: null, reminder_state: "removed" as const, date_applied: null, created_at: "", updated_at: "" }; render(<RecruiterCard application={app} onSaved={vi.fn()} startEditing />); await waitFor(() => expect(screen.getByLabelText("Name")).toHaveFocus()); });
+  it("ignores contact edit mode when there is no application", () => { render(<RecruiterCard application={null} onSaved={vi.fn()} startEditing />); expect(screen.queryByLabelText("Name")).not.toBeInTheDocument(); });
+  it("uses a real job href for row-style navigation", () => { render(<JobHeader jobId={42} tab="" job={{ id: 42, title: "Example", company: "Example Co", location: "Melbourne", state_territory: "VIC", work_mode: "Hybrid", field: null, application_status: "Applied", follow_up_date: null, date_added: "2026-12-01", state_conflict: false }} />); expect(screen.getByRole("link", { name: /Back to jobs/ })).toHaveAttribute("href", "/jobs"); });
+  it("keeps menu actions represented as menuitems", () => { render(control()); fireEvent.click(screen.getByRole("button", { name: "More" })); expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Change date", "Remove reminder"]); });
+});
