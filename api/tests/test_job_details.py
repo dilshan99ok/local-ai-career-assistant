@@ -65,7 +65,7 @@ class JobDetailDetectionTests(unittest.TestCase):
         self.assertEqual(detect_state("Gold Coast, Queensland").value, "QLD")
         self.assertEqual(detect_state("3000").value, "VIC")
         self.assertIsNone(detect_state("Richmond").value)
-        self.assertIsNone(detect_state("Caulfield East, Victoria", "Based in NSW").value)
+        self.assertEqual(detect_state("Caulfield East, Victoria", "Based in NSW").value, "VIC")
 
     def test_state_abbreviations_require_uppercase_and_location_wins(self):
         self.assertIsNone(detect_state("You'll act as the main point of contact").value)

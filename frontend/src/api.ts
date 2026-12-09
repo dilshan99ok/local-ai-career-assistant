@@ -122,6 +122,7 @@ export function loadApplications(params: { search?: string; status?: string; sor
 }
 
 export function loadDashboardSummary(signal?: AbortSignal): Promise<DashboardSummary> { return jsonRequest<DashboardSummary>("/api/dashboard/summary", { signal }); }
+export function loadHealth(signal?: AbortSignal): Promise<{ status: string; version?: string }> { return jsonRequest<{ status: string; version?: string }>("/api/health", { signal }); }
 
 export function loadApplication(id: number): Promise<Application> { return jsonRequest<Application>(`/api/applications/${id}`); }
 

@@ -4,7 +4,7 @@ import sqlite3
 from pathlib import Path
 
 
-MIGRATION_VERSION = 11
+MIGRATION_VERSION = 12
 
 EXPECTED_COLUMNS = {
     "jobs": ("state_territory", "field", "arrangement_source", "field_source", "state_source"),
@@ -194,9 +194,19 @@ def ensure_v2_schema(database_path: Path) -> None:
             connection.execute("ALTER TABLE jobs ADD COLUMN field TEXT")
         if "state_territory" not in job_columns:
             connection.execute("ALTER TABLE jobs ADD COLUMN state_territory TEXT")
+            job_columns.add("state_territory")
         for name in ("arrangement_source", "field_source", "state_source"):
             if name not in job_columns:
                 connection.execute(f"ALTER TABLE jobs ADD COLUMN {name} TEXT CHECK({name} IN ('auto','user'))")
+        # Legacy copied-V1 schemas sometimes used `state` for the same value.
+        # Copy only into an empty canonical column; never overwrite user data.
+        legacy_state = next((name for name in ("state", "state_name", "state_region") if name in job_columns), None)
+        if legacy_state:
+            state_map = {"new south wales": "NSW", "victoria": "VIC", "queensland": "QLD", "western australia": "WA", "south australia": "SA", "tasmania": "TAS", "northern territory": "NT", "australian capital territory": "ACT", "nsw": "NSW", "vic": "VIC", "qld": "QLD", "wa": "WA", "sa": "SA", "tas": "TAS", "nt": "NT", "act": "ACT"}
+            for row_id, legacy in connection.execute(f"SELECT id, {legacy_state} FROM jobs WHERE state_territory IS NULL OR TRIM(state_territory) = ''"):
+                normalized = state_map.get(str(legacy or '').strip().casefold())
+                if normalized:
+                    connection.execute("UPDATE jobs SET state_territory=? WHERE id=? AND (state_territory IS NULL OR TRIM(state_territory)='')", (normalized, row_id))
         connection.execute(
             "INSERT OR IGNORE INTO v2_schema_migrations(version, applied_at) "
             "VALUES (?, CURRENT_TIMESTAMP)",

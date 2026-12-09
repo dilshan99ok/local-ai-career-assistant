@@ -164,3 +164,8 @@ Metadata execution audit: URL intake uses deterministic HTML/structured-data par
 - Requirements analysis now has a corpus evaluation handoff in [`docs/HANDOFF.md`](HANDOFF.md). The current corpus is incomplete and has no hand labels or holdouts; no Stage 1c work has begun.
 - Stage 2 Part 1 backend support and the initial Overview/Jobs/job-detail UI pass are implemented in the current working tree. Jobs supports paginated totals and manual field filtering; job detail exposes field/contact/state-conflict review. Frontend tests and build pass. Tailor CV contents and other out-of-scope workflows remain unchanged.
 - The Jobs table now includes contact, added date, fit and next follow-up columns. Contact and dates are sourced from V2 application records; unavailable values remain explicitly unavailable. API and frontend verification pass.
+
+## TASK STATE2
+
+- Added cache policy headers: API `no-store`, SPA HTML/client routes `no-cache`, and `/assets/` immutable caching. Production builds poll `/api/health` every 60 seconds and on focus, showing a non-blocking reload banner when the version changes.
+- Canonical job state is now read from `jobs.state_territory` across list/detail paths. Location evidence has priority over unrelated prose; description fallback is strict. Migration 12 backfills empty canonical state values from recognized legacy state columns without overwriting existing values.

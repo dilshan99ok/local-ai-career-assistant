@@ -5,6 +5,7 @@ import unittest
 import subprocess
 import re
 import time
+from unittest.mock import patch
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -146,6 +147,9 @@ class OpsServingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             dist = Path(directory) / "dist"
             dist.mkdir()
+            connection = sqlite3.connect(Path(directory) / "db.sqlite")
+            connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, raw_description TEXT, source_file TEXT)")
+            connection.commit(); connection.close()
             (dist / "index.html").write_text("<main>built</main>", encoding="utf-8")
             with self.make_client(dist) as client:
                 self.assertEqual(client.get("/api/health").status_code, 200)
@@ -158,6 +162,22 @@ class OpsServingTests(unittest.TestCase):
                 response = client.get("/")
                 self.assertEqual(response.status_code, 503)
                 self.assertEqual(response.json()["status"], "frontend_build_missing")
+
+    def test_cache_headers_distinguish_api_html_and_assets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dist = Path(directory) / "dist"
+            dist.mkdir()
+            (dist / "index.html").write_text("<html></html>", encoding="utf-8")
+            (dist / "assets").mkdir()
+            (dist / "assets" / "app.js").write_text("x", encoding="utf-8")
+            connection = sqlite3.connect(Path(directory) / "db.sqlite")
+            connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, raw_description TEXT, source_file TEXT)")
+            connection.commit(); connection.close()
+            with patch.dict(os.environ, {"AIJA_FRONTEND_DIST": str(dist)}):
+                with TestClient(create_app(Settings(Path(directory) / "db.sqlite", Path(directory) / "live.db"))) as client:
+                    self.assertEqual(client.get("/api/health").headers["cache-control"], "no-store")
+                    self.assertEqual(client.get("/").headers["cache-control"], "no-cache")
+                    self.assertIn("immutable", client.get("/assets/app.js").headers["cache-control"])
 
 
 if __name__ == "__main__":

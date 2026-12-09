@@ -719,7 +719,6 @@ class JobIntakeRepository:
                     status_expression = f"(SELECT a.{status_column} FROM applications a WHERE a.job_id=j.id ORDER BY a.id DESC LIMIT 1)"
             title = "job_title" if "job_title" in job_columns else "title"
             state_expr = "j.state_territory" if "state_territory" in job_columns else "NULL"
-            state_expr = f"COALESCE((SELECT json_extract(detail_overrides_json, '$.state_territory') FROM v2_job_analysis a WHERE a.job_id=j.id), {state_expr})"
             mode = "j.work_mode" if "work_mode" in job_columns else "NULL"
             field_expr = "j.field" if "field" in job_columns else "NULL"
             app_date = "(SELECT a.date_applied FROM v2_applications a WHERE a.job_id=j.id ORDER BY a.id DESC LIMIT 1)" if "v2_applications" in tables else "NULL"

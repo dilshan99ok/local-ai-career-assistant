@@ -45,13 +45,25 @@ def _postcode_state(text: str) -> set[str]:
 def detect_state(location_text: str | None, description_text: str | None = None) -> Detection:
     location = (location_text or "").strip()
     found = _states(location, location=True) | _postcode_state(location)
-    if location and len(found) == 1 and description_text:
-        description_states = _states(description_text) | _postcode_state(description_text if re.search(r"location|based in|work(?:place|ing)? in", description_text, re.I) else "")
-        if description_states and description_states != found:
-            return Detection(None, "low", "conflicting state evidence")
-    if not location:
+    # A usable location is the authoritative source. Job prose often mentions
+    # unrelated jurisdictions (for example in travel or coverage statements).
+    if location and len(found) == 1:
+        value = next(iter(found))
+        evidence = next((location[match.start():match.end()] for city in STATE_CITY_HINTS if (match := re.search(rf"\b{re.escape(city)}\b", location, re.I))), None)
+        if not evidence:
+            evidence = next((name for name in STATE_ORDER if re.search(rf"\b{re.escape(name)}\b", location, re.I)), None)
+        return Detection(value, "high", "explicit state or postcode", evidence=evidence or value)
+    if location and len(found) > 1:
+        return Detection(None, "low", "conflicting state evidence")
+    if not location or not found:
         description = description_text or ""
-        found = _states(description) | _postcode_state(description if re.search(r"location|based in|work(?:place|ing)? in", description, re.I) else "")
+        labelled = re.findall(r"(?:location|based in|work(?:place|ing)? in)\s*[:\-]?\s*([^\n.;]+)", description, re.I)
+        strict_text = "\n".join(labelled)
+        found = _states(strict_text) | _postcode_state(strict_text)
+        # A standalone uppercase abbreviation is only trusted beside a postal
+        # code or in a labelled location phrase, never in ordinary prose.
+        if not labelled:
+            found = _postcode_state(description)
     if len(found) == 1:
         evidence = next((location[match.start():match.end()] for city in STATE_CITY_HINTS if (match := re.search(rf"\b{re.escape(city)}\b", location, re.I))), None)
         if not evidence:

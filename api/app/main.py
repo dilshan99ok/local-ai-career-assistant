@@ -77,6 +77,17 @@ def create_app(
         version="0.1.0",
         lifespan=lifespan,
     )
+    @app.middleware("http")
+    async def cache_policy(request: Request, call_next):
+        response = await call_next(request)
+        path = request.url.path
+        if path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        elif path.startswith("/assets/"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            response.headers["Cache-Control"] = "no-cache"
+        return response
     configured_origins = settings.cors_origins if settings else ("http://localhost:5173",)
     app.add_middleware(
         CORSMiddleware,

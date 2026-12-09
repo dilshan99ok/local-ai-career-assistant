@@ -94,6 +94,12 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Every test subprocess must use a timeout and a non-interactive stdin configuration.
 - Test reports must list every failing or hanging test by its exact name; failures must not be described only as existing or unrelated.
 
+## TASK STATE2 — cache policy and canonical state
+
+- API responses are marked `no-store`; SPA HTML and client routes are `no-cache`; hashed `/assets/` files are immutable for one year. A production-only frontend poll checks `/api/health` on focus and every 60 seconds and shows a quiet reload banner when the version changes; it never reloads automatically.
+- State reads use only `jobs.state_territory`; analysis overrides are not a second source. A usable location wins over unrelated description mentions, while description fallback requires labelled location evidence or a postcode. Migration 12 copies legacy `state`/`state_name`/`state_region` values only into empty canonical state columns and never overwrites existing values.
+- Focused API checks cover location-priority detection and cache headers. Full frontend Vitest/build execution remains blocked in this OneDrive checkout by Vite's `node_modules/.vite-temp` EPERM; TypeScript checks pass. Browser screenshots remain outstanding: a stale-version banner after a mocked health-version change, a Melbourne import with empty state, and a job page after applying state.
+
 ## LAYOUT1 wide-screen polish
 
 - Shared page width now uses `--content-max`: dashboard pages expand from 1120px to 1320px, 1520px and 1680px at wider desktop breakpoints; job details and forms remain capped at 1320px and the Add job dialog remains 720px.

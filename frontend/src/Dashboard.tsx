@@ -36,6 +36,7 @@ import {
   formatApiError,
 } from "./api";
 import type { Application, Criterion, CvLibraryItem, DashboardAttention, DashboardSummary, DescriptionCorrection, JobAnalysis, JobDetail, JobIntake, JobListItem, ResearchWorkspace, StudioSnapshot, WorkRightsFinding } from "./types";
+import { VersionBanner } from "./VersionBanner";
 
 export function navigate(path: string) {
   if (!window.dispatchEvent(new Event("workspace-leave", { cancelable: true }))) return;
@@ -66,7 +67,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         return <a key={path} className="nav-link" href={path} aria-current={current === path || current.startsWith(path + "/") ? "page" : undefined}>{label}</a>;
       })}</nav>
     </header>
-    {children}
+    <VersionBanner />{children}
     <AddJobDialog initiallyOpen={window.location.pathname === "/jobs/new"}><AddJobFlow onSaved={() => undefined} onClose={() => undefined} onBusyChange={() => undefined} onDirtyChange={() => undefined} /></AddJobDialog>
   </>;
 }
