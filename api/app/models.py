@@ -290,6 +290,7 @@ class DetectedJobDetail(StrictModel):
     would_overwrite_user_value: bool
     evidence: str | None = None
     state_storage: Literal["available", "unavailable"] | None = None
+    status: Literal["change", "same", "none"] = "none"
 
 
 class JobDetailsProposal(StrictModel):
@@ -419,6 +420,7 @@ class JobIntake(StrictModel):
     failure_message: str | None
     title: str
     company: str
+    company_source: Literal["label", "about", "at", "none"] = "none"
     location: str
     raw_location: str = ""
     work_mode: str

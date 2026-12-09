@@ -19,6 +19,44 @@ from app.main import create_app
 
 
 class StructuredChecklistTests(unittest.TestCase):
+    def test_synthetic_header_shape_extracts_title_location_and_at_company(self):
+        text = "Senior Widget Engineer , Platform Team, Sydney\nSydney, NSW, AUS\nFull time\nPosted Mar 3, 2026\nID: 12345\nDescription\nAt Northwind, career progression is part of our culture. Northwind supports growth."
+        result = extract_job_details(text)
+        self.assertEqual((result["title"], result["location"], result["company"], result["company_source"]), ("Senior Widget Engineer", "Sydney, NSW", "Northwind", "at"))
+
+    def test_synthetic_labelled_company_wins_over_at_evidence(self):
+        result = extract_job_details("Widget Engineer\nCompany: Acme\nAt Other, build useful tools. Other supports teams.")
+        self.assertEqual((result["company"], result["company_source"]), ("Acme", "label"))
+
+    def test_synthetic_about_company_requires_repeated_whole_word(self):
+        result = extract_job_details("Widget Engineer\nAbout Acme Pty Ltd\nAcme Pty Ltd builds products. Acme Pty Ltd supports users.")
+        self.assertEqual((result["company"], result["company_source"]), ("Acme Pty Ltd", "about"))
+
+    def test_synthetic_single_company_mention_is_rejected(self):
+        self.assertEqual(extract_job_details("Widget Engineer\nAt Acme, build useful tools.")["company"], "")
+
+    def test_synthetic_stop_word_and_city_company_candidates_are_rejected(self):
+        self.assertEqual(extract_job_details("Widget Engineer\nAt Team, build useful tools. Team supports teams.")["company"], "")
+        self.assertEqual(extract_job_details("Widget Engineer\nAt Sydney, build useful tools. Sydney supports teams.")["company"], "")
+
+    def test_synthetic_missing_company_evidence_stays_empty(self):
+        self.assertEqual(extract_job_details("Widget Engineer\nBuild useful tools for customers.")["company_source"], "none")
+
+    def test_synthetic_title_ending_in_full_stop_is_not_used(self):
+        self.assertEqual(extract_job_details("Widget Engineer.\nBuild useful tools for customers.")["title"], "")
+
+    def test_synthetic_long_title_with_commas_and_brackets_is_accepted(self):
+        title = "Senior Widget Engineer, Platform (Core Services)"
+        self.assertEqual(extract_job_details(title + "\nBuild useful tools for customers.")["title"], title)
+
+    def test_synthetic_trailing_location_is_removed_from_title(self):
+        self.assertEqual(extract_job_details("Senior Widget Engineer, Sydney, NSW, AUS\nBuild useful tools.")["title"], "Senior Widget Engineer")
+
+    def test_synthetic_metadata_lines_are_ignored_for_title_and_arrangement(self):
+        result = extract_job_details("Widget Engineer\nFull time\nPosted Mar 3, 2026\nID: 12345\nBuild useful tools.")
+        self.assertEqual(result["title"], "Widget Engineer")
+        self.assertEqual(result["work_mode"], "")
+
     def test_import_keeps_raw_location_separate_from_clean_location(self):
         result = extract_job_details('<script type="application/ld+json">{"@type":"JobPosting","title":"Application Support Engineer","hiringOrganization":{"name":"Example employer"},"jobLocation":{"address":{"addressLocality":"Melbourne, Victoria, Australia 99 applicants"}},"description":"Support systems and users."}</script>')
         self.assertEqual(result["raw_location"], "Melbourne, Victoria, Australia 99 applicants")
@@ -31,9 +69,9 @@ class StructuredChecklistTests(unittest.TestCase):
 
     def test_hiring_sentence_metadata_without_model_call(self):
         with patch("httpx.post") as post:
-            result = extract_job_details("About Revizto\nWe’re looking for an IT Support Engineer to support our team.")
+            result = extract_job_details("About Northwind\nWe’re looking for an IT Support Engineer. Northwind supports our team and Northwind values clear service.")
         self.assertEqual(result["title"], "IT Support Engineer")
-        self.assertEqual(result["company"], "Revizto")
+        self.assertEqual(result["company"], "Northwind")
         self.assertEqual(result["location"], "")
         self.assertFalse(result["diagnostics"]["model_request"])
         post.assert_not_called()

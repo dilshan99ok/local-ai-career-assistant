@@ -398,6 +398,7 @@ def extract_job_details(content: str, source_url: str | None = None) -> dict[str
     parser = _JobHtmlParser()
     parser.feed(content)
     title = company = location = work_mode = ""
+    company_source = "none"
     raw_location = ""
     body_lines = _normalise_lines("".join(parser.text))
     scoped_lines = _normalise_lines("".join(parser.description_parts))
@@ -457,18 +458,25 @@ def extract_job_details(content: str, source_url: str | None = None) -> dict[str
         field = labels.get(key.strip().lower())
         if field and not values[field]:
             values[field] = clean_company(value) if field == "company" else clean_location(value) if field == "location" else value.strip()
+            if field == "company" and values[field]: company_source = "label"
     identity_source = "structured_or_dom" if values["title"] else "missing"
     if not values["title"] and not source_url:
-        first_line = next(iter(_normalise_lines(content)), "")
-        if first_line and not re.match(r"^(about|requirements?|qualifications?|responsibilities|skills|the role)\b", first_line, re.IGNORECASE) and len(first_line) <= 120 and not first_line.endswith(".") and len(first_line.split()) <= 12:
+        header_lines = _normalise_lines(content)
+        first_line = header_lines[0] if header_lines else ""
+        if " , " in first_line and len(first_line.split(" , ", 1)[0].split()) >= 2:
+            first_line = first_line.split(" , ", 1)[0].strip()
+        first_line = re.sub(r"\s+(?:,\s*)?(?:[A-Z][A-Za-z .'-]+,\s*)?(?:ACT|NSW|NT|QLD|SA|TAS|VIC|WA)\s*,?\s*(?:AUS|AU|NZ|USA|UK)?$", "", first_line).strip(" ,")
+        if first_line and not re.match(r"^(about|requirements?|qualifications?|responsibilities|skills|the role|description|job description)\b", first_line, re.IGNORECASE) and len(first_line) <= 160 and not first_line.endswith(".") and len(first_line.split()) <= 25:
             values["title"] = first_line
             identity_source = "first_line_guess"
-    if not values["location"]:
-        for line in _normalise_lines(content):
+    if not values["location"] and not source_url:
+        header_lines = _normalise_lines(content)
+        for line in header_lines[:12]:
             match = re.match(r"(?:location|based in)\s*:\s*(.+)$", line, re.IGNORECASE)
-            if match:
-                raw_location = match.group(1).strip()
-                values["location"] = clean_location(raw_location)
+            candidate = match.group(1).strip() if match else line
+            if match or re.search(r"\b(?:ACT|NSW|NT|QLD|SA|TAS|VIC|WA)\b.*\b(?:AUS|AU|NZ|USA|UK)\b|\b(?:ACT|NSW|NT|QLD|SA|TAS|VIC|WA)\b$", candidate):
+                raw_location = candidate
+                values["location"] = clean_location(re.sub(r",\s*(?:AUS|AU|NZ|USA|UK)\s*$", "", raw_location, flags=re.IGNORECASE))
                 break
     if not raw_location:
         raw_location = location
@@ -481,11 +489,22 @@ def extract_job_details(content: str, source_url: str | None = None) -> dict[str
         if len(titles) == 1:
             values["title"] = titles.pop()
             identity_source = "explicit_hiring_sentence"
-    if not values["company"]:
+    if not values["company"] and not source_url:
         names = {match.strip() for match in re.findall(r"(?m)^About ([A-Z][^\n.!?]{1,100})$", description)}
         names -= {"Us", "The Role", "The Job", "You"}
         if len(names) == 1:
-            values["company"] = clean_company(names.pop())
+            candidate = clean_company(names.pop())
+            if candidate and len(candidate.split()) <= 4 and len(re.findall(rf"\b{re.escape(candidate)}\b", content)) >= 2:
+                values["company"] = candidate
+                company_source = "about"
+    if not values["company"] and not source_url:
+        candidates = re.findall(r"\b(?:At|Join)\s+([A-Z][A-Za-z&.-]*(?:\s+[A-Z][A-Za-z&.-]*){0,3})", description[:1500])
+        counts = [(candidate, len(re.findall(rf"\b{re.escape(candidate)}\b", content))) for candidate in candidates]
+        generic = {"The", "Our", "Your", "We", "Team", "Company", "Role", "Position", "Opportunity", "Client", "Business", "Organisation", "Department", "Us", "You", "This", "Sydney", "Melbourne", "Brisbane", "Perth", "Adelaide"}
+        counts = [(candidate, count) for candidate, count in counts if candidate not in generic and count >= 2 and clean_company(candidate)]
+        if counts:
+            values["company"] = max(counts, key=lambda item: item[1])[0]
+            company_source = "at"
     logging.getLogger(__name__).info("intake_metadata method=deterministic model_request=false identity_source=%s title_present=%s company_present=%s",
                                      identity_source, bool(values["title"]), bool(values["company"]))
     return {
@@ -493,6 +512,7 @@ def extract_job_details(content: str, source_url: str | None = None) -> dict[str
         "diagnostics": {"method": "deterministic", "model_request": False, "identity_source": identity_source},
         "raw_description": description,
         "raw_location": raw_location,
+        "company_source": company_source,
         "work_mode_source": "auto" if tagged_arrangement else "",
         "work_mode_evidence": "workplace type tag" if tagged_arrangement else "",
         "source_url": source_url or "",
@@ -520,7 +540,7 @@ class JobIntakeRepository:
             source_text=row["source_text"], fetch_state=row["fetch_state"],
             analysis_state=row["analysis_state"], failure_code=row["failure_code"],
             failure_message=row["failure_message"], title=details.get("title", ""),
-            company=details.get("company", ""), location=details.get("location", ""), raw_location=details.get("raw_location", details.get("location", "")),
+            company=details.get("company", ""), company_source=details.get("company_source", "none"), location=details.get("location", ""), raw_location=details.get("raw_location", details.get("location", "")),
             state_territory=details.get("state_territory", ""), work_mode=details.get("work_mode", ""), work_mode_source=details.get("work_mode_source", ""), work_mode_evidence=details.get("work_mode_evidence", ""), field=details.get("field", ""), raw_description=details.get("raw_description", ""),
             description_quality=details.get("description_quality", "raw"),
             description_reviewed=bool(details.get("description_reviewed", False)),
@@ -599,7 +619,7 @@ class JobIntakeRepository:
             raise IntakeError("INTAKE_CONFIRMED", "This job intake has already been saved.", status_code=409)
         data = payload.model_dump(exclude_unset=True)
         details = {
-            "title": intake.title, "company": intake.company, "location": intake.location, "raw_location": intake.raw_location,
+            "title": intake.title, "company": intake.company, "company_source": intake.company_source, "location": intake.location, "raw_location": intake.raw_location,
             "state_territory": intake.state_territory, "work_mode": intake.work_mode, "field": intake.field, "raw_description": intake.raw_description,
             "source_url": intake.source_url or "",
             "description_quality": intake.description_quality,
@@ -802,9 +822,9 @@ class JobIntakeRepository:
             proposed = proposal.value if proposal.value not in {"Unknown", ""} else None
             changed = proposed is not None and proposed != current
             effective_source = source or ("user" if current is not None else None)
-            detections[key] = {"current": current, "current_source": effective_source, "proposed": proposed, "reason": proposal.reason, "method": proposal.method, "confidence": proposal.confidence, "will_change": changed, "would_overwrite_user_value": bool(effective_source == "user" and changed), "evidence": proposal.evidence[:60] if changed and proposal.evidence else None}
+            detections[key] = {"current": current, "current_source": effective_source, "proposed": proposed, "reason": proposal.reason, "method": proposal.method, "confidence": proposal.confidence, "will_change": changed, "would_overwrite_user_value": bool(effective_source == "user" and changed), "evidence": proposal.evidence[:60] if changed and proposal.evidence else None, "status": "change" if changed else ("same" if proposed is not None else "none")}
             if key == "state_territory": detections[key]["state_storage"] = state_storage
-        detections["location"] = {"current": job.location, "current_source": None, "proposed": cleaned_location if location_changed else None, "reason": "Removed posting noise" if location_changed else "No clear evidence", "method": "rules", "confidence": "high" if location_changed else "low", "will_change": location_changed, "would_overwrite_user_value": False, "evidence": removed_location_noise[:60] if location_changed else None}
+        detections["location"] = {"current": job.location, "current_source": None, "proposed": cleaned_location if location_changed else None, "reason": "Removed posting noise" if location_changed else "No clear evidence", "method": "rules", "confidence": "high" if location_changed else "low", "will_change": location_changed, "would_overwrite_user_value": False, "evidence": removed_location_noise[:60] if location_changed else None, "status": "change" if location_changed else "none"}
         return {"state_territory": detections["state_territory"], "work_mode": detections["work_mode"], "field": detections["field"], "location": detections["location"], "proposed_state_territory": state.value, "proposed_work_mode": arrangement.value, "proposed_field": field.value}
 
     def apply_detected_details(self, job_id: int, payload: ApplyDetectedDetails) -> JobDetail:

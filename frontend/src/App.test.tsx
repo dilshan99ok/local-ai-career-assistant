@@ -244,7 +244,7 @@ describe("jobs and Add Job journey", () => {
     fireEvent.change(screen.getByRole("textbox", { name: /Job URL/ }), { target: { value: intake.source_url } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Check before saving" })).toBeInTheDocument();
-    expect(screen.getByRole("combobox", {name: "State or territory"})).toHaveDisplayValue("Not specified");
+    expect(screen.getByRole("combobox", {name: "State or territory"})).toHaveDisplayValue("Not set");
     expect(screen.getByDisplayValue("Network Support Officer")).toBeInTheDocument();
     expect(requests.some((request) => request.url === "/api/job-intakes/9/confirm")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Confirm and save job" }));

@@ -2,6 +2,8 @@
 
 ## Implemented
 
+- Form1 adds shared form-control styling, explicit detected-detail statuses and separate reason/evidence lines, plus conservative pasted-description header extraction for title, location and company evidence. Empty state values use `Not set`, and synthetic/API/frontend coverage is current.
+
 - Overview is now a job-search home page with linked saved-job, active-application, interview and due-follow-up metrics, prioritized follow-up actions, an application pipeline, and recent jobs/applications. It uses the configured `Australia/Sydney` timezone by default, treats due dates lexically as local calendar dates, and labels the due date as `Follow up today` before switching to `Overdue` on the next local day. New V2 applications receive a generated reminder five business days after the submitted date, excluding the submission day and weekends. Existing reminder dates remain unchanged because their generation source cannot be proven from legacy records.
 
 - Jobs now renders saved jobs in a keyboard-accessible, responsive table with combined location/state, arrangement, status chips, result counts, and existing filter/scroll persistence. Shared light-theme tokens use a neutral page surface, white cards, readable dark text, restrained teal accents, and a centered 1120px content width.

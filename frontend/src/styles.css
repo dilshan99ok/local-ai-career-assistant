@@ -224,9 +224,14 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .method-tabs button { border: 0; border-radius: 8px; padding: 11px; color: var(--muted); background: transparent; cursor: pointer; font-weight: 760; }
 .method-tabs button.active { color: #07110f; background: var(--accent); }
 .job-form { display: grid; gap: 18px; }
-.job-form label { display: grid; gap: 7px; font-weight: 740; }
-.job-form input, .job-form textarea { width: 100%; border: 1px solid var(--border); border-radius: 10px; padding: 11px 12px; color: #172525; background: #ffffff; line-height: 1.45; }
-.job-form textarea { resize: vertical; min-height: 150px; }
+.job-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: #1f2937; }
+.form-control, .job-form input, .job-form select, .job-form textarea, .recruiter-form input, .application-card__form select, .application-card__form textarea, .list-controls input, .list-controls select, .analysis-row select { box-sizing: border-box; width: 100%; min-height: 44px; border: 1px solid #cfd6db; border-radius: 10px; padding: 0 12px; color: #1f2937; background: #fff; font-size: 14px; font-weight: 500; }
+.form-control:focus-visible, .job-form input:focus-visible, .job-form select:focus-visible, .job-form textarea:focus-visible, .recruiter-form input:focus-visible, .application-card__form select:focus-visible, .application-card__form textarea:focus-visible, .list-controls input:focus-visible, .list-controls select:focus-visible { outline: 2px solid #0f766e; outline-offset: 1px; }
+.form-control:disabled, input:disabled, select:disabled, textarea:disabled { background: #f6f8f9; color: #5b6573; }
+.form-control--missing { border-color: #b45309; }
+.required-note { width: 100%; color: #5b6573; font-size: 12px; font-weight: 500; }
+.job-form textarea, .application-card__form textarea { resize: vertical; min-height: 120px; padding-top: 10px; padding-bottom: 10px; font-weight: 400; line-height: 1.5; }
+.job-form input::placeholder, .job-form textarea::placeholder, .list-controls input::placeholder { color: #5b6573; }
 .optional-contact { margin: 0; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: #FAFBFC; }
 .optional-contact legend { padding: 0 6px; font-weight: 750; }
 .optional-contact legend span { color: var(--muted); font-size: .85rem; font-weight: 500; }
@@ -255,10 +260,16 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .auto-label { color: var(--muted); font-size: .72rem; font-weight: 700; letter-spacing: .04em; margin-left: 6px; text-transform: uppercase; }
 .detection-preview { grid-column: 1 / -1; margin-top: 18px; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: #FAFBFC; }
 .detection-preview h3 { margin: 0; }
-.detection-row { display: grid; grid-template-columns: minmax(150px, 1.1fr) minmax(140px, 1fr) minmax(180px, 1.2fr) minmax(190px, 1.5fr); gap: 10px; align-items: start; padding: 10px 0; border-top: 1px solid var(--border); font-size: .86rem; }
+.detection-head, .detection-row { display: grid; grid-template-columns: 170px minmax(0,1fr) minmax(0,1fr) 140px; gap: 12px; align-items: center; }
+.detection-head { color: var(--muted); font-size: .75rem; font-weight: 700; text-transform: uppercase; padding: 12px 0 8px; border-top: 1px solid var(--border); }
+.detection-row { padding: 12px 0 6px; font-size: .86rem; }
 .detection-row > span { min-width: 0; overflow-wrap: anywhere; }
-.detection-row:first-of-type { margin-top: 12px; }
-.detection-row label { display: flex; align-items: center; gap: 7px; font-weight: 700; }
+.detection-row label { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.detection-detail { grid-column: 2 / -1; color: #5b6573; font-size: 12px; padding: 0 0 10px; overflow-wrap: anywhere; }
+.detection-item { border-top: 1px solid var(--border); }
+.detection-status--will-change { color: #0f766e; }
+.detection-status--low-confidence, .detection-status--you-set-this { color: #b45309; }
+.detection-status--no-change, .detection-status--no-suggestion { color: #5b6573; }
 .recruiter-card { margin-top: 18px; }
 .recruiter-card p { line-height: 1.55; }
 .recruiter-form { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 14px; }
@@ -290,7 +301,8 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .list-controls input { flex: 1 1 auto; min-width: 220px; }
 .list-controls select { flex: 0 1 140px; width: 140px; min-width: 0; max-width: 150px; }
 .list-controls select.jobs-filter--arrangement { flex-basis: 175px; width: 175px; max-width: 175px; }
-.list-controls input, .list-controls select { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; color: #172525; background: #ffffff; }
+.list-controls input, .list-controls select { min-height: 40px; }
+.list-controls select, .job-form select, .application-card__form select { appearance: none; padding-right: 36px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='%235b6573' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
 .application-list { display: grid; gap: 10px; }
 .application-row { position: relative; display: grid; grid-template-columns: minmax(220px,1.2fr) auto minmax(170px,.9fr) minmax(230px,1.1fr); gap: 18px; align-items: start; padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: #FFFFFF; cursor: pointer; }
 .application-row:hover { background: #F0FDFA; }
@@ -351,7 +363,9 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
   .job-row__meta { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; flex-wrap: wrap; }
   .job-row__arrow { grid-column: 2; grid-row: 1; }
   .review-grid { grid-template-columns: 1fr; }
+  .detection-head { display: none; }
   .detection-row, .recruiter-form { grid-template-columns: 1fr; }
+  .detection-detail { grid-column: auto; }
   .full-width { grid-column: auto; }
   .form-card { padding: 20px 16px; }
   .detail-grid { grid-template-columns: 1fr 1fr; }

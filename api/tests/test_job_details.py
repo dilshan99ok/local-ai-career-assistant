@@ -318,7 +318,7 @@ class JobDetailDetectionTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 payload = response.json()
                 for field in ("state_territory", "work_mode", "field", "location"):
-                    expected = {"current", "current_source", "proposed", "reason", "method", "confidence", "will_change", "would_overwrite_user_value", "evidence", "state_storage"}
+                    expected = {"current", "current_source", "proposed", "reason", "method", "confidence", "will_change", "would_overwrite_user_value", "evidence", "state_storage", "status"}
                     self.assertEqual(set(payload[field]), expected)
                     self.assertIsInstance(payload[field]["will_change"], bool)
                     self.assertIsInstance(payload[field]["would_overwrite_user_value"], bool)

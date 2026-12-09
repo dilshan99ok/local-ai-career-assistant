@@ -149,7 +149,7 @@ export type JobDetail = JobListItem & {
 };
 
 export type JobDetailsOptions = { work_arrangements: string[]; fields: string[]; states: string[] };
-export type DetectedJobDetail = { current: string | null; current_source: "auto" | "user" | null; proposed: string | null; reason: string; method: "rules" | "model"; confidence: "high" | "medium" | "low"; will_change: boolean; would_overwrite_user_value: boolean; evidence?: string | null; state_storage?: "available" | "unavailable" | null };
+export type DetectedJobDetail = { current: string | null; current_source: "auto" | "user" | null; proposed: string | null; reason: string; method: "rules" | "model"; confidence: "high" | "medium" | "low"; will_change: boolean; would_overwrite_user_value: boolean; evidence?: string | null; state_storage?: "available" | "unavailable" | null; status?: "change" | "same" | "none" };
 
 export type Criterion = {
   id: string;
@@ -204,6 +204,7 @@ export type JobIntake = {
   failure_message: string | null;
   title: string;
   company: string;
+  company_source?: "label" | "about" | "at" | "none";
   location: string;
   raw_location?: string;
   work_mode: string;

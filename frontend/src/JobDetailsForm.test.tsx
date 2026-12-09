@@ -9,9 +9,9 @@ afterEach(cleanup);
 
 describe("JobDetailsForm", () => {
   it("uses selects restricted to the allowed values and shows the Auto label", () => {
-    render(<JobDetailsForm values={values} options={options} sources={{ state_territory: "auto", work_mode: "auto", field: "auto" }} {...handlers()} />);
+    render(<JobDetailsForm values={{ ...values, state_territory: "VIC" }} options={options} sources={{ state_territory: "auto", work_mode: "auto", field: "auto" }} {...handlers()} />);
     const selects = screen.getAllByRole("combobox");
-    expect(selects[0]).toHaveValue("");
+    expect(selects[0]).toHaveValue("VIC");
     expect(selects[1]).toHaveValue("Unknown");
     expect(selects[2]).toHaveValue("");
     expect(screen.getAllByText("Auto")).toHaveLength(1);
@@ -41,7 +41,7 @@ describe("JobDetailsForm", () => {
     expect(boxes[1]).toBeChecked();
     expect(boxes[2]).toBeDisabled();
     expect(screen.getByText(/You set this/)).toBeInTheDocument();
-    expect(screen.getByText("No suggestion")).toBeInTheDocument();
+    expect(screen.getByText("No change")).toBeInTheDocument();
   });
 
   it("sends only checked fields and overwrite true only for a checked user row", () => {
@@ -145,6 +145,19 @@ describe("JobDetailsForm", () => {
   it("shows No change when a proposal equals the stored value", () => {
     const proposal = { location: { current: "Melbourne", proposed: "Melbourne", reason: "same", confidence: "high", will_change: false }, state_territory: { current: "VIC", proposed: "VIC", reason: "same", confidence: "high", will_change: false }, work_mode: { current: "Unknown", proposed: "Unknown", reason: "same", confidence: "high", will_change: false }, field: { current: "Cloud", proposed: "Cloud", reason: "same", confidence: "high", will_change: false } } as any;
     render(<JobDetailsForm values={values} options={options} proposal={proposal} {...handlers()} />);
-    expect(screen.getAllByText("No suggestion")).toHaveLength(4);
+    expect(screen.getAllByText("No change")).toHaveLength(4);
+  });
+
+  it("keeps proposed values separate from status and reason", () => {
+    const proposal = { location: { current: "Melbourne 99 applicants", proposed: "Melbourne", evidence: "99 applicants", reason: "Removed posting noise", confidence: "high", will_change: true, status: "change", would_overwrite_user_value: false }, state_territory: { current: "VIC", proposed: "VIC", reason: "explicit state", confidence: "high", status: "same", will_change: false, would_overwrite_user_value: false }, work_mode: { current: "Unknown", proposed: null, reason: "No unambiguous arrangement evidence", confidence: "low", status: "none", will_change: false, would_overwrite_user_value: false }, field: { current: null, proposed: null, reason: "Model not configured", confidence: "low", status: "none", will_change: false, would_overwrite_user_value: false } } as any;
+    render(<JobDetailsForm values={values} options={options} proposal={proposal} {...handlers()} />);
+    expect(screen.getByText("Will change")).toBeInTheDocument();
+    expect(screen.getByText("Matches the saved value (explicit state)")).toBeInTheDocument();
+    expect(screen.getAllByText("No suggestion")).toHaveLength(2);
+  });
+
+  it("applies the shared control class to all edit fields", () => {
+    const { container } = render(<JobDetailsForm values={values} options={options} {...handlers()} />);
+    expect(container.querySelectorAll("input.form-control, select.form-control")).toHaveLength(6);
   });
 });

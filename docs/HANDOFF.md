@@ -362,3 +362,10 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Detect details now includes Location and uses `No suggestion` when no proposal exists; location proposals can be applied through the normal job update path. Placeholder company names are blanked and the Add job review shows a required-field message when title or company is missing.
 - Synthetic coverage includes location noise and empty values, placeholder companies, bounded pasted title/location guesses, HTML/list boundaries, and workplace tags. Full API and frontend/build verification is recorded with the task commit.
 
+## TASK FORM1 — Form controls and detected-details clarity
+
+- Form controls now share the same compact border, height, focus, disabled and select-chevron treatment across job forms and toolbar filters. State empty values display as `Not set`.
+- The detected-details preview now separates Field, Current, Proposed and Status, with the reason/evidence on its own muted second line. API rows include backward-compatible `status` values: `change`, `same`, or `none`.
+- Pasted extraction has bounded header parsing for title/location, raw-versus-clean location, evidence-based company sources, metadata-line filtering, and placeholder rejection. Synthetic coverage uses invented names only.
+- Verification: API suite 138 passed; frontend suite 102 passed; production build passed. Failing or hanging tests: none.
+
