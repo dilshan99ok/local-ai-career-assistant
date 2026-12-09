@@ -19,6 +19,16 @@ from app.main import create_app
 
 
 class StructuredChecklistTests(unittest.TestCase):
+    def test_import_keeps_raw_location_separate_from_clean_location(self):
+        result = extract_job_details('<script type="application/ld+json">{"@type":"JobPosting","title":"Application Support Engineer","hiringOrganization":{"name":"Example employer"},"jobLocation":{"address":{"addressLocality":"Melbourne, Victoria, Australia 99 applicants"}},"description":"Support systems and users."}</script>')
+        self.assertEqual(result["raw_location"], "Melbourne, Victoria, Australia 99 applicants")
+        self.assertEqual(result["location"], "Melbourne, Victoria, Australia")
+
+    def test_import_placeholder_company_is_empty_for_review_hint(self):
+        for company in ("Our Client", "Confidential", "A leading company"):
+            result = extract_job_details(f"Support Engineer\nCompany: {company}\nLocation: Melbourne")
+            self.assertEqual(result["company"], "")
+
     def test_hiring_sentence_metadata_without_model_call(self):
         with patch("httpx.post") as post:
             result = extract_job_details("About Revizto\nWe’re looking for an IT Support Engineer to support our team.")
