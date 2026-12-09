@@ -317,11 +317,62 @@ class JobDetailDetectionTests(unittest.TestCase):
                 response = client.post("/api/jobs/1/detect-details")
                 self.assertEqual(response.status_code, 200)
                 payload = response.json()
-                for field in ("state_territory", "work_mode", "field"):
+                for field in ("state_territory", "work_mode", "field", "location"):
                     expected = {"current", "current_source", "proposed", "reason", "method", "confidence", "will_change", "would_overwrite_user_value", "evidence", "state_storage"}
                     self.assertEqual(set(payload[field]), expected)
                     self.assertIsInstance(payload[field]["will_change"], bool)
                     self.assertIsInstance(payload[field]["would_overwrite_user_value"], bool)
+
+    def test_detect_location_noise_proposes_clean_value_and_capped_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "v2.db"
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, state_territory TEXT, work_mode TEXT, raw_description TEXT, source_url TEXT, created_at TEXT)")
+            connection.execute("INSERT INTO jobs VALUES (1, 'Role', 'Company', 'Melbourne, Victoria, Australia 99 applicants', 'VIC', NULL, 'Support', NULL, '2026-01-01')")
+            connection.commit(); connection.close()
+            with TestClient(create_app(Settings(path, Path(directory) / "live.db"))) as client:
+                item = client.post("/api/jobs/1/detect-details").json()["location"]
+                self.assertEqual(item["proposed"], "Melbourne, Victoria, Australia")
+                self.assertEqual(item["evidence"], "99 applicants")
+                self.assertLessEqual(len(item["evidence"]), 60)
+                self.assertTrue(item["will_change"])
+                self.assertEqual(item["reason"], "Removed posting noise")
+
+    def test_detect_clean_location_has_no_suggestion_or_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "v2.db"
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, state_territory TEXT, work_mode TEXT, raw_description TEXT, source_url TEXT, created_at TEXT)")
+            connection.execute("INSERT INTO jobs VALUES (1, 'Role', 'Company', 'Melbourne VIC', 'VIC', NULL, 'Support', NULL, '2026-01-01')")
+            connection.commit(); connection.close()
+            with TestClient(create_app(Settings(path, Path(directory) / "live.db"))) as client:
+                item = client.post("/api/jobs/1/detect-details").json()["location"]
+                self.assertIsNone(item["proposed"]); self.assertIsNone(item["evidence"]); self.assertFalse(item["will_change"])
+
+    def test_apply_location_only_preserves_other_job_details(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "v2.db"
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, state_territory TEXT, work_mode TEXT, field TEXT, raw_description TEXT, source_url TEXT, created_at TEXT)")
+            connection.execute("INSERT INTO jobs VALUES (1, 'Role', 'Company', 'Melbourne, Victoria 99 applicants', 'VIC', 'Hybrid', 'Cloud', 'Support', NULL, '2026-01-01')")
+            connection.commit(); connection.close()
+            with TestClient(create_app(Settings(path, Path(directory) / "live.db"))) as client:
+                response = client.post("/api/jobs/1/apply-detected-details", json={"fields": ["location"]})
+                self.assertEqual(response.status_code, 200)
+                saved = response.json()
+                self.assertEqual(saved["location"], "Melbourne, Victoria")
+                self.assertEqual((saved["state_territory"], saved["work_mode"], saved["field"]), ("VIC", "Hybrid", "Cloud"))
+
+    def test_clean_location_does_not_infer_a_different_city_as_noise(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "v2.db"
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, state_territory TEXT, work_mode TEXT, raw_description TEXT, source_url TEXT, created_at TEXT)")
+            connection.execute("INSERT INTO jobs VALUES (1, 'Role', 'Company', 'Sydney NSW', 'NSW', NULL, 'Melbourne role', NULL, '2026-01-01')")
+            connection.commit(); connection.close()
+            with TestClient(create_app(Settings(path, Path(directory) / "live.db"))) as client:
+                item = client.post("/api/jobs/1/detect-details").json()["location"]
+                self.assertIsNone(item["proposed"]); self.assertFalse(item["will_change"])
 
     def test_job_details_options_route_is_the_frontend_source_of_truth(self):
         with tempfile.TemporaryDirectory() as directory:

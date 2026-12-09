@@ -127,4 +127,24 @@ describe("JobDetailsForm", () => {
     render(<JobDetailsForm values={values} options={options} {...handlers()} onCancel={vi.fn()} />);
     expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(1);
   });
+
+  it("checks a location row by default only for a noise-only change", () => {
+    const proposal = { location: { current: "Melbourne 99 applicants", proposed: "Melbourne", evidence: "99 applicants", reason: "Removed posting noise", confidence: "high", will_change: true, would_overwrite_user_value: false }, state_territory: { current: "VIC", proposed: null, reason: "none", confidence: "low", will_change: false }, work_mode: { current: "Unknown", proposed: null, reason: "none", confidence: "low", will_change: false }, field: { current: null, proposed: null, reason: "none", confidence: "low", will_change: false } } as any;
+    render(<JobDetailsForm values={values} options={options} proposal={proposal} {...handlers()} />);
+    expect(screen.getAllByRole("checkbox")[0]).toBeChecked();
+  });
+
+  it("shows No suggestion and a reason for every unchanged detected row", () => {
+    const item = { current: "VIC", proposed: null, reason: "No clear evidence", confidence: "low", will_change: false, would_overwrite_user_value: false };
+    const proposal = { location: item, state_territory: item, work_mode: { ...item, current: "Unknown" }, field: item } as any;
+    render(<JobDetailsForm values={values} options={options} proposal={proposal} {...handlers()} />);
+    expect(screen.getAllByText("No suggestion")).toHaveLength(4);
+    expect(screen.queryByText("No change")).not.toBeInTheDocument();
+  });
+
+  it("shows No change when a proposal equals the stored value", () => {
+    const proposal = { location: { current: "Melbourne", proposed: "Melbourne", reason: "same", confidence: "high", will_change: false }, state_territory: { current: "VIC", proposed: "VIC", reason: "same", confidence: "high", will_change: false }, work_mode: { current: "Unknown", proposed: "Unknown", reason: "same", confidence: "high", will_change: false }, field: { current: "Cloud", proposed: "Cloud", reason: "same", confidence: "high", will_change: false } } as any;
+    render(<JobDetailsForm values={values} options={options} proposal={proposal} {...handlers()} />);
+    expect(screen.getAllByText("No suggestion")).toHaveLength(4);
+  });
 });

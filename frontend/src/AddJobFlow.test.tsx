@@ -131,4 +131,41 @@ describe("Add job dialog workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close add job" }));
     expect(window.location.pathname).toBe("/jobs");
   });
+
+  it("shows the company-not-found hint and disables confirmation for a placeholder company", async () => {
+    mocked.analyseJobIntake.mockResolvedValueOnce({ ...intake, company: "" } as any);
+    renderDialog();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "https://example.test/job" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Check before saving" });
+    expect(screen.getByText("Company not found. Please enter it.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirm and save job" })).toBeDisabled();
+  });
+
+  it("disables confirmation for a missing title and both required fields, then enables it when filled", async () => {
+    mocked.analyseJobIntake.mockResolvedValueOnce({ ...intake, title: "", company: "" } as any);
+    renderDialog();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "https://example.test/job" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Check before saving" });
+    expect(screen.getByText("Missing required fields: Job title, Company")).toBeInTheDocument();
+    const save = screen.getByRole("button", { name: "Confirm and save job" });
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByRole("textbox", { name: "Job title" }), { target: { value: "Support Engineer" } });
+    fireEvent.change(screen.getAllByRole("textbox")[1], { target: { value: "Example Co" } });
+    expect(screen.queryByText("Company not found. Please enter it.")).not.toBeInTheDocument();
+    expect(save).not.toBeDisabled();
+  });
+
+  it("clears the placeholder hint when the company is typed", async () => {
+    mocked.analyseJobIntake.mockResolvedValueOnce({ ...intake, company: "", title: "Support Engineer" } as any);
+    renderDialog();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "https://example.test/job" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Check before saving" });
+    expect(screen.getByText("Company not found. Please enter it.")).toBeInTheDocument();
+    fireEvent.change(screen.getAllByRole("textbox")[1], { target: { value: "Example Co" } });
+    expect(screen.queryByText("Company not found. Please enter it.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirm and save job" })).not.toBeDisabled();
+  });
 });
