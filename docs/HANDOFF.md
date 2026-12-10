@@ -405,3 +405,24 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Verification: API suite 148 passed; frontend suite 114 passed across 12 files; `npm run build` passed. Failing or hanging tests: none.
 - Open item: Optional model fallback for pasted descriptions (title, company, location) is not implemented.
 
+## TASK CVLIB1-fix2 — remaining Part A gaps
+
+The CV pool migration adds `selected_content_hash` to `v2_cv_recommendations` and creates a partial unique index for active primaries by category. Existing duplicate primaries are reduced to the most recently updated row before the index is created; the migration is additive and idempotent. Replacement keeps the five-version limit, but retains an evicted version when a recommendation references its content hash. Versioned downloads accept `?version=`.
+
+Route contract (example values are placeholders, not real CV data):
+
+| Method and path | Request fields | Example response |
+|---|---|---|
+| `POST /api/cvs` | multipart `file`, `label`, optional `category`, optional `make_primary` | `{ "id": 12, "label": "<label>", "category": "Cloud", "is_primary": true, "status": "active" }` |
+| `PUT /api/cvs/{id}/file` | multipart `file` | `{ "id": 12, "version": 2, "content_hash": "<hash>" }` |
+| `GET /api/cvs/{id}/download?version=2` | path id, optional version | binary document response; the storage path is not exposed |
+| `GET /api/cvs/pool` | none | `{ "categories": [{ "category": "Cloud", "job_count": 2, "active_cv_count": 1, "primary_cv": { "id": 12, "label": "<label>" } }] }` |
+| `GET /api/cvs/{id}` | path id | `{ "id": 12, "label": "<label>", "category": "Cloud", "versions": 2 }` |
+| `GET /api/cvs/{id}/preview` | optional `hide_contact` | `{ "id": 12, "text": "<masked preview>" }` |
+| `PATCH /api/cvs/{id}` | any of `label`, `category`, `status`, `is_primary` | `{ "id": 12, "category": "Cloud", "status": "active", "is_primary": true }` |
+| `DELETE /api/cvs/{id}` | path id | `{ "deleted": true }` |
+
+Job detail includes `default_cv` only when the job has a non-empty exact `field`, no recommendation row exists for that job, and an active primary exists for that category. The value is otherwise `null`.
+
+Validation rejects encrypted archives, empty documents, macro-enabled `.docm`/`vbaProject.bin`, and documents whose summed uncompressed ZIP entries exceed 25 MB before extraction. Preview masking covers emails, common Australian phone forms, profile URLs and ordinary street-address lines; known gaps include unusual international phone/address formats and context-dependent numeric strings. The privacy tests assert that labels, filenames, source names, CV text and contact data are not emitted in logs.
+

@@ -192,7 +192,12 @@ class CvLibraryRepository:
             connection.execute("INSERT INTO v2_cv_versions(cv_id, version, content_hash, size_bytes, file_path, created_at) VALUES(?,?,?,?,?,?)", (cv_id, version, info["content_hash"], len(data), str(file_path), now))
             old = connection.execute("SELECT id, file_path FROM v2_cv_versions WHERE cv_id=? ORDER BY version DESC", (cv_id,)).fetchall()
             for item in old[5:]:
-                connection.execute("DELETE FROM v2_cv_versions WHERE id=?", (item[0],))
+                version_hash = connection.execute("SELECT content_hash FROM v2_cv_versions WHERE id=?", (item[0],)).fetchone()[0]
+                referenced = connection.execute("SELECT 1 FROM v2_cv_recommendations WHERE selected_content_hash=? LIMIT 1", (version_hash,)).fetchone()
+                if not referenced:
+                    connection.execute("DELETE FROM v2_cv_versions WHERE id=?", (item[0],))
+                    try: Path(item[1]).unlink(missing_ok=True)
+                    except OSError: logger.warning("cv file cleanup failed cv_id=%s", cv_id)
             connection.commit()
         self._log("replace", cv_id, len(data), "stored")
         return self.detail(cv_id)
@@ -213,7 +218,7 @@ class CvLibraryRepository:
         if hide_contact:
             text = re.sub(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", "[email hidden]", text)
             text = re.sub(r"(?i)https?://(?:www\.)?(?:linkedin\.com/in|github\.com)/[^\s]+", "[profile link hidden]", text)
-            text = re.sub(r"(?<!\d)(?:\+?61\s*\(?0?\)?\s*4\d{2}[ .-]?\d{3}[ .-]?\d{3}|\(?0[2-9]\)?[ .-]?\d{4}[ .-]?\d{4}|\+?1\s*\(\d{3}\)\s*\d{3}-\d{4}|04\d{2}[ .-]?\d{3}[ .-]?\d{3})(?!\d)", "[phone hidden]", text)
+            text = re.sub(r"(?<!\d)(?:\+?61\s*\(?0?\)?\s*4\d{2}[ .-]?\d{3}[ .-]?\d{3}|\(?0[2-9]\)?[ .-]?\d{4}[ .-]?\d{4}|\+?1\s*\(\d{3}\)\s*\d{3}-\d{4}|04(?:\d{2}|x{2})[ .-]?\d{3}[ .-]?\d{3})(?!\d)", "[phone hidden]", text, flags=re.IGNORECASE)
             text = re.sub(r"(?im)^\s*(?:unit\s+\d+\s*/\s*)?\d{1,5}\s+[A-Za-z][A-Za-z ]+\s+(?:street|st|road|rd|avenue|ave|drive|dr|court|ct|lane|ln|place|pl|boulevard|blvd|highway|hwy)\b.*$", "[address hidden]", text)
             text = re.sub(r"(?im)^\s*PO Box\s+\d+.*$", "[address hidden]", text)
         self._log("preview", cv_id, 0, "served"); return {"sections": parse_sections(text), "hide_contact": hide_contact}

@@ -100,6 +100,7 @@ class RecommendationRepository:
                 item["name"].casefold(), item["profile_id"],
             ), reverse=True)
             selected = rows[0]
+            selected_content_hash = connection.execute("SELECT content_hash FROM v2_cv_pool WHERE profile_id=? ORDER BY version DESC LIMIT 1", (selected["profile_id"],)).fetchone()
             result = {
                 "state": "ready",
                 "selected_profile_id": selected["profile_id"],
@@ -112,10 +113,10 @@ class RecommendationRepository:
             if force or connection.execute("SELECT 1 FROM v2_cv_recommendations WHERE job_id=?", (job_id,)).fetchone() is None:
                 connection.execute("INSERT INTO v2_recommendation_history(job_id,result_json) SELECT job_id,result_json FROM v2_cv_recommendations WHERE job_id=?", (job_id,))
                 connection.execute(
-                    "INSERT INTO v2_cv_recommendations(job_id,selected_profile_id,source_hash,result_json,created_at,updated_at) "
-                    "VALUES(?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET selected_profile_id=excluded.selected_profile_id, "
-                    "source_hash=excluded.source_hash,result_json=excluded.result_json,updated_at=excluded.updated_at",
-                    (job_id, selected["profile_id"], source_hash, json.dumps(result), timestamp, timestamp),
+                    "INSERT INTO v2_cv_recommendations(job_id,selected_profile_id,selected_content_hash,source_hash,result_json,created_at,updated_at) "
+                    "VALUES(?,?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET selected_profile_id=excluded.selected_profile_id, "
+                    "selected_content_hash=excluded.selected_content_hash,source_hash=excluded.source_hash,result_json=excluded.result_json,updated_at=excluded.updated_at",
+                    (job_id, selected["profile_id"], selected_content_hash[0] if selected_content_hash else None, source_hash, json.dumps(result), timestamp, timestamp),
                 )
                 connection.commit()
             return result

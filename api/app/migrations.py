@@ -166,6 +166,7 @@ def ensure_v2_schema(database_path: Path) -> None:
             CREATE TABLE IF NOT EXISTS v2_cv_recommendations (
                 job_id INTEGER PRIMARY KEY,
                 selected_profile_id INTEGER,
+                selected_content_hash TEXT,
                 source_hash TEXT NOT NULL,
                 result_json TEXT NOT NULL,
                 created_at TEXT NOT NULL,
@@ -195,6 +196,9 @@ def ensure_v2_schema(database_path: Path) -> None:
         columns = {
             row[1] for row in connection.execute("PRAGMA table_info(v2_tailoring_suggestions)")
         }
+        recommendation_columns = {row[1] for row in connection.execute("PRAGMA table_info(v2_cv_recommendations)")}
+        if "selected_content_hash" not in recommendation_columns:
+            connection.execute("ALTER TABLE v2_cv_recommendations ADD COLUMN selected_content_hash TEXT")
         if "review_required" not in columns:
             connection.execute(
                 "ALTER TABLE v2_tailoring_suggestions "

@@ -194,5 +194,68 @@ class CvLibraryTests(unittest.TestCase):
         item = self.repo.create("Visible", "Other", synthetic_docx("04xx 123 456"), "visible.docx")
         result = self.repo.preview(item["id"], False); self.assertIn("04xx", str(result))
 
+    def test_migration_cleans_duplicate_existing_primaries_before_index(self):
+        connection = sqlite3.connect(self.path); connection.execute("DROP INDEX ux_v2_cv_primary_category")
+        connection.execute("INSERT INTO v2_cv_pool(id,profile_id,label,category,is_primary,status,version,content_hash,size_bytes,original_file_name,created_at,updated_at) VALUES(50,50,'old','Cloud',1,'active',1,'old',1,'old','2020','2020')")
+        connection.execute("INSERT INTO v2_cv_pool(id,profile_id,label,category,is_primary,status,version,content_hash,size_bytes,original_file_name,created_at,updated_at) VALUES(51,51,'new','Cloud',1,'active',1,'new',1,'new','2021','2021')"); connection.commit(); connection.close()
+        ensure_v2_schema(self.path); connection = sqlite3.connect(self.path); self.assertEqual(connection.execute("SELECT COUNT(*) FROM v2_cv_pool WHERE category='Cloud' AND is_primary=1").fetchone()[0], 1); self.assertIsNotNone(connection.execute("SELECT 1 FROM sqlite_master WHERE name='ux_v2_cv_primary_category'").fetchone()); connection.close()
+
+    def test_referenced_old_version_is_retained_by_content_hash(self):
+        item = self.upload(); connection = sqlite3.connect(self.path); old_hash = connection.execute("SELECT content_hash FROM v2_cv_versions WHERE cv_id=?", (item["id"],)).fetchone()[0]; connection.execute("INSERT INTO v2_cv_recommendations(job_id,selected_profile_id,selected_content_hash,source_hash,result_json,created_at,updated_at) VALUES(1,?,?,?,?,?,?)", (item["id"], old_hash, "job", "{}", "now", "now")); connection.commit(); connection.close()
+        for index in range(5): self.repo.replace(item["id"], synthetic_docx(f"Retained {index}"), f"r{index}.docx")
+        self.assertEqual(len(self.repo.detail(item["id"])["versions"]), 6)
+
+    def test_unreferenced_old_version_is_removed_after_new_store(self):
+        item = self.upload()
+        for index in range(6): self.repo.replace(item["id"], synthetic_docx(f"Removed {index}"), f"u{index}.docx")
+        self.assertEqual(len(self.repo.detail(item["id"])["versions"]), 5)
+
+    def test_failed_replace_does_not_change_current_metadata(self):
+        item = self.upload(); before = self.repo.detail(item["id"])
+        with self.assertRaises(CvValidationError): self.repo.replace(item["id"], b"not-docx", "bad.docx")
+        after = self.repo.detail(item["id"]); self.assertEqual(after["content_hash"], before["content_hash"]); self.assertEqual(after["version"], before["version"])
+
+    def test_empty_document_is_rejected(self):
+        output = io.BytesIO();
+        with zipfile.ZipFile(output, "w") as package: package.writestr("[Content_Types].xml", "x"); package.writestr("word/document.xml", b"")
+        with self.assertRaises(CvValidationError) as error: validate_docx(output.getvalue(), "empty.docx")
+        self.assertEqual(error.exception.code, "EMPTY_DOCUMENT")
+
+    def test_docm_content_type_is_rejected(self):
+        output = io.BytesIO();
+        with zipfile.ZipFile(output, "w") as package: package.writestr("[Content_Types].xml", "macroEnabled .docm"); package.writestr("word/document.xml", "text")
+        with self.assertRaises(CvValidationError) as error: validate_docx(output.getvalue(), "x.docm")
+        self.assertEqual(error.exception.code, "MACRO_NOT_ALLOWED")
+
+    def test_vba_project_is_rejected(self):
+        output = io.BytesIO();
+        with zipfile.ZipFile(output, "w") as package: package.writestr("[Content_Types].xml", "x"); package.writestr("word/document.xml", "text"); package.writestr("word/vbaProject.bin", b"x")
+        with self.assertRaises(CvValidationError) as error: validate_docx(output.getvalue(), "x.docx")
+        self.assertEqual(error.exception.code, "MACRO_NOT_ALLOWED")
+
+    def test_phone_variants_are_masked_without_masking_years_or_counts(self):
+        text = "2023 to 2025\n99.9% uptime\nmanaged 250 users\n04xx 123 456\n+61 412 345 678\n(03) 9123 4567"
+        item = self.repo.create("Phone test", "Other", synthetic_docx(text), "phone.docx"); hidden = str(self.repo.preview(item["id"])); self.assertIn("2023", hidden); self.assertIn("250", hidden); self.assertNotIn("04xx 123 456", hidden); self.assertNotIn("+61 412 345 678", hidden)
+
+    def test_street_and_profile_urls_are_masked(self):
+        item = self.repo.create("Address test", "Other", synthetic_docx("12 Example Street\nhttps://linkedin.com/in/sample"), "address.docx"); hidden = str(self.repo.preview(item["id"])); self.assertNotIn("Example Street", hidden); self.assertNotIn("linkedin.com", hidden)
+
+    def test_download_version_returns_requested_bytes(self):
+        item = self.upload(); self.repo.replace(item["id"], synthetic_docx("new"), "new.docx"); data, _ = self.repo.download(item["id"], 1); self.assertIn(b"Profile", data)
+
+    def test_archived_cv_is_excluded_from_pool_count(self):
+        item = self.upload(); self.repo.update(item["id"], {"status": "archived"}); self.assertEqual(next(x for x in self.repo.pool() if x["category"] == "IT Support")["active_cv_count"], 0)
+
+    def test_uncategorised_cv_is_not_a_primary_for_a_field(self):
+        item = self.upload(); self.repo.update(item["id"], {"category": None}); self.assertIsNone(self.repo.detail(item["id"])["category"])
+
+    def test_failed_primary_update_rejects_false_without_changing_primary(self):
+        item = self.upload()
+        with self.assertRaises(CvValidationError): self.repo.update(item["id"], {"is_primary": False})
+        self.assertTrue(self.repo.detail(item["id"])["is_primary"])
+
+    def test_section_counts_are_metadata_only(self):
+        item = self.upload(); self.assertIsInstance(item["section_counts"], str); self.assertNotIn("Northwind", item["section_counts"])
+
 
 if __name__ == "__main__": unittest.main()
