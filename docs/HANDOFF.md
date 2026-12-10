@@ -82,6 +82,15 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Job detail now exposes a read-only `default_cv` summary selected by the job field's active primary CV. Recommendation ranking ignores archived pool entries.
 - Verification for this Part A: synthetic DOCX API coverage is in `api/tests/test_cv_library.py`; frontend contract coverage is in `frontend/src/CvLibraryPartATest.test.ts`. No live database or real CV was used.
 
+## CVLIB1-fix
+
+- `default_cv` is now returned only when the job has a non-empty field, an active primary in that exact category, and no saved recommendation; archived, non-primary and uncategorised candidates are excluded (`api/app/job_intake.py:806-811`).
+- Migration 13 creates an idempotent partial unique index for active primaries and clears duplicate legacy primaries before creating it (`api/app/migrations.py:188-235`). Primary swaps clear the prior primary in the same repository transaction (`api/app/cv_library.py:167-176`).
+- Replacement keeps the category and primary flag, rejects duplicate content hashes, creates a version row, and retains the newest five versions (`api/app/cv_library.py:179-198`). Download accepts `version`; unknown versions return 404 (`api/app/main.py:178-181`, `api/app/cv_library.py:219-242`).
+- Preview masking covers email, common Australian/US phone forms, profile URLs, PO boxes and common street suffixes (`api/app/cv_library.py:212-217`). Known gaps remain for unusual international numbers, nonstandard address formats, and obfuscated URLs.
+- CV text is not sent to an external provider by the current CV features. The audit searched `checklist_provider.py`, `job_analysis.py`, `recommendation.py`, `tailoring.py`, `repository.py`, `main.py` and `cv_library.py`; the OpenAI checklist provider sends job-description blocks only (`api/app/checklist_provider.py:26-37`).
+- The frontend Part A contract test was renamed to `frontend/src/cvLibrary.constants.test.ts`; it covers the shared category vocabulary and a null default-CV contract. No UI was changed.
+
 ## OPS1c backup test coverage
 
 - `api/tests/test_ops.py` now has dedicated coverage for exact backup-file cleanup, newest-file retention by file modification time, invalid backup-folder handling, the 12-hour skip rule and copy-failure preservation. Tests use temporary folders only.

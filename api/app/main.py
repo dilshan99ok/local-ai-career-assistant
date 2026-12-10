@@ -176,8 +176,8 @@ def create_app(
     def cv_preview(cv_id: int, request: Request, hide_contact: bool = True): return request.app.state.cv_library.preview(cv_id, hide_contact)
 
     @app.get("/api/cvs/{cv_id}/download")
-    def cv_download(cv_id: int, request: Request):
-        data, filename = request.app.state.cv_library.download(cv_id)
+    def cv_download(cv_id: int, request: Request, version: int | None = None):
+        data, filename = request.app.state.cv_library.download(cv_id, version)
         return Response(content=data, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", headers={"Content-Disposition": f'attachment; filename="{quote(filename)}"'})
 
     @app.post("/api/cvs")

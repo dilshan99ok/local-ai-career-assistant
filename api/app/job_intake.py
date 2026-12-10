@@ -807,7 +807,8 @@ class JobIntakeRepository:
             tables = {item[0] for item in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             if "v2_cv_pool" in tables:
                 preferred = values.get("field")
-                default_cv = connection.execute("SELECT id, label, category, version FROM v2_cv_pool WHERE status='active' AND is_primary=1 AND (category=? OR category IS NULL) ORDER BY CASE WHEN category=? THEN 0 ELSE 1 END, id LIMIT 1", (preferred, preferred)).fetchone()
+                has_review = connection.execute("SELECT 1 FROM v2_cv_recommendations WHERE job_id=?", (job_id,)).fetchone()
+                default_cv = connection.execute("SELECT id, label, category FROM v2_cv_pool WHERE status='active' AND is_primary=1 AND category=? LIMIT 1", (preferred,)).fetchone() if preferred and not has_review else None
                 values["default_cv"] = dict(default_cv) if default_cv else None
         values["state_conflict"] = state_conflict(values.get("location"), values.get("state_territory"))[0]
         values["has_application"] = bool(application)

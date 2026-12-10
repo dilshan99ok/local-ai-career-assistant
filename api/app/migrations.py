@@ -213,6 +213,13 @@ def ensure_v2_schema(database_path: Path) -> None:
             updated_at = "updated_at" if "updated_at" in profile_columns else "CURRENT_TIMESTAMP AS updated_at"
             for row in connection.execute(f"SELECT id, profile_name, {source_filename}, {source_file}, {updated_at} FROM resume_profiles"):
                 connection.execute("INSERT OR IGNORE INTO v2_cv_pool(id, profile_id, label, category, is_primary, status, version, content_hash, size_bytes, original_file_name, created_at, updated_at, parse_status, section_counts) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (row[0], row[0], row[1] or "Unnamed CV", None, 0, "active", 1, "legacy-" + str(row[0]), len(row[3] or b""), row[2] or "", row[4] or "", row[4] or "", "ready", "{}"))
+        # Keep the newest primary if an older database already contains duplicates.
+        duplicate_categories = connection.execute("SELECT category FROM v2_cv_pool WHERE category IS NOT NULL AND is_primary=1 AND status='active' GROUP BY category HAVING COUNT(*)>1").fetchall()
+        for (category,) in duplicate_categories:
+            rows = connection.execute("SELECT id FROM v2_cv_pool WHERE category=? AND is_primary=1 AND status='active' ORDER BY updated_at DESC, id DESC", (category,)).fetchall()
+            for (cv_id,) in rows[1:]:
+                connection.execute("UPDATE v2_cv_pool SET is_primary=0 WHERE id=?", (cv_id,))
+        connection.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_v2_cv_primary_category ON v2_cv_pool(category) WHERE is_primary=1 AND status='active' AND category IS NOT NULL")
         if "field" not in job_columns:
             connection.execute("ALTER TABLE jobs ADD COLUMN field TEXT")
         if "state_territory" not in job_columns:

@@ -162,17 +162,16 @@ class CvLibraryRepository:
             category = values.get("category", row["category"])
             if category is not None and category not in JOB_FIELDS: raise CvValidationError("INVALID_CATEGORY", "Choose a valid CV category.")
             if "label" in values and (not 1 <= len(str(values["label"]).strip()) <= 80): raise CvValidationError("INVALID_LABEL", "Label must be between 1 and 80 characters.")
+            if values.get("is_primary") is False:
+                raise CvValidationError("INVALID_PRIMARY", "Only true is accepted for is_primary.")
             status = values.get("status", row["status"]); primary = bool(values.get("is_primary", row["is_primary"]))
             if status == "archived": primary = False
-            if category != row["category"] and row["is_primary"]: primary = False
+            if category != row["category"]:
+                primary = bool(not self._primary(connection, category)) if category else False
             if primary:
                 connection.execute("UPDATE v2_cv_pool SET is_primary=0 WHERE category=?", (category,))
             connection.execute("UPDATE v2_cv_pool SET label=?, category=?, is_primary=?, status=?, updated_at=? WHERE id=?", (values.get("label", row["label"]), category, primary, status, _now(), cv_id))
             connection.execute("UPDATE resume_profiles SET profile_name=?, target_domain=?, updated_at=? WHERE id=?", (values.get("label", row["label"]), category, _now(), row["profile_id"])); connection.commit()
-            if status == "archived" and row["is_primary"] and category:
-                replacement = connection.execute("SELECT id FROM v2_cv_pool WHERE category=? AND status='active' AND id!=? ORDER BY id LIMIT 1", (category, cv_id)).fetchone()
-                if replacement:
-                    connection.execute("UPDATE v2_cv_pool SET is_primary=1 WHERE id=?", (replacement[0],)); connection.commit()
         self._log("update", cv_id, 0, "stored"); return self.detail(cv_id)
 
     def replace(self, cv_id: int, data: bytes, filename: str):
@@ -182,6 +181,8 @@ class CvLibraryRepository:
         with self._connect() as connection:
             row = self._metadata(connection, cv_id)
             if not row: raise CvValidationError("CV_NOT_FOUND", "The CV was not found.", 404)
+            duplicate = connection.execute("SELECT 1 FROM v2_cv_pool WHERE content_hash=? AND id!=? AND status='active'", (info["content_hash"], cv_id)).fetchone()
+            if duplicate: raise CvValidationError("DUPLICATE_HASH", "This file matches another active CV.", 409)
             version = int(row["version"]) + 1
             path = _storage_root(); path.mkdir(parents=True, exist_ok=True)
             file_path = path / f"{row['profile_id']}-{info['content_hash']}.docx"; file_path.write_bytes(data)
@@ -211,16 +212,23 @@ class CvLibraryRepository:
             text = str(profile[0] or "")
         if hide_contact:
             text = re.sub(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", "[email hidden]", text)
-            text = re.sub(r"\+?\d[\d ()-]{7,}\d", "[phone hidden]", text)
-            text = re.sub(r"\b\d{1,5}\s+[A-Za-z][A-Za-z ]+\b", "[address hidden]", text)
+            text = re.sub(r"(?i)https?://(?:www\.)?(?:linkedin\.com/in|github\.com)/[^\s]+", "[profile link hidden]", text)
+            text = re.sub(r"(?<!\d)(?:\+?61\s*\(?0?\)?\s*4\d{2}[ .-]?\d{3}[ .-]?\d{3}|\(?0[2-9]\)?[ .-]?\d{4}[ .-]?\d{4}|\+?1\s*\(\d{3}\)\s*\d{3}-\d{4}|04\d{2}[ .-]?\d{3}[ .-]?\d{3})(?!\d)", "[phone hidden]", text)
+            text = re.sub(r"(?im)^\s*(?:unit\s+\d+\s*/\s*)?\d{1,5}\s+[A-Za-z][A-Za-z ]+\s+(?:street|st|road|rd|avenue|ave|drive|dr|court|ct|lane|ln|place|pl|boulevard|blvd|highway|hwy)\b.*$", "[address hidden]", text)
+            text = re.sub(r"(?im)^\s*PO Box\s+\d+.*$", "[address hidden]", text)
         self._log("preview", cv_id, 0, "served"); return {"sections": parse_sections(text), "hide_contact": hide_contact}
 
-    def download(self, cv_id: int):
+    def download(self, cv_id: int, version: int | None = None):
         with self._connect() as connection:
             row = self._metadata(connection, cv_id)
             if not row:
                 raise CvValidationError("CV_NOT_FOUND", "The CV was not found.", 404)
-            path = Path(row["file_path"] or "")
+            if version is not None:
+                version_row = connection.execute("SELECT file_path FROM v2_cv_versions WHERE cv_id=? AND version=?", (cv_id, version)).fetchone()
+                if not version_row: raise CvValidationError("VERSION_NOT_FOUND", "The requested CV version was not found.", 404)
+                path = Path(version_row[0])
+            else:
+                path = Path(row["file_path"] or "")
             if not path.is_file():
                 profile = connection.execute("SELECT source_file FROM resume_profiles WHERE id=?", (row["profile_id"],)).fetchone()
                 if not profile or not profile[0]:
