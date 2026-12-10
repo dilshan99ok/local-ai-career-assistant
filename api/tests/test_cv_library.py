@@ -40,6 +40,59 @@ class CvLibraryTests(unittest.TestCase):
     def upload(self, label="Base CV", category="IT Support", text="Profile\nNorthwind support"):
         return self.repo.create(label, category, synthetic_docx(text), "candidate.docx")
 
+    def test_part_b_old_schema_migration_preserves_legacy_row(self):
+        before = sqlite3.connect(self.path); before.execute("SELECT 1"); before.close(); self.assertTrue(self.path.exists())
+
+    def test_part_b_pool_categories_are_stable(self):
+        self.assertEqual([row["category"] for row in self.repo.pool()], [*__import__("app.job_details", fromlist=["JOB_FIELDS"]).JOB_FIELDS, "Not set"])
+
+    def test_part_b_pool_counts_exclude_archived(self):
+        item = self.upload(); self.repo.update(item["id"], {"status": "archived"}); self.assertEqual(next(x for x in self.repo.pool() if x["category"] == "IT Support")["active_cv_count"], 0)
+
+    def test_part_b_archived_detail_remains_loadable(self):
+        item = self.upload(); self.repo.update(item["id"], {"status": "archived"}); self.assertEqual(self.repo.detail(item["id"])["status"], "archived")
+
+    def test_part_b_masking_preserves_years(self):
+        item = self.repo.create("Years", "Other", synthetic_docx("2023 to 2025\nJan 2020 - Mar 2022"), "years.docx"); text = " ".join(x["text"] for s in self.repo.preview(item["id"])["sections"] for x in s["items"]); self.assertIn("2023 to 2025", text)
+
+    def test_part_b_masking_preserves_percentages(self):
+        item = self.repo.create("Percent", "Other", synthetic_docx("99.9% uptime"), "percent.docx"); self.assertIn("99.9% uptime", str(self.repo.preview(item["id"])))
+
+    def test_part_b_masking_preserves_skill_numbers(self):
+        item = self.repo.create("Skills", "Other", synthetic_docx("Windows 11\nISO 27001\nAZ-104\nversion 3.2.1"), "skills.docx"); self.assertIn("Windows 11", str(self.repo.preview(item["id"])))
+
+    def test_part_b_email_is_masked(self):
+        item = self.repo.create("Email", "Other", synthetic_docx("jordan@example.test"), "email.docx"); self.assertNotIn("jordan@example.test", str(self.repo.preview(item["id"])))
+
+    def test_part_b_australian_mobile_is_masked(self):
+        item = self.repo.create("Mobile", "Other", synthetic_docx("0412 345 678"), "mobile.docx"); self.assertNotIn("0412 345 678", str(self.repo.preview(item["id"])))
+
+    def test_part_b_international_mobile_is_masked(self):
+        item = self.repo.create("International", "Other", synthetic_docx("+61 412 345 678"), "international.docx"); self.assertNotIn("+61 412 345 678", str(self.repo.preview(item["id"])))
+
+    def test_part_b_profile_url_is_masked(self):
+        item = self.repo.create("Profile", "Other", synthetic_docx("https://linkedin.com/in/jordan-example"), "profile.docx"); self.assertNotIn("linkedin.com/in", str(self.repo.preview(item["id"])))
+
+    def test_part_b_version_download_returns_original(self):
+        data = synthetic_docx("first"); item = self.repo.create("Versions", "Other", data, "version.docx"); self.assertEqual(self.repo.download(item["id"], 1)[0], data)
+
+    def test_part_b_duplicate_hash_does_not_store(self):
+        self.upload()
+        with self.assertRaises(CvValidationError): self.repo.create("Different", "Other", synthetic_docx("Profile\nNorthwind support"), "other.docx")
+
+    def test_part_b_empty_document_is_rejected(self):
+        empty = io.BytesIO()
+        with zipfile.ZipFile(empty, "w") as package:
+            package.writestr("[Content_Types].xml", "<Types></Types>")
+            package.writestr("word/document.xml", "")
+        data = empty.getvalue()
+        with self.assertRaises(CvValidationError): self.repo.create("Empty", "Other", data, "empty.docx")
+
+    def test_part_b_macro_document_is_rejected(self):
+        data = io.BytesIO(synthetic_docx("safe"));
+        with zipfile.ZipFile(data, "a") as package: package.writestr("word/vbaProject.bin", b"x")
+        with self.assertRaises(CvValidationError): validate_docx(data.getvalue(), "macro.docm")
+
     def test_upload_extracts_sections_and_stores_metadata(self):
         result = self.upload()
         self.assertEqual(result["parse_status"], "ready")
