@@ -426,3 +426,7 @@ Job detail includes `default_cv` only when the job has a non-empty exact `field`
 
 Validation rejects encrypted archives, empty documents, macro-enabled `.docm`/`vbaProject.bin`, and documents whose summed uncompressed ZIP entries exceed 25 MB before extraction. Preview masking covers emails, common Australian phone forms, profile URLs and ordinary street-address lines; known gaps include unusual international phone/address formats and context-dependent numeric strings. The privacy tests assert that labels, filenames, source names, CV text and contact data are not emitted in logs.
 
+## TASK CVLIB1 Part B
+
+The CV Library UI now uses `/api/cvs` and `/api/cvs/pool`, keeps category and archived filters in the URL, renders pool cards and a real CV table, supports Add CV through the existing overlay visual language, and has a detail route at `/cv-library/{id}` with masked preview and version downloads. Step 0 added synthetic backend coverage in commit `71202a0`; the old-schema migration test uses a temporary schema and does not access a live database. Browser screenshots still need to be taken with synthetic demo CVs only.
+

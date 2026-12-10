@@ -1,4 +1,4 @@
-import type { ApiError, Application, ApplicationUpdate, CvLibraryItem, DashboardSummary, DescriptionCorrection, JobAnalysis, JobAnalysisUpdate, JobDetail, JobDetailsOptions, JobIntake, JobIntakeUpdate, JobListResponse, ResearchWorkspace, StudioSnapshot, TailoringDraft } from "./types";
+import type { ApiError, Application, ApplicationUpdate, CvDetail, CvLibraryItem, DashboardSummary, DescriptionCorrection, JobAnalysis, JobAnalysisUpdate, JobDetail, JobDetailsOptions, JobIntake, JobIntakeUpdate, JobListResponse, ResearchWorkspace, StudioSnapshot, TailoringDraft } from "./types";
 
 export class StudioApiError extends Error {
   code: string;
@@ -99,7 +99,7 @@ async function jsonRequest<T>(
 ): Promise<T> {
   const response = await fetchWithTimeout(url, {
     ...init,
-    headers: { Accept: "application/json", ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers },
+    headers: { Accept: "application/json", ...(init?.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : {}), ...init?.headers },
   });
   if (!response.ok) throw await readError(response, fallbackMessage);
   return (await response.json()) as T;
@@ -110,7 +110,14 @@ export function loadJobs(params: { search?: string; state?: string; work_mode?: 
   return jsonRequest<JobListResponse>(`/api/jobs${query.size ? `?${query.toString()}` : ""}`, { signal });
 }
 
-export function loadCvLibrary(): Promise<CvLibraryItem[]> { return jsonRequest<CvLibraryItem[]>("/api/cvs"); }
+export function loadCvLibrary(params: { include_archived?: boolean; category?: string } = {}): Promise<CvLibraryItem[]> { const q = new URLSearchParams(); if (params.include_archived) q.set("include_archived", "true"); if (params.category) q.set("category", params.category); return jsonRequest<CvLibraryItem[]>(`/api/cvs${q.size ? `?${q}` : ""}`); }
+export function loadCvPool() { return jsonRequest<import("./types").CvPoolItem[]>("/api/cvs/pool"); }
+export function loadCvDetail(id: number) { return jsonRequest<import("./types").CvDetail>(`/api/cvs/${id}`); }
+export function loadCvPreview(id: number, hideContact = true) { return jsonRequest<{ sections: { name: string; items: { text: string; type: string }[] }[] }>(`/api/cvs/${id}/preview?hide_contact=${hideContact}`); }
+export function createCv(file: File, label: string, category: string, makePrimary: boolean) { const body = new FormData(); body.append("file", file); body.append("label", label); body.append("category", category); body.append("make_primary", String(makePrimary)); return jsonRequest<CvDetail>("/api/cvs", { method: "POST", body }); }
+export function replaceCv(id: number, file: File) { const body = new FormData(); body.append("file", file); return jsonRequest<CvDetail>(`/api/cvs/${id}/file`, { method: "PUT", body }); }
+export function updateCv(id: number, payload: Record<string, unknown>) { return jsonRequest<CvDetail>(`/api/cvs/${id}`, { method: "PATCH", body: JSON.stringify(payload) }); }
+export function deleteCv(id: number) { return jsonRequest<void>(`/api/cvs/${id}`, { method: "DELETE" }); }
 export function loadResearch(jobId: number): Promise<ResearchWorkspace> { return jsonRequest<ResearchWorkspace>(`/api/jobs/${jobId}/research`); }
 
 export function loadApplications(params: { search?: string; status?: string; sort?: string } = {}, signal?: AbortSignal): Promise<Application[]> {

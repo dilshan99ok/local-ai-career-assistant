@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createDraft, discardDraft, downloadDraft, loadApplication, loadDraft, loadStudio, StudioApiError, updateSuggestion } from "./api";
-import { AppShell, useUnsavedChanges, JobHeader, ApplicationsPage, OverviewPage, CvLibraryPage, CvReviewPage, JobDetailPage, JobsPage, ResearchPage, ReviewJobPage } from "./Dashboard";
+import { AppShell, useUnsavedChanges, JobHeader, ApplicationsPage, OverviewPage, CvLibraryPage, CvDetailPage, CvReviewPage, JobDetailPage, JobsPage, ResearchPage, ReviewJobPage } from "./Dashboard";
 import type { CvSection, Measure, StudioSnapshot, TailoringDraft, TailoringSuggestion } from "./types";
 import "./styles.css";
 
@@ -181,6 +181,7 @@ export default function App() {
   const tailorMatch = route.match(/^\/jobs\/(\d+)\/tailor$/);
   const cvMatch = route.match(/^\/jobs\/(\d+)\/cv$/);
   const detailMatch = route.match(/^\/jobs\/(\d+)$/);
+  const cvDetailMatch = route.match(/^\/cv-library\/(\d+)$/);
   const researchMatch = route.match(/^\/jobs\/(\d+)\/research$/);
   const applicationMatch = route.match(/^\/applications\/(\d+)$/);
   const legacyStudio = route === "/" && new URLSearchParams(window.location.search).has("job");
@@ -202,6 +203,7 @@ export default function App() {
   else if (route === "/jobs") page = <JobsPage />;
   else if (route === "/applications") page = <ApplicationsPage />;
   else if (route === "/cv-library") page = <CvLibraryPage />;
+  else if (cvDetailMatch) page = <CvDetailPage cvId={Number(cvDetailMatch[1])} />;
   else if (route === "/jobs/new") page = <JobsPage />;
   else if (reviewMatch) page = <ReviewJobPage intakeId={Number(reviewMatch[1])} />;
   else if (detailMatch) page = <JobDetailPage jobId={Number(detailMatch[1])} />;

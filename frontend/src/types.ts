@@ -108,7 +108,9 @@ export type JobListItem = {
 
 export type JobListResponse = { items: JobListItem[]; total: number };
 
-export type CvLibraryItem = { id: number; name: string; target_domain: string | null; source_type: string | null; source_filename: string | null; updated_at: string | null; has_source_document: boolean };
+export type CvLibraryItem = { id: number; name: string; label?: string; category?: string | null; target_domain: string | null; source_type: string | null; source_filename: string | null; original_file_name?: string | null; updated_at: string | null; created_at?: string | null; has_source_document: boolean; is_primary?: boolean; status?: string; version?: number; size_bytes?: number; best_match_job_count?: number; parse_status?: string };
+export type CvPoolItem = { category: string; primary_cv: { id: number; label: string } | null; active_cv_count: number; job_count: number };
+export type CvDetail = CvLibraryItem & { versions: { version: number; created_at: string; size_bytes: number }[]; jobs: { id: number; title: string; company: string; score?: number | null }[]; section_counts?: Record<string, number> };
 export type ResearchFinding = { id: number; category: string; status: string; proposed_use: string; approved_use: string | null; source_url: string | null; page_title: string | null; source_passage: string; retrieved_at: string | null };
 export type ResearchWorkspace = { job_id: number; official_url: string | null; confirmed_at: string | null; findings: ResearchFinding[] };
 
