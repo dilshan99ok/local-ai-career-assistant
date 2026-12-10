@@ -144,6 +144,36 @@ class CvLibraryItem(StrictModel):
     updated_at: str | None = None
     has_source_document: bool
 
+class CvPoolItem(StrictModel):
+    category: str
+    primary_cv: dict | None = None
+    active_cv_count: int
+    job_count: int
+
+class CvDetail(CvLibraryItem):
+    label: str
+    category: str | None = None
+    is_primary: bool = False
+    status: str
+    version: int
+    original_file_name: str
+    size_bytes: int
+    parse_status: str
+    section_counts: dict = {}
+    best_match_job_count: int = 0
+    versions: list[dict] = []
+    jobs: list[dict] = []
+
+class CvUpdate(StrictModel):
+    label: str | None = None
+    category: str | None = None
+    is_primary: bool | None = None
+    status: Literal["active", "archived"] | None = None
+
+class CvPreview(StrictModel):
+    sections: list[CvSection]
+    hide_contact: bool
+
 
 class ResearchFinding(StrictModel):
     id: int
@@ -255,6 +285,7 @@ class JobDetail(JobListItem):
     contact_phone: str | None = None
     application_id: int | None = None
     has_application: bool = False
+    default_cv: dict | None = None
 
 
 class JobDetailUpdate(StrictModel):

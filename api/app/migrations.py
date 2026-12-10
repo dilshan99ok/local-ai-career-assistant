@@ -4,7 +4,7 @@ import sqlite3
 from pathlib import Path
 
 
-MIGRATION_VERSION = 12
+MIGRATION_VERSION = 13
 
 EXPECTED_COLUMNS = {
     "jobs": ("state_territory", "field", "arrangement_source", "field_source", "state_source"),
@@ -175,6 +175,21 @@ def ensure_v2_schema(database_path: Path) -> None:
             CREATE INDEX IF NOT EXISTS idx_v2_applications_job ON v2_applications(job_id);
             CREATE INDEX IF NOT EXISTS idx_v2_applications_followup ON v2_applications(follow_up_date);
             CREATE INDEX IF NOT EXISTS idx_v2_cv_recommendations_profile ON v2_cv_recommendations(selected_profile_id);
+            CREATE TABLE IF NOT EXISTS v2_cv_pool (
+                id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL UNIQUE, label TEXT NOT NULL,
+                category TEXT, is_primary INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'active',
+                version INTEGER NOT NULL DEFAULT 1, parent_cv_id INTEGER, content_hash TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL DEFAULT 0, original_file_name TEXT NOT NULL, file_path TEXT,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL, parse_status TEXT NOT NULL DEFAULT 'ready',
+                section_counts TEXT NOT NULL DEFAULT '{}',
+                CHECK(category IS NULL OR category IN ('Networking','Cloud','Cybersecurity','IT Support','Infrastructure and Systems','Other')),
+                CHECK(status IN ('active','archived')), CHECK(parse_status IN ('ready','needs_attention'))
+            );
+            CREATE TABLE IF NOT EXISTS v2_cv_versions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, cv_id INTEGER NOT NULL REFERENCES v2_cv_pool(id) ON DELETE CASCADE,
+                version INTEGER NOT NULL, content_hash TEXT NOT NULL, size_bytes INTEGER NOT NULL,
+                file_path TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(cv_id, version)
+            );
             """
         )
         columns = {
@@ -190,6 +205,14 @@ def ensure_v2_schema(database_path: Path) -> None:
                 "ALTER TABLE v2_tailoring_suggestions ADD COLUMN review_note TEXT"
             )
         job_columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
+        # Existing copied profiles become active, uncategorised pool entries.
+        if "resume_profiles" in {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}:
+            profile_columns = {row[1] for row in connection.execute("PRAGMA table_info(resume_profiles)")}
+            source_file = "source_file" if "source_file" in profile_columns else "NULL AS source_file"
+            source_filename = "source_filename" if "source_filename" in profile_columns else "'' AS source_filename"
+            updated_at = "updated_at" if "updated_at" in profile_columns else "CURRENT_TIMESTAMP AS updated_at"
+            for row in connection.execute(f"SELECT id, profile_name, {source_filename}, {source_file}, {updated_at} FROM resume_profiles"):
+                connection.execute("INSERT OR IGNORE INTO v2_cv_pool(id, profile_id, label, category, is_primary, status, version, content_hash, size_bytes, original_file_name, created_at, updated_at, parse_status, section_counts) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (row[0], row[0], row[1] or "Unnamed CV", None, 0, "active", 1, "legacy-" + str(row[0]), len(row[3] or b""), row[2] or "", row[4] or "", row[4] or "", "ready", "{}"))
         if "field" not in job_columns:
             connection.execute("ALTER TABLE jobs ADD COLUMN field TEXT")
         if "state_territory" not in job_columns:

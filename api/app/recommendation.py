@@ -57,8 +57,9 @@ class RecommendationRepository:
                 "SELECT raw_skill, specific_skill FROM job_skills WHERE job_id=?", (job_id,)
             ).fetchall()]
             profiles = connection.execute(
-                "SELECT id, profile_name, target_domain, resume_text, skills_json, updated_at "
-                "FROM resume_profiles ORDER BY profile_name, id"
+                "SELECT p.id, p.profile_name, p.target_domain, p.resume_text, p.skills_json, p.updated_at "
+                "FROM resume_profiles p LEFT JOIN v2_cv_pool pool ON pool.profile_id=p.id "
+                "WHERE COALESCE(pool.status, 'active')='active' ORDER BY p.profile_name, p.id"
             ).fetchall()
             if not profiles:
                 return {"state": "unavailable", "reason": "No source CVs are available in the CV pool."}

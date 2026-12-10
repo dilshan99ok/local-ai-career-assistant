@@ -179,3 +179,9 @@ Metadata execution audit: URL intake uses deterministic HTML/structured-data par
 
 - Import review now receives title/location provenance and renders mutually exclusive detection hints. Controls reserve a fixed 44px line plus hint space, and Infrastructure and Systems has broader general-purpose keywords.
 - Verification: API 148 tests passed; frontend 114 tests passed; production build passed. Browser screenshots remain outstanding for Add job review hints and Edit details with a State AUTO label.
+
+## TASK CVLIB1 Part A
+
+- Added additive CV pool/version tables, synthetic DOCX validation and parsing, category/primary/status metadata, read-only list/pool/detail/preview/download routes, upload/update/delete routes, and read-only `default_cv` on job detail.
+- Existing `resume_profiles` values are preserved and legacy profiles are mirrored into the pool. Archived profiles are excluded from recommendation ranking. Uploaded bytes are kept outside the repository and logs contain only action metadata.
+- Verification: API 156 tests passed; frontend 116 tests passed; production build passed. Part B UI work has not started.

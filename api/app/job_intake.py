@@ -803,6 +803,12 @@ class JobIntakeRepository:
             if "v2_applications" in tables:
                 application = connection.execute("SELECT id AS application_id, follow_up_date, contact_name, contact_role, contact_email, contact_phone FROM v2_applications WHERE job_id=? ORDER BY id DESC LIMIT 1", (job_id,)).fetchone()
         values.update(dict(application) if application else {})
+        with self._connect() as connection:
+            tables = {item[0] for item in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "v2_cv_pool" in tables:
+                preferred = values.get("field")
+                default_cv = connection.execute("SELECT id, label, category, version FROM v2_cv_pool WHERE status='active' AND is_primary=1 AND (category=? OR category IS NULL) ORDER BY CASE WHEN category=? THEN 0 ELSE 1 END, id LIMIT 1", (preferred, preferred)).fetchone()
+                values["default_cv"] = dict(default_cv) if default_cv else None
         values["state_conflict"] = state_conflict(values.get("location"), values.get("state_territory"))[0]
         values["has_application"] = bool(application)
         values["arrangement_note"] = values.get("work_mode") if values.get("work_mode") not in {None, "On-site", "Hybrid", "Remote", "Unknown"} else None

@@ -31,6 +31,7 @@ from .models import (
     JobAnalysisUpdate, GatedPassageRequest, GatedPassageProposal,
     DescriptionCorrection,
     CvLibraryItem,
+    CvUpdate,
     ResearchWorkspace,
     JobIntake,
     JobIntakeCreate,
@@ -46,6 +47,7 @@ from .repository import SnapshotError, V1SnapshotRepository
 from .recommendation import RecommendationRepository
 from .tailoring import TailoringError, TailoringRepository
 from .tracking import ApplicationNotFound, TrackingRepository
+from .cv_library import CvLibraryRepository, CvValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +72,7 @@ def create_app(
         app.state.analysis = JobAnalysisRepository(active_settings.database_path)
         app.state.tracking = TrackingRepository(active_settings.database_path)
         app.state.recommendation = RecommendationRepository(active_settings.database_path)
+        app.state.cv_library = CvLibraryRepository(active_settings.database_path)
         yield
 
     app = FastAPI(
@@ -77,6 +80,9 @@ def create_app(
         version="0.1.0",
         lifespan=lifespan,
     )
+    @app.exception_handler(CvValidationError)
+    async def cv_validation_error(_request: Request, error: CvValidationError) -> JSONResponse:
+        return JSONResponse(status_code=error.status_code, content={"code": error.code, "message": str(error)})
     @app.middleware("http")
     async def cache_policy(request: Request, call_next):
         response = await call_next(request)
@@ -156,9 +162,43 @@ def create_app(
         from .job_details import JOB_FIELDS, WORK_ARRANGEMENTS
         return JobDetailsOptions(work_arrangements=list(WORK_ARRANGEMENTS), fields=list(JOB_FIELDS), states=["ACT", "NSW", "NT", "QLD", "SA", "TAS", "VIC", "WA", "Unknown"])
 
-    @app.get("/api/cvs", response_model=list[CvLibraryItem])
-    def cvs(request: Request) -> list[CvLibraryItem]:
-        return request.app.state.repository.list_cv_library()
+    @app.get("/api/cvs")
+    def cvs(request: Request, include_archived: bool = False, category: str | None = None):
+        return request.app.state.cv_library.list(include_archived, category)
+
+    @app.get("/api/cvs/pool")
+    def cv_pool(request: Request): return request.app.state.cv_library.pool()
+
+    @app.get("/api/cvs/{cv_id}")
+    def cv_detail(cv_id: int, request: Request): return request.app.state.cv_library.detail(cv_id)
+
+    @app.get("/api/cvs/{cv_id}/preview")
+    def cv_preview(cv_id: int, request: Request, hide_contact: bool = True): return request.app.state.cv_library.preview(cv_id, hide_contact)
+
+    @app.get("/api/cvs/{cv_id}/download")
+    def cv_download(cv_id: int, request: Request):
+        data, filename = request.app.state.cv_library.download(cv_id)
+        return Response(content=data, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", headers={"Content-Disposition": f'attachment; filename="{quote(filename)}"'})
+
+    @app.post("/api/cvs")
+    async def cv_create(request: Request):
+        form = await request.form(); upload = form.get("file")
+        if upload is None or not hasattr(upload, "read"): raise CvValidationError("FILE_REQUIRED", "Choose a DOCX file.")
+        return request.app.state.cv_library.create(str(form.get("label") or ""), str(form.get("category") or ""), await upload.read(), str(getattr(upload, "filename", "")), str(form.get("make_primary") or "false").lower() == "true")
+
+    @app.patch("/api/cvs/{cv_id}")
+    def cv_update(cv_id: int, payload: CvUpdate, request: Request): return request.app.state.cv_library.update(cv_id, payload.model_dump(exclude_unset=True))
+
+    @app.put("/api/cvs/{cv_id}/file")
+    async def cv_replace(cv_id: int, request: Request):
+        form = await request.form(); upload = form.get("file")
+        if upload is None or not hasattr(upload, "read"): raise CvValidationError("FILE_REQUIRED", "Choose a DOCX file.")
+        return request.app.state.cv_library.replace(cv_id, await upload.read(), str(getattr(upload, "filename", "")))
+
+    @app.delete("/api/cvs/{cv_id}", status_code=204, response_class=Response)
+    def cv_delete(cv_id: int, request: Request):
+        request.app.state.cv_library.delete(cv_id)
+        return Response(status_code=204)
 
     @app.get("/api/jobs/{job_id}/research", response_model=ResearchWorkspace)
     def research(job_id: int, request: Request) -> ResearchWorkspace:

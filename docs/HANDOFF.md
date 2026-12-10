@@ -75,6 +75,13 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - PowerShell test subprocesses are invoked with `-ExecutionPolicy Bypass` so the backup tests can run in restricted local environments.
 - Machines with a stricter host policy may still block PowerShell scripts before the script starts; in that case the affected subprocess tests report the PowerShell policy error rather than a backup-script assertion failure.
 
+## CV Library Part A
+
+- Added additive CV-pool storage (`v2_cv_pool`, `v2_cv_versions`) with active/archived status, category, primary selection, version metadata, parse status and section counts. Existing `resume_profiles` are mirrored without changing their values; legacy schemas without `source_file` remain supported.
+- Added read-only pool/list/detail/preview/download routes plus upload, metadata update and delete routes. DOCX uploads are validated for size, ZIP structure, macros and entry count; extracted text is parsed into sections and the original bytes are stored outside the repository. Duplicate labels and content hashes are rejected, referenced CVs cannot be deleted, and response/log data excludes CV text and storage paths.
+- Job detail now exposes a read-only `default_cv` summary selected by the job field's active primary CV. Recommendation ranking ignores archived pool entries.
+- Verification for this Part A: synthetic DOCX API coverage is in `api/tests/test_cv_library.py`; frontend contract coverage is in `frontend/src/CvLibraryPartATest.test.ts`. No live database or real CV was used.
+
 ## OPS1c backup test coverage
 
 - `api/tests/test_ops.py` now has dedicated coverage for exact backup-file cleanup, newest-file retention by file modification time, invalid backup-folder handling, the 12-hour skip rule and copy-failure preservation. Tests use temporary folders only.
