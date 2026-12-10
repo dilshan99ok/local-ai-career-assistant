@@ -381,3 +381,11 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Pasted extraction has bounded header parsing for title/location, raw-versus-clean location, evidence-based company sources, metadata-line filtering, and placeholder rejection. Synthetic coverage uses invented names only.
 - Verification: API suite 138 passed; frontend suite 102 passed; production build passed. Failing or hanging tests: none.
 
+## TASK FORM1b — import hints, control layout and Infrastructure vocabulary
+
+- Import responses now expose `title_source` and `location_source` alongside `company_source`; the Add job review shows a single muted “Detected from the text. Please check.” hint for detected values and a status hint for missing company values.
+- Form controls use a fixed 44px height and review-grid labels reserve their hint line, preventing Auto/import hints from stretching neighboring controls. The Location input and State select retain the same control class and row height.
+- Infrastructure and Systems detection now includes general data-center, server, virtualisation, hypervisor, storage, backup and rack vocabulary while retaining the existing title-first and conservative description thresholds.
+- Verification: API suite 148 passed; frontend suite 114 passed across 12 files; `npm run build` passed. Failing or hanging tests: none.
+- Open item: Optional model fallback for pasted descriptions (title, company, location) is not implemented.
+

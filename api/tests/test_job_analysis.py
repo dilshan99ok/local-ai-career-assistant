@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.job_analysis import analyse_job_description
 from app.job_intake import JobIntakeRepository, clean_company, clean_location, extract_job_details
+from app.job_details import detect_field
 from app.migrations import ensure_v2_schema
 from app.main import create_app
 
@@ -189,6 +190,31 @@ def database(path: Path, description: str) -> None:
 
 
 class JobAnalysisTests(unittest.TestCase):
+    def test_company_label_rule_reports_source(self):
+        result = extract_job_details("Widget Engineer\nCompany: Northwind\nBuild useful tools for customers.")
+        self.assertEqual((result["company"], result["company_source"]), ("Northwind", "label"))
+
+    def test_company_about_rule_requires_repeated_name(self):
+        result = extract_job_details("Widget Engineer\nAbout Northwind\nNorthwind supports teams. Northwind builds tools.")
+        self.assertEqual((result["company"], result["company_source"]), ("Northwind", "about"))
+
+    def test_company_at_and_join_rules_reject_location_and_generic_words(self):
+        self.assertEqual(extract_job_details("Widget Engineer\nAt Northwind, build useful tools. Northwind supports teams.")["company_source"], "at")
+        self.assertEqual(extract_job_details("Widget Engineer\nJoin Northwind, build useful tools. Northwind supports teams.")["company_source"], "at")
+        self.assertEqual(extract_job_details("Widget Engineer\nAt Melbourne, build useful tools. Melbourne supports teams.")["company"], "")
+
+    def test_header_sources_are_returned_for_title_and_location(self):
+        result = extract_job_details("Platform Technician\nMelbourne, VIC, AUS\nBuild useful tools for customers.")
+        self.assertEqual((result["title_source"], result["location_source"]), ("header", "header"))
+
+    def test_infrastructure_title_keywords_are_general(self):
+        self.assertEqual(detect_field("Data Center Operations Technician", "", model_requester=lambda *_: None).value, "Infrastructure and Systems")
+        self.assertEqual(detect_field("Network Operations Technician", "", model_requester=lambda *_: None).value, "Networking")
+
+    def test_infrastructure_description_needs_distinct_keywords_and_beats_networking(self):
+        result = detect_field("Operations Technician", "server virtualization hypervisor storage backup rack network", model_requester=lambda *_: None)
+        self.assertEqual(result.value, "Infrastructure and Systems")
+        self.assertIsNone(detect_field("Operations Technician", "server network", model_requester=lambda *_: None).value)
     def test_html_extraction_stops_before_recommended_jobs_and_skips_page_chrome(self) -> None:
         html = """
         <html><header>Home | Sign in</header><nav>Jobs for you</nav>

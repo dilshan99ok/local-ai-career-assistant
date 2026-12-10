@@ -399,6 +399,7 @@ def extract_job_details(content: str, source_url: str | None = None) -> dict[str
     parser.feed(content)
     title = company = location = work_mode = ""
     company_source = "none"
+    title_source = location_source = "none"
     raw_location = ""
     body_lines = _normalise_lines("".join(parser.text))
     scoped_lines = _normalise_lines("".join(parser.description_parts))
@@ -459,6 +460,8 @@ def extract_job_details(content: str, source_url: str | None = None) -> dict[str
         if field and not values[field]:
             values[field] = clean_company(value) if field == "company" else clean_location(value) if field == "location" else value.strip()
             if field == "company" and values[field]: company_source = "label"
+            if field == "location" and values[field]: location_source = "label"
+            if field == "title" and values[field]: title_source = "label"
     identity_source = "structured_or_dom" if values["title"] else "missing"
     if not values["title"] and not source_url:
         header_lines = _normalise_lines(content)
@@ -469,6 +472,7 @@ def extract_job_details(content: str, source_url: str | None = None) -> dict[str
         if first_line and not re.match(r"^(about|requirements?|qualifications?|responsibilities|skills|the role|description|job description)\b", first_line, re.IGNORECASE) and len(first_line) <= 160 and not first_line.endswith(".") and len(first_line.split()) <= 25:
             values["title"] = first_line
             identity_source = "first_line_guess"
+            title_source = "header"
     if not values["location"] and not source_url:
         header_lines = _normalise_lines(content)
         for line in header_lines[:12]:
@@ -477,6 +481,7 @@ def extract_job_details(content: str, source_url: str | None = None) -> dict[str
             if match or re.search(r"\b(?:ACT|NSW|NT|QLD|SA|TAS|VIC|WA)\b.*\b(?:AUS|AU|NZ|USA|UK)\b|\b(?:ACT|NSW|NT|QLD|SA|TAS|VIC|WA)\b$", candidate):
                 raw_location = candidate
                 values["location"] = clean_location(re.sub(r",\s*(?:AUS|AU|NZ|USA|UK)\s*$", "", raw_location, flags=re.IGNORECASE))
+                location_source = "header"
                 break
     if not raw_location:
         raw_location = location
@@ -513,6 +518,8 @@ def extract_job_details(content: str, source_url: str | None = None) -> dict[str
         "raw_description": description,
         "raw_location": raw_location,
         "company_source": company_source,
+        "title_source": title_source,
+        "location_source": location_source,
         "work_mode_source": "auto" if tagged_arrangement else "",
         "work_mode_evidence": "workplace type tag" if tagged_arrangement else "",
         "source_url": source_url or "",
@@ -540,7 +547,7 @@ class JobIntakeRepository:
             source_text=row["source_text"], fetch_state=row["fetch_state"],
             analysis_state=row["analysis_state"], failure_code=row["failure_code"],
             failure_message=row["failure_message"], title=details.get("title", ""),
-            company=details.get("company", ""), company_source=details.get("company_source", "none"), location=details.get("location", ""), raw_location=details.get("raw_location", details.get("location", "")),
+            company=details.get("company", ""), company_source=details.get("company_source", "none"), title_source=details.get("title_source", "none"), location_source=details.get("location_source", "none"), location=details.get("location", ""), raw_location=details.get("raw_location", details.get("location", "")),
             state_territory=details.get("state_territory", ""), work_mode=details.get("work_mode", ""), work_mode_source=details.get("work_mode_source", ""), work_mode_evidence=details.get("work_mode_evidence", ""), field=details.get("field", ""), raw_description=details.get("raw_description", ""),
             description_quality=details.get("description_quality", "raw"),
             description_reviewed=bool(details.get("description_reviewed", False)),
@@ -619,7 +626,7 @@ class JobIntakeRepository:
             raise IntakeError("INTAKE_CONFIRMED", "This job intake has already been saved.", status_code=409)
         data = payload.model_dump(exclude_unset=True)
         details = {
-            "title": intake.title, "company": intake.company, "company_source": intake.company_source, "location": intake.location, "raw_location": intake.raw_location,
+            "title": intake.title, "company": intake.company, "company_source": intake.company_source, "title_source": intake.title_source, "location_source": intake.location_source, "location": intake.location, "raw_location": intake.raw_location,
             "state_territory": intake.state_territory, "work_mode": intake.work_mode, "field": intake.field, "raw_description": intake.raw_description,
             "source_url": intake.source_url or "",
             "description_quality": intake.description_quality,

@@ -205,6 +205,8 @@ export type JobIntake = {
   title: string;
   company: string;
   company_source?: "label" | "about" | "at" | "none";
+  title_source?: "header" | "label" | "none";
+  location_source?: "header" | "label" | "none";
   location: string;
   raw_location?: string;
   work_mode: string;

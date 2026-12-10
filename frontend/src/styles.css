@@ -225,7 +225,7 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .method-tabs button.active { color: #07110f; background: var(--accent); }
 .job-form { display: grid; gap: 18px; }
 .job-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: #1f2937; }
-.form-control, .job-form input, .job-form select, .job-form textarea, .recruiter-form input, .application-card__form select, .application-card__form textarea, .list-controls input, .list-controls select, .analysis-row select { box-sizing: border-box; width: 100%; min-height: 44px; border: 1px solid #cfd6db; border-radius: 10px; padding: 0 12px; color: #1f2937; background: #fff; font-size: 14px; font-weight: 500; }
+.form-control, .job-form input, .job-form select, .job-form textarea, .recruiter-form input, .application-card__form select, .application-card__form textarea, .list-controls input, .list-controls select, .analysis-row select { box-sizing: border-box; width: 100%; height: 44px; min-height: 44px; border: 1px solid #cfd6db; border-radius: 10px; padding: 0 12px; color: #1f2937; background: #fff; font-size: 14px; font-weight: 500; }
 .form-control:focus-visible, .job-form input:focus-visible, .job-form select:focus-visible, .job-form textarea:focus-visible, .recruiter-form input:focus-visible, .application-card__form select:focus-visible, .application-card__form textarea:focus-visible, .list-controls input:focus-visible, .list-controls select:focus-visible { outline: 2px solid #0f766e; outline-offset: 1px; }
 .form-control:disabled, input:disabled, select:disabled, textarea:disabled { background: #f6f8f9; color: #5b6573; }
 .form-control--missing { border-color: #b45309; }
@@ -235,7 +235,9 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
 .optional-contact { margin: 0; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: #FAFBFC; }
 .optional-contact legend { padding: 0 6px; font-weight: 750; }
 .optional-contact legend span { color: var(--muted); font-size: .85rem; font-weight: 500; }
-.job-form label small { color: var(--muted); font-weight: 500; }
+.job-form label { align-items: start; }
+.job-form label small { color: var(--muted); font-weight: 500; min-height: 18px; }
+.import-hint { line-height: 18px; }
 .form-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .review-grid { grid-template-columns: 1fr 1fr; }
 .full-width { grid-column: 1 / -1; }

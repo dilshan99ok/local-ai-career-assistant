@@ -421,6 +421,8 @@ class JobIntake(StrictModel):
     title: str
     company: str
     company_source: Literal["label", "about", "at", "none"] = "none"
+    title_source: Literal["header", "label", "none"] = "none"
+    location_source: Literal["header", "label", "none"] = "none"
     location: str
     raw_location: str = ""
     work_mode: str

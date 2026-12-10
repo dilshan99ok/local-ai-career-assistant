@@ -97,7 +97,7 @@ FIELD_KEYWORDS = {
     "Cloud": ("cloud", "azure", "aws", "gcp"),
     "Networking": ("network", "routing", "switching", "firewall", "lan", "wan"),
     "IT Support": ("it support", "ict support", "information technology", "information and communications technology", "support officer", "support analyst", "support technician", "support specialist", "help desk", "service desk", "desktop support", "end user support", "technical support"),
-    "Infrastructure and Systems": ("infrastructure", "systems engineer", "systems administrator", "sysadmin", "system administration", "windows server", "linux server", "microsoft 365 administrator"),
+    "Infrastructure and Systems": ("data center", "data centre", "datacenter", "server", "systems engineer", "systems administrator", "sysadmin", "infrastructure", "virtualisation", "virtualization", "hypervisor", "storage", "backup", "rack", "system administration", "windows server", "linux server", "microsoft 365 administrator"),
 }
 FIELD_PATTERNS = tuple((name, "|".join(re.escape(keyword) for keyword in keywords)) for name, keywords in FIELD_KEYWORDS.items())
 FIELD_CACHE: dict[str, dict] = {}

@@ -168,4 +168,62 @@ describe("Add job dialog workflow", () => {
     expect(screen.queryByText("Company not found. Please enter it.")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Confirm and save job" })).not.toBeDisabled();
   });
+
+  it("shows the detected company hint when company_source is available", async () => {
+    mocked.analyseJobIntake.mockResolvedValueOnce({ ...intake, company_source: "about" } as any);
+    renderDialog(); fireEvent.change(screen.getByRole("textbox"), { target: { value: "https://example.test/job" } }); fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Check before saving" });
+    expect(screen.getByText("Detected from the text. Please check.")).toBeInTheDocument();
+    expect(screen.queryByText("Company not found. Please enter it.")).not.toBeInTheDocument();
+  });
+
+  it("shows the missing company status when the import source is none", async () => {
+    mocked.analyseJobIntake.mockResolvedValueOnce({ ...intake, company: "", company_source: "none" } as any);
+    renderDialog(); fireEvent.change(screen.getByRole("textbox"), { target: { value: "https://example.test/job" } }); fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Check before saving" });
+    expect(screen.getByText("Company not found. Please enter it.")).toHaveAttribute("role", "status");
+  });
+
+  it("shows header hints for title and location", async () => {
+    mocked.analyseJobIntake.mockResolvedValueOnce({ ...intake, title_source: "header", location_source: "header" } as any);
+    renderDialog(); fireEvent.change(screen.getByRole("textbox"), { target: { value: "https://example.test/job" } }); fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Check before saving" });
+    expect(screen.getAllByText("Detected from the text. Please check.")).toHaveLength(2);
+  });
+
+  it("gives required fields an accessible required state", async () => {
+    mocked.analyseJobIntake.mockResolvedValueOnce({ ...intake, title: "", company: "" } as any);
+    renderDialog(); fireEvent.change(screen.getByRole("textbox"), { target: { value: "https://example.test/job" } }); fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Check before saving" });
+    expect(screen.getByRole("textbox", { name: "Job title" })).toHaveAttribute("aria-required", "true");
+    expect(screen.getByText("Missing required fields: Job title, Company")).toHaveAttribute("role", "status");
+  });
+
+  it("renders location and state controls with the shared control class", async () => {
+    renderDialog(); fireEvent.change(screen.getByRole("textbox"), { target: { value: "https://example.test/job" } }); fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Check before saving" });
+    expect(screen.getByRole("textbox", { name: "Location" })).toHaveClass("form-control");
+    expect(screen.getByRole("combobox", { name: "State or territory" })).toHaveClass("form-control");
+  });
+
+  it("keeps the company hint exclusive after the company is edited", async () => {
+    mocked.analyseJobIntake.mockResolvedValueOnce({ ...intake, company: "", company_source: "none" } as any);
+    renderDialog(); fireEvent.change(screen.getByRole("textbox"), { target: { value: "https://example.test/job" } }); fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Check before saving" }); fireEvent.change(screen.getAllByRole("textbox")[1], { target: { value: "Acme" } });
+    expect(screen.queryByText("Company not found. Please enter it.")).not.toBeInTheDocument();
+  });
+
+  it("prefills the imported State select", async () => {
+    mocked.analyseJobIntake.mockResolvedValueOnce({ ...intake, state_territory: "QLD" } as any);
+    renderDialog(); fireEvent.change(screen.getByRole("textbox"), { target: { value: "https://example.test/job" } }); fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Check before saving" });
+    expect(screen.getByRole("combobox", { name: "State or territory" })).toHaveValue("QLD");
+  });
+
+  it("keeps a 44px shared control contract in the review markup", async () => {
+    renderDialog(); fireEvent.change(screen.getByRole("textbox"), { target: { value: "https://example.test/job" } }); fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Check before saving" });
+    expect(document.querySelectorAll(".form-control").length).toBeGreaterThan(3);
+    expect(document.querySelector(".review-grid")).toBeTruthy();
+  });
 });

@@ -174,3 +174,8 @@ Metadata execution audit: URL intake uses deterministic HTML/structured-data par
 
 - Frontend test/build caches are configured outside the synced checkout; `frontend/dist` remains the build output. The frontend suite passes 106 tests and the production build passes.
 - API verification passes 142 tests. Added explicit tests for cache headers, state migration safety, canonical state reads, strict description fallback, and version polling.
+
+## TASK FORM1b verification
+
+- Import review now receives title/location provenance and renders mutually exclusive detection hints. Controls reserve a fixed 44px line plus hint space, and Infrastructure and Systems has broader general-purpose keywords.
+- Verification: API 148 tests passed; frontend 114 tests passed; production build passed. Browser screenshots remain outstanding for Add job review hints and Edit details with a State AUTO label.
