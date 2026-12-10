@@ -368,6 +368,12 @@ The Overview, Jobs and job-detail visual redesign has not started yet. Tailoring
 - Detect details now includes Location and uses `No suggestion` when no proposal exists; location proposals can be applied through the normal job update path. Placeholder company names are blanked and the Add job review shows a required-field message when title or company is missing.
 - Synthetic coverage includes location noise and empty values, placeholder companies, bounded pasted title/location guesses, HTML/list boundaries, and workplace tags. Full API and frontend/build verification is recorded with the task commit.
 
+## TASK STATE2-verify
+
+- Vite and Vitest cache/config artifacts now default outside OneDrive under `%LOCALAPPDATA%\AI Job Assistant v2\vite-cache`; the test runner places Vitest's API token under the OS temp directory. Production output remains `frontend/dist`.
+- Verification: API suite 142 passed and exited normally; frontend suite 106 passed across 12 files; `npm run build` passed. No failing or hanging tests.
+- Added regression coverage for cache headers, migration 12 backfill/idempotence, canonical list state reads, strict state fallback, and the version banner's unchanged/changed/save-in-flight behavior. Browser screenshots remain outstanding: Princess Polly Edit details with Detect details open, Amazon Detect details, and a newly pasted job review step.
+
 ## TASK FORM1 — Form controls and detected-details clarity
 
 - Form controls now share the same compact border, height, focus, disabled and select-chevron treatment across job forms and toolbar filters. State empty values display as `Not set`.

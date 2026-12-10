@@ -4,8 +4,9 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "") as Record<string, string>;
+  const viteCacheDir = env.AIJA_VITE_CACHE_DIR ?? `${env.LOCALAPPDATA ?? env.TEMP ?? env.TMP ?? "."}/AI Job Assistant v2/vite-cache`;
   return {
-  cacheDir: env.AIJA_VITE_CACHE_DIR ?? "node_modules/.vite",
+  cacheDir: viteCacheDir,
   define: {},
   plugins: [react()],
   server: {
@@ -17,6 +18,7 @@ export default defineConfig(({ mode }) => {
   build: { outDir: env.AIJA_VITE_OUT_DIR ?? "dist" },
   test: {
     environment: "jsdom",
+    cacheDir: viteCacheDir,
     setupFiles: "./src/test/setup.ts",
   },
 };

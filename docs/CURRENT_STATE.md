@@ -169,3 +169,8 @@ Metadata execution audit: URL intake uses deterministic HTML/structured-data par
 
 - Added cache policy headers: API `no-store`, SPA HTML/client routes `no-cache`, and `/assets/` immutable caching. Production builds poll `/api/health` every 60 seconds and on focus, showing a non-blocking reload banner when the version changes.
 - Canonical job state is now read from `jobs.state_territory` across list/detail paths. Location evidence has priority over unrelated prose; description fallback is strict. Migration 12 backfills empty canonical state values from recognized legacy state columns without overwriting existing values.
+
+## TASK STATE2 verification
+
+- Frontend test/build caches are configured outside the synced checkout; `frontend/dist` remains the build output. The frontend suite passes 106 tests and the production build passes.
+- API verification passes 142 tests. Added explicit tests for cache headers, state migration safety, canonical state reads, strict description fallback, and version polling.

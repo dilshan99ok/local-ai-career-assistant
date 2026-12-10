@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { loadHealth } from "./api";
 
-export function VersionBanner() {
+export function VersionBanner({ enabled = !import.meta.env.DEV }: { enabled?: boolean }) {
   const [stale, setStale] = useState(false);
   const [ready, setReady] = useState(false);
   const current = useRef<string | null>(null);
   const saveInFlight = useRef(false);
 
   useEffect(() => {
-    if (import.meta.env.DEV) return;
+    if (!enabled) return;
     let active = true;
     const check = async () => {
       if (saveInFlight.current) return;
@@ -27,7 +27,7 @@ export function VersionBanner() {
     const onFocus = () => { void check(); };
     window.addEventListener("focus", onFocus);
     return () => { active = false; window.clearInterval(timer); window.removeEventListener("aija-save-state", onSave); window.removeEventListener("focus", onFocus); };
-  }, []);
+  }, [enabled]);
 
   if (!ready || !stale) return null;
   return <aside className="version-banner" role="status">A newer version is available. <button className="button" onClick={() => window.location.reload()}>Reload</button></aside>;

@@ -75,6 +75,13 @@ class JobDetailDetectionTests(unittest.TestCase):
         self.assertEqual(detect_state("", "Based in Perth, Western Australia").value, "WA")
         self.assertEqual(detect_state("ACT").value, "ACT")
 
+    def test_state_detection_uses_strict_description_fallback_and_conflict_reason(self):
+        self.assertEqual(detect_state("Melbourne, VIC", "Travel across NSW and QLD").value, "VIC")
+        self.assertEqual(detect_state("Gold Coast").value, "QLD")
+        self.assertIsNone(detect_state("Sydney, NSW and Melbourne, VIC").value)
+        self.assertEqual(detect_state("", "Location: Perth, WA").value, "WA")
+        self.assertIsNone(detect_state("", "Location: Perth, WA; Location: Melbourne, VIC").value)
+
     def test_common_city_state_hints_and_ambiguous_richmond(self):
         expected = {"Melbourne": "VIC", "Sydney": "NSW", "Brisbane": "QLD", "Perth": "WA", "Adelaide": "SA", "Hobart": "TAS", "Darwin": "NT", "Canberra": "ACT", "Gold Coast": "QLD", "Newcastle": "NSW", "Geelong": "VIC", "Wollongong": "NSW", "Sunshine Coast": "QLD", "Cairns": "QLD", "Townsville": "QLD"}
         failures = {city: detect_state(city).value for city, state in expected.items() if detect_state(city).value != state}
@@ -193,6 +200,33 @@ class JobDetailDetectionTests(unittest.TestCase):
             connection.close()
             self.assertEqual(row, ("Role", "Legacy wording", None, None, None, None, None))
             self.assertIn("state_territory", columns)
+
+    def test_migration_12_backfills_legacy_state_once_without_overwrite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "legacy.db"
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, state TEXT, state_territory TEXT, raw_description TEXT)")
+            connection.executemany("INSERT INTO jobs VALUES (?, ?, ?, ?, ?, ?, ?)", [(1, "Role", "Employer", "Melbourne", "Victoria", None, "x"), (2, "Role", "Employer", "Sydney", "NSW", "QLD", "x"), (3, "Role", "Employer", "Unknown", "Atlantis", None, "x")])
+            connection.commit(); connection.close()
+            ensure_v2_schema(path)
+            connection = sqlite3.connect(path)
+            self.assertEqual(connection.execute("SELECT state_territory FROM jobs ORDER BY id").fetchall(), [("VIC",), ("QLD",), (None,)])
+            before = connection.execute("SELECT id, job_title, company, location, state, state_territory, raw_description FROM jobs ORDER BY id").fetchall()
+            ensure_v2_schema(path)
+            after = connection.execute("SELECT id, job_title, company, location, state, state_territory, raw_description FROM jobs ORDER BY id").fetchall()
+            connection.close()
+            self.assertEqual(before, after)
+
+    def test_jobs_list_reads_canonical_state_not_analysis_override(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self._make_old_jobs_db(directory)
+            ensure_v2_schema(path)
+            connection = sqlite3.connect(path)
+            connection.execute("UPDATE jobs SET state_territory='VIC' WHERE id=1")
+            connection.execute("UPDATE v2_job_analysis SET detail_overrides_json=? WHERE job_id=1", ('{"state_territory":"NSW"}',))
+            connection.commit(); connection.close()
+            from app.job_intake import JobIntakeRepository
+            self.assertEqual(JobIntakeRepository(path).list_jobs()[0].state_territory, "VIC")
 
     def test_health_reports_schema_after_old_database_startup_migration(self):
         with tempfile.TemporaryDirectory() as directory:
