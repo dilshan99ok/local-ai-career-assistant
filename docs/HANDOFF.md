@@ -430,3 +430,5 @@ Validation rejects encrypted archives, empty documents, macro-enabled `.docm`/`v
 
 The CV Library UI now uses `/api/cvs` and `/api/cvs/pool`, keeps category and archived filters in the URL, renders pool cards and a real CV table, supports Add CV through the existing overlay visual language, and has a detail route at `/cv-library/{id}` with masked preview and version downloads. Step 0 added synthetic backend coverage in commit `71202a0`; the old-schema migration test uses a temporary schema and does not access a live database. Browser screenshots still need to be taken with synthetic demo CVs only.
 
+CVLIB-B1 backend coverage is in `7548c32`; the focused module passes 60 tests. Frontend verification is 118 tests and the production build passes. The current UI still needs the complete row More-menu action matrix, full category-change/rename/delete flows, and their dedicated tests in the next CV Library task.
+
