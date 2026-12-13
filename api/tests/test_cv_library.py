@@ -93,6 +93,20 @@ class CvLibraryTests(unittest.TestCase):
         with zipfile.ZipFile(data, "a") as package: package.writestr("word/vbaProject.bin", b"x")
         with self.assertRaises(CvValidationError): validate_docx(data.getvalue(), "macro.docm")
 
+    def test_cvlib_b1_pool_shape_contains_counts_and_primary_only(self):
+        item = self.upload(); pool = self.repo.pool(); row = next(value for value in pool if value["category"] == "IT Support")
+        self.assertEqual(set(row), {"category", "primary_cv", "active_cv_count", "job_count"})
+        self.assertEqual(row["primary_cv"]["id"], item["id"])
+
+    def test_cvlib_b1_archived_cv_is_excluded_from_list_by_default(self):
+        item = self.upload(); self.repo.update(item["id"], {"status": "archived"})
+        self.assertEqual(self.repo.list(), [])
+        self.assertEqual(len(self.repo.list(include_archived=True)), 1)
+
+    def test_cvlib_b1_primary_index_exists_after_startup(self):
+        indexes = {row[1] for row in sqlite3.connect(self.path).execute("PRAGMA index_list(v2_cv_pool)")}
+        self.assertIn("ux_v2_cv_primary_category", indexes)
+
     def test_upload_extracts_sections_and_stores_metadata(self):
         result = self.upload()
         self.assertEqual(result["parse_status"], "ready")
