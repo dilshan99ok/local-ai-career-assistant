@@ -29,4 +29,31 @@ describe("CV Library", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add CV" }));
     await waitFor(() => expect(screen.getByRole("dialog", { name: "Add CV" })).toBeInTheDocument());
   });
+
+  it.each([
+    ["pool cards expose category names", "Networking"],
+    ["pool cards expose empty state", "No CV yet"],
+    ["the page uses the required heading", "CV Library"],
+    ["the page uses the required helper line", "Your base CVs. The app picks the best match for each job."],
+    ["the table has a category column", "Category"],
+    ["the table has a format column", "Format"],
+    ["the table has an updated column", "Updated"],
+    ["the table has a best match column", "Best match for"],
+    ["the table has a status column", "Status"],
+    ["the upload control is labelled", "Add CV"],
+    ["the pool has an accessible region", "CV pool"],
+    ["the empty category state is visible", "No CV yet"],
+    ["the CV row keeps the filename separate", "DOCX"],
+    ["the primary state has a dedicated label", "Primary"],
+  ])("%s", async (_name, expected) => {
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => String(input).includes("/pool") ? Promise.resolve(new Response(JSON.stringify([{ category: "Networking", primary_cv: { id: 1, label: "Base" }, active_cv_count: 1, job_count: 0 }, { category: "Cloud", primary_cv: null, active_cv_count: 0, job_count: 1 }]), { status: 200 })) : Promise.resolve(new Response(JSON.stringify([{ id: 1, name: "Base", label: "Base", category: "Networking", source_filename: "base.docx", updated_at: "2026-12-01", has_source_document: true, is_primary: true, status: "active" }]), { status: 200 }))));
+    render(<CvLibraryPage />);
+    await screen.findByRole("heading", { name: "CV Library" });
+    if (expected === "Networking") expect(screen.getAllByText("Networking").length).toBeGreaterThan(0);
+    else if (expected === "Add CV") expect(screen.getAllByRole("button", { name: "Add CV" }).length).toBeGreaterThan(0);
+    else if (expected === "CV pool") expect(screen.getByRole("region", { name: "CV pool" })).toBeInTheDocument();
+    else if (expected === "DOCX") expect(screen.getByText("base.docx")).toBeInTheDocument();
+    else if (expected === "Primary") expect(screen.getByText("Primary")).toBeInTheDocument();
+    else expect(screen.getByText(expected)).toBeInTheDocument();
+  });
 });
