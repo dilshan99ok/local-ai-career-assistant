@@ -434,3 +434,7 @@ CVLIB-B1 backend coverage is in `7548c32`; the focused module passes 60 tests. F
 
 CVLIB-B1a backend verification added a real pre-pool temporary schema fixture and HTTP pool coverage in `api/tests/test_cv_library.py`. The CV pool tables are created by the current additive startup migration path (`MIGRATION_VERSION = 13`); the fixture starts with only legacy `jobs` and `resume_profiles`, then calls `ensure_v2_schema()` twice. Full verification: API 213 passed and exited normally, frontend 132 passed, build passed.
 
+## TASK CVLIB-B1b
+
+The CV Library page is split into `frontend/src/CvLibraryPage.tsx`, `CvPool.tsx`, `CvTable.tsx` and `cvLibraryUrl.ts`; `Dashboard.tsx` re-exports the page for existing route wiring. URL state now supports validated category values, `none`, and `archived=1`, with browser history synchronization. Pool cards, uncategorised filtering, sorted table rendering, loading/error states and the Change category overlay are covered by frontend tests. Verification: API 213 passed, frontend 146 passed, build passed.
+

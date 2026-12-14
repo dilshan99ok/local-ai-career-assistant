@@ -37,6 +37,8 @@ import {
 } from "./api";
 import type { Application, Criterion, CvLibraryItem, CvPoolItem, CvDetail, DashboardAttention, DashboardSummary, DescriptionCorrection, JobAnalysis, JobDetail, JobIntake, JobListItem, ResearchWorkspace, StudioSnapshot, WorkRightsFinding } from "./types";
 import { VersionBanner } from "./VersionBanner";
+import { CvLibraryPage } from "./CvLibraryPage";
+export { CvLibraryPage };
 
 export function navigate(path: string) {
   if (!window.dispatchEvent(new Event("workspace-leave", { cancelable: true }))) return;
@@ -320,7 +322,7 @@ export function ApplicationsPage({ overview = false }: { overview?: boolean }) {
   return <main className="page-shell dashboard-page"><section className="page-heading"><div><h1>{overview ? "Overview" : "Applications"}</h1><p className="muted">{overview ? "Your saved applications and next follow-ups." : `${applications.length} applications`}</p></div><button className="button button--primary" onClick={() => navigate("/jobs/new")}>Add job</button></section>{!overview && <div className="list-controls"><input aria-label="Search applications" placeholder="Search title or company" value={search} onChange={(event) => setSearch(event.target.value)} /><select aria-label="Filter status" value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All statuses</option>{[...new Set(applications.map((item) => item.current_status))].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Sort applications" value={sort} onChange={(event) => setSort(event.target.value)}><option value="date">Newest</option><option value="title">Title</option><option value="company">Company</option><option value="follow_up">Follow-up due</option></select>{(search || status) && <button className="button button--quiet" onClick={() => { setSearch(""); setStatus(""); }}>Clear filters</button>}</div>}{visible.length ? <section className="application-list" aria-label="Applications">{visible.map((application) => <ApplicationRow key={application.id} application={application} onChanged={reload} onRemoved={(notice) => { setReminderNotice(notice); reload(); }} />)}</section> : <section className="empty-state"><h2>{overview ? "No follow-ups scheduled" : "No applications found"}</h2><p>{overview ? "Add a reminder from an application when you need to follow up." : "Try changing the search or filters."}</p></section>}{overview && <button className="button" onClick={() => navigate("/applications")}>View applications</button>}{reminderNotice && <ReminderNotice notice={reminderNotice} onClose={() => setReminderNotice(null)} onRestored={() => { setReminderNotice(null); reload(); }} />}</main>;
 }
 
-export function CvLibraryPage() {
+function LegacyCvLibraryPage() {
   const query = new URLSearchParams(window.location.search); const [cvs, setCvs] = useState<CvLibraryItem[] | null>(null); const [pool, setPool] = useState<CvPoolItem[] | null>(null); const [archived, setArchived] = useState(query.get("archived") === "1"); const [category, setCategory] = useState(query.get("category") || ""); const [dialog, setDialog] = useState(false); const [menuFor, setMenuFor] = useState<number | null>(null); const [notice, setNotice] = useState("");
   const [error, setError] = useState<string | null>(null);
   const reload = () => { setError(null); setCvs(null); Promise.all([loadCvLibrary({ include_archived: true }), loadCvPool()]).then(([items, categories]) => { setCvs(items); setPool(categories); }).catch((reason) => setError(formatApiError(reason, "CVs could not be loaded."))); };

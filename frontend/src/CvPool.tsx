@@ -1,0 +1,5 @@
+import type { CvPoolItem } from "./types";
+
+export function CvPool({ items, category, onSelect, onAdd }: { items: CvPoolItem[]; category: string; onSelect: (category: string) => void; onAdd: (category: string) => void }) {
+  return <section className="cv-pool-grid" aria-label="CV pool">{items.map((item) => <button key={item.category} className={`cv-pool-card ${item.job_count && !item.primary_cv ? "cv-pool-card--warning" : ""}`} aria-pressed={category === item.category} onClick={() => onSelect(item.category === "Not set" ? "none" : item.category)}><span className="eyebrow">{item.category}</span><strong>{item.primary_cv?.label || "No CV yet"}</strong><span className="muted">{item.primary_cv ? `${item.active_cv_count} CVs, ${item.job_count} jobs` : item.job_count ? `${item.job_count} jobs, no CV yet` : `${item.active_cv_count} CVs, ${item.job_count} jobs`}</span>{!item.primary_cv && <span className="button cv-pool-add" onClick={(event) => { event.stopPropagation(); onAdd(item.category === "Not set" ? "" : item.category); }}>Add CV</span>}</button>)}</section>;
+}
