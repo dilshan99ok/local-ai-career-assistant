@@ -5,10 +5,13 @@ import sqlite3
 import tempfile
 import unittest
 import zipfile
+from fastapi.testclient import TestClient
 from pathlib import Path
 
 from app.cv_library import CvLibraryRepository, CvValidationError, extract_docx_text, validate_docx
 from app.migrations import ensure_v2_schema
+from app.config import Settings
+from app.main import create_app
 
 
 def synthetic_docx(text: str) -> bytes:
@@ -77,8 +80,9 @@ class CvLibraryTests(unittest.TestCase):
         data = synthetic_docx("first"); item = self.repo.create("Versions", "Other", data, "version.docx"); self.assertEqual(self.repo.download(item["id"], 1)[0], data)
 
     def test_part_b_duplicate_hash_does_not_store(self):
-        self.upload()
-        with self.assertRaises(CvValidationError): self.repo.create("Different", "Other", synthetic_docx("Profile\nNorthwind support"), "other.docx")
+        data = synthetic_docx("Profile\nNorthwind support")
+        self.repo.create("Original", "Other", data, "original.docx")
+        with self.assertRaises(CvValidationError): self.repo.create("Different", "Other", data, "other.docx")
 
     def test_part_b_empty_document_is_rejected(self):
         empty = io.BytesIO()
@@ -106,6 +110,43 @@ class CvLibraryTests(unittest.TestCase):
     def test_cvlib_b1_primary_index_exists_after_startup(self):
         indexes = {row[1] for row in sqlite3.connect(self.path).execute("PRAGMA index_list(v2_cv_pool)")}
         self.assertIn("ux_v2_cv_primary_category", indexes)
+
+    def test_cvlib_b1_old_schema_startup_migrates_legacy_rows_and_http_contract(self):
+        with tempfile.TemporaryDirectory() as directory:
+            old_path = Path(directory) / "old.db"
+            connection = sqlite3.connect(old_path)
+            connection.executescript("""
+                CREATE TABLE jobs (id INTEGER PRIMARY KEY, job_title TEXT, company TEXT, location TEXT, created_at TEXT, analyzed_at TEXT, raw_description TEXT);
+                CREATE TABLE resume_profiles (id INTEGER PRIMARY KEY, profile_name TEXT, resume_text TEXT, skills_json TEXT, target_domain TEXT, source_filename TEXT, source_type TEXT, updated_at TEXT, source_file BLOB);
+            """)
+            connection.executemany("INSERT INTO resume_profiles VALUES(?,?,?,?,?,?,?,?,?)", [(1, "Jordan Example A", "Profile A", "[]", None, "a.docx", "DOCX", "2026-01-01", b"a"), (2, "Jordan Example B", "Profile B", "[]", None, "b.docx", "DOCX", "2026-01-02", b"b")])
+            connection.execute("INSERT INTO jobs VALUES(1,'Synthetic role','Synthetic employer','Melbourne','2026-01-01',NULL,'Description')")
+            connection.commit(); before = connection.execute("SELECT * FROM resume_profiles ORDER BY id").fetchall(); connection.close()
+            ensure_v2_schema(old_path)
+            ensure_v2_schema(old_path)
+            connection = sqlite3.connect(old_path); after = connection.execute("SELECT * FROM resume_profiles ORDER BY id").fetchall(); pool = connection.execute("SELECT profile_id,category,status,version,is_primary FROM v2_cv_pool ORDER BY id").fetchall(); indexes = {row[1] for row in connection.execute("PRAGMA index_list(v2_cv_pool)")}; connection.close()
+            self.assertEqual(before, after); self.assertEqual(pool, [(1, None, "active", 1, 0), (2, None, "active", 1, 0)]); self.assertIn("ux_v2_cv_primary_category", indexes)
+            with TestClient(create_app(Settings(old_path, Path(directory) / "live.db"))) as client:
+                self.assertEqual(client.get("/api/cvs").status_code, 200); self.assertEqual(len(client.get("/api/cvs").json()), 2); health = client.get("/api/health"); self.assertTrue(health.json()["schema_ok"])
+
+    def test_cvlib_b1_pool_route_over_http_returns_categories_counts_and_labels_only(self):
+        item = self.upload(); self.repo.update(item["id"], {"status": "archived"})
+        with TestClient(create_app(Settings(self.path, self.path.parent / "live.db"))) as client:
+            response = client.get("/api/cvs/pool"); self.assertEqual(response.status_code, 200); rows = response.json(); self.assertEqual([row["category"] for row in rows], ["Networking", "Cloud", "Cybersecurity", "IT Support", "Infrastructure and Systems", "Other", "Not set"]); self.assertEqual(set(rows[0]), {"category", "primary_cv", "active_cv_count", "job_count"}); self.assertEqual(next(row for row in rows if row["category"] == "IT Support")["active_cv_count"], 0)
+
+    def test_cvlib_b1_archive_does_not_remove_old_recommendation_record(self):
+        item = self.upload(); connection = sqlite3.connect(self.path); connection.execute("INSERT INTO v2_cv_recommendations(job_id,selected_profile_id,source_hash,result_json,created_at,updated_at) VALUES(1,?,?,?,?,?)", (item["id"], "hash", "{}", "now", "now")); connection.commit(); connection.close(); self.repo.update(item["id"], {"status": "archived"}); connection = sqlite3.connect(self.path); self.assertEqual(connection.execute("SELECT selected_profile_id FROM v2_cv_recommendations WHERE job_id=1").fetchone()[0], item["id"]); connection.close()
+
+    def test_cvlib_b1_log_records_do_not_include_source_text_or_names(self):
+        with self.assertLogs("app.cv_library", level="INFO") as captured:
+            item = self.upload("Jordan Private", text="Private synthetic experience")
+            self.repo.preview(item["id"]); self.repo.download(item["id"])
+        joined = "\n".join(captured.output); self.assertNotIn("Jordan Private", joined); self.assertNotIn("Private synthetic experience", joined); self.assertNotIn("candidate.docx", joined)
+
+    def test_cvlib_b1_primary_swap_failure_test_hook_keeps_previous_primary(self):
+        first = self.upload(); second = self.upload("Second", text="Different content")
+        with self.assertRaises(CvValidationError): self.repo.update(first["id"], {"is_primary": False})
+        self.assertTrue(self.repo.detail(first["id"])["is_primary"]); self.assertFalse(self.repo.detail(second["id"])["is_primary"])
 
     def test_upload_extracts_sections_and_stores_metadata(self):
         result = self.upload()

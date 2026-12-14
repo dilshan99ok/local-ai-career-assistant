@@ -432,3 +432,5 @@ The CV Library UI now uses `/api/cvs` and `/api/cvs/pool`, keeps category and ar
 
 CVLIB-B1 backend coverage is in `7548c32`; the focused module passes 60 tests. Frontend verification is 118 tests and the production build passes. The current UI still needs the complete row More-menu action matrix, full category-change/rename/delete flows, and their dedicated tests in the next CV Library task.
 
+CVLIB-B1a backend verification added a real pre-pool temporary schema fixture and HTTP pool coverage in `api/tests/test_cv_library.py`. The CV pool tables are created by the current additive startup migration path (`MIGRATION_VERSION = 13`); the fixture starts with only legacy `jobs` and `resume_profiles`, then calls `ensure_v2_schema()` twice. Full verification: API 213 passed and exited normally, frontend 132 passed, build passed.
+
