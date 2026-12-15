@@ -31,6 +31,17 @@ async function setup(failure = 0) {
   return { fetcher, more, item };
 }
 describe('CV actions', () => {
+  it('downloads the original without navigating', async () => {
+    const { more, item, fetcher } = await setup();
+    const create = vi.fn(() => 'blob:synthetic');
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: create });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    more(); item('Download original');
+    await waitFor(() => expect(click).toHaveBeenCalledOnce());
+    expect(fetcher.mock.calls.some(([url]) => String(url) === '/api/cvs/2/download')).toBe(true);
+    expect(window.location.pathname).toBe('/cv-library');
+  });
   it('opens and announces the menu', async () => { const { more } = await setup(); more(); expect(screen.getByRole('menu')).toBeVisible(); expect(screen.getByRole('button', { name: 'More actions for Beta' })).toHaveAttribute('aria-expanded', 'true'); });
   it('dismisses on outside pointer', async () => { const { more } = await setup(); more(); fireEvent.pointerDown(document.body); expect(screen.queryByRole('menu')).toBeNull(); });
   it('Escape returns focus to More', async () => { const { more } = await setup(); more(); fireEvent.keyDown(document, { key: 'Escape' }); expect(screen.getByRole('button', { name: 'More actions for Beta' })).toHaveFocus(); });
