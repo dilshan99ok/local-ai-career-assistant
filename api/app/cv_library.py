@@ -40,6 +40,8 @@ def validate_docx(data: bytes, filename: str = "") -> dict[str, Any]:
         raise CvValidationError("INVALID_DOCX", "Upload a valid DOCX file.")
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as package:
+            if any(item.flag_bits & 1 for item in package.infolist()):
+                raise CvValidationError("ENCRYPTED_DOCUMENT", "Encrypted documents are not allowed.")
             names = package.namelist()
             if len(names) > MAX_ENTRIES:
                 raise CvValidationError("TOO_MANY_ENTRIES", "The DOCX contains too many files.")
