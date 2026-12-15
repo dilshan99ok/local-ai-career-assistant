@@ -102,6 +102,7 @@ async function jsonRequest<T>(
     headers: { Accept: "application/json", ...(init?.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : {}), ...init?.headers },
   });
   if (!response.ok) throw await readError(response, fallbackMessage);
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 
@@ -118,6 +119,13 @@ export function createCv(file: File, label: string, category: string, makePrimar
 export function replaceCv(id: number, file: File) { const body = new FormData(); body.append("file", file); return jsonRequest<CvDetail>(`/api/cvs/${id}/file`, { method: "PUT", body }); }
 export function updateCv(id: number, payload: Record<string, unknown>) { return jsonRequest<CvDetail>(`/api/cvs/${id}`, { method: "PATCH", body: JSON.stringify(payload) }); }
 export function deleteCv(id: number) { return jsonRequest<void>(`/api/cvs/${id}`, { method: "DELETE" }); }
+export async function downloadCv(id: number) {
+  const response = await fetchWithTimeout(`/api/cvs/${id}/download`);
+  if (!response.ok) throw await readError(response);
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a'); link.href = url; link.download = `cv-${id}.docx`;
+  document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+}
 export function loadResearch(jobId: number): Promise<ResearchWorkspace> { return jsonRequest<ResearchWorkspace>(`/api/jobs/${jobId}/research`); }
 
 export function loadApplications(params: { search?: string; status?: string; sort?: string } = {}, signal?: AbortSignal): Promise<Application[]> {

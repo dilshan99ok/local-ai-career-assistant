@@ -185,3 +185,7 @@ Metadata execution audit: URL intake uses deterministic HTML/structured-data par
 - Added additive CV pool/version tables, synthetic DOCX validation and parsing, category/primary/status metadata, read-only list/pool/detail/preview/download routes, upload/update/delete routes, and read-only `default_cv` on job detail.
 - Existing `resume_profiles` values are preserved and legacy profiles are mirrored into the pool. Archived profiles are excluded from recommendation ranking. Uploaded bytes are kept outside the repository and logs contain only action metadata.
 - Verification: API 156 tests passed; frontend 116 tests passed; production build passed. Part B UI work has not started.
+
+## CV Library actions
+
+CV Library rows provide a shared-dismiss action menu, rename and delete dialogs, primary selection, original download, and archive/restore with a timed Undo notice.

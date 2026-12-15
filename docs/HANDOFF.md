@@ -438,3 +438,11 @@ CVLIB-B1a backend verification added a real pre-pool temporary schema fixture an
 
 The CV Library page is split into `frontend/src/CvLibraryPage.tsx`, `CvPool.tsx`, `CvTable.tsx` and `cvLibraryUrl.ts`; `Dashboard.tsx` re-exports the page for existing route wiring. URL state now supports validated category values, `none`, and `archived=1`, with browser history synchronization. Pool cards, uncategorised filtering, sorted table rendering, loading/error states and the Change category overlay are covered by frontend tests. Verification: API 213 passed, frontend 146 passed, build passed.
 
+
+## TASK CVLIB-B1c
+
+The Applications list uses useMenuDismiss with a trigger ref, popup ref and close callback. CV Library row menus reuse it for outside pointer dismissal, Escape focus return and single-menu coordination.
+
+The backend checkpoint adds archive-selection, transaction rollback, logging and archive-validation tests. Encrypted archives are rejected before reading ZIP entries. The UI adds rename, category, primary, download, archive/restore and delete actions. Archive Undo checks whether the category still has a primary before restoring primary status. Downloads use an ID-based local filename.
+
+Verification uses temporary databases and synthetic documents. Visual checks remain for the upward menu placement and narrow table layout.

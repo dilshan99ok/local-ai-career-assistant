@@ -485,3 +485,11 @@ input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid 
   .attention-row { grid-template-columns: 1fr; }
   .attention-row .compact-actions { grid-column: 1; justify-self: start; }
 }
+
+.cv-actions { position:relative; display:inline-block; }
+.cv-actions__menu { position:absolute; right:0; top:100%; z-index:20; min-width:180px; padding:6px; background:white; border:1px solid var(--border); border-radius:10px; box-shadow:0 8px 24px #1f293733; }
+.cv-actions__menu--up { top:auto; bottom:100%; }
+.cv-actions__menu button { display:block; width:100%; text-align:left; border:0; padding:8px; background:white; color:var(--text); cursor:pointer; }
+.cv-actions__menu button:disabled { color:var(--muted); cursor:default; }
+.cv-actions__menu .cv-actions__danger { color:#b91c1c; }
+.cv-table-wrap:has(.cv-actions__menu) { overflow:visible; }
