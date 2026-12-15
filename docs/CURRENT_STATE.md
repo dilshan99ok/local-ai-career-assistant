@@ -189,3 +189,5 @@ Metadata execution audit: URL intake uses deterministic HTML/structured-data par
 ## CV Library actions
 
 CV Library rows provide a shared-dismiss action menu, rename and delete dialogs, primary selection, original download, and archive/restore with a timed Undo notice.
+
+CV Library pool cards use the shared field order, omit the Not set group, and display correctly pluralised counts. Category filters synchronize with the URL.

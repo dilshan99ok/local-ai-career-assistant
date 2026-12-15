@@ -446,3 +446,7 @@ The Applications list uses useMenuDismiss with a trigger ref, popup ref and clos
 The backend checkpoint adds archive-selection, transaction rollback, logging and archive-validation tests. Encrypted archives are rejected before reading ZIP entries. The UI adds rename, category, primary, download, archive/restore and delete actions. Archive Undo checks whether the category still has a primary before restoring primary status. Downloads use an ID-based local filename.
 
 Verification uses temporary databases and synthetic documents. Visual checks remain for the upward menu placement and narrow table layout.
+
+## CVLIB-fix-visible
+
+The active CV pool now uses the shared frontend field order and excludes the uncategorised API group. Explicit boolean conditions prevent a zero job count from rendering as text. Counts use singular and plural labels, and the uncategorised note opens the matching URL filter. The page already filtered its loaded rows by URL state; the separate, unused legacy Dashboard implementation had a different filter path. The active page retains URL history synchronization and marks archived rows with muted text.

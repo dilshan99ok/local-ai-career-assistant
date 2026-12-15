@@ -1,5 +1,18 @@
-import type { CvPoolItem } from "./types";
+import type { CvPoolItem } from './types';
+import { JOB_FIELDS } from './jobFields';
+
+export const countLabel = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 export function CvPool({ items, category, onSelect, onAdd }: { items: CvPoolItem[]; category: string; onSelect: (category: string) => void; onAdd: (category: string) => void }) {
-  return <section className="cv-pool-grid" aria-label="CV pool">{items.map((item) => <button key={item.category} className={`cv-pool-card ${item.job_count && !item.primary_cv ? "cv-pool-card--warning" : ""}`} aria-pressed={category === item.category} onClick={() => onSelect(item.category === "Not set" ? "none" : item.category)}><span className="eyebrow">{item.category}</span><strong>{item.primary_cv?.label || "No CV yet"}</strong><span className="muted">{item.primary_cv ? `${item.active_cv_count} CVs, ${item.job_count} jobs` : item.job_count ? `${item.job_count} jobs, no CV yet` : `${item.active_cv_count} CVs, ${item.job_count} jobs`}</span>{!item.primary_cv && <span className="button cv-pool-add" onClick={(event) => { event.stopPropagation(); onAdd(item.category === "Not set" ? "" : item.category); }}>Add CV</span>}</button>)}</section>;
+  return <section className="cv-pool-grid" aria-label="CV pool">{JOB_FIELDS.map(name => {
+    const item = items.find(group => group.category === name);
+    if (!item) return null;
+    return <div key={name} className={`cv-pool-card ${item.job_count > 0 && !item.primary_cv ? 'cv-pool-card--warning' : ''}`}>
+      <button className="cv-pool-select" aria-pressed={category === name} onClick={() => onSelect(name)}>
+        <span className="eyebrow">{name}</span><strong>{item.primary_cv?.label || 'No CV yet'}</strong>
+        <span className="muted">{!item.primary_cv && item.job_count > 0 ? `${countLabel(item.job_count, 'job')}, no CV yet` : `${countLabel(item.active_cv_count, 'CV')}, ${countLabel(item.job_count, 'job')}`}</span>
+      </button>
+      {!item.primary_cv && <button className="button cv-pool-add" onClick={() => onAdd(name)}>Add CV</button>}
+    </div>;
+  })}</section>;
 }

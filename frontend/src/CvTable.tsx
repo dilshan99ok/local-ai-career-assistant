@@ -9,7 +9,7 @@ export function CvTable({ cvs, onOpen, onSetCategory, busy, onAction, onDialog }
 }) {
   const rank = (cv: CvLibraryItem) => cv.status === 'archived' ? 100 : cv.category ? CV_CATEGORIES.findIndex(category => category === cv.category) : 99;
   const sorted = [...cvs].sort((a, b) => rank(a) - rank(b) || Number(Boolean(b.is_primary)) - Number(Boolean(a.is_primary)) || (a.label || a.name).localeCompare(b.label || b.name));
-  return <div className="cv-table-wrap"><table className="cv-table"><thead><tr><th>CV</th><th>Category</th><th>Format</th><th>Updated</th><th>Best match for</th><th>Status</th><th>More</th></tr></thead><tbody>{sorted.map(cv => <tr key={cv.id} onClick={() => onOpen(cv.id)}>
+  return <div className="cv-table-wrap"><table className="cv-table"><thead><tr><th>CV</th><th>Category</th><th>Format</th><th>Updated</th><th>Best match for</th><th>Status</th><th>More</th></tr></thead><tbody>{sorted.map(cv => <tr key={cv.id} className={cv.status === 'archived' ? 'cv-row--archived' : undefined} onClick={() => onOpen(cv.id)}>
     <td><a className="row-link" href={`/cv-library/${cv.id}`} onClick={event => event.stopPropagation()}><strong>{cv.label || cv.name}</strong><span>{cv.original_file_name || cv.source_filename || 'DOCX'}</span></a>{cv.is_primary && <small className="primary-chip">Primary</small>}</td>
     <td>{cv.category || <><span className="muted">Not set</span> <button className="plain-link" onClick={event => { event.stopPropagation(); onSetCategory(cv); }}>Set category</button></>}</td><td>DOCX</td>
     <td>{cv.updated_at ? new Date(`${cv.updated_at.slice(0, 10)}T00:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : '—'}</td>
