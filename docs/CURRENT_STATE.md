@@ -209,3 +209,7 @@ The job overview groups job and recruiter details beside the application on wide
 ## CV upload verification
 
 The API requires python-multipart for Add CV and Replace. Install api/requirements.txt in the project environment and restart the API after upgrading. Add CV supports dropping or browsing for one DOCX up to 5 MB. A synthetic browser multipart request replayed against a temporary database returned HTTP 200 and the downloaded bytes matched. API 245 passed, frontend 210 passed, production build passed.
+
+## CV profile timestamp compatibility
+
+The multipart fix exposed a second upload failure on databases requiring resume_profiles.created_at. New profiles now supply the same UTC creation and update timestamp when the column exists. No schema change is required. Multipart round trips cover both schemas. API 246 passed, frontend 210 passed, build passed.

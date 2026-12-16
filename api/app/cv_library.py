@@ -149,7 +149,21 @@ class CvLibraryRepository:
             if connection.execute("SELECT 1 FROM v2_cv_pool WHERE label=? AND status='active'", (label,)).fetchone(): raise CvValidationError("DUPLICATE_LABEL", "An active CV already uses that label.", 409)
             duplicate = connection.execute("SELECT label, category FROM v2_cv_pool WHERE content_hash=? AND status='active'", (info["content_hash"],)).fetchone()
             if duplicate: raise CvValidationError("DUPLICATE_HASH", f"This file matches active CV '{duplicate['label']}'.", 409)
-            now = _now(); profile = connection.execute("INSERT INTO resume_profiles(profile_name, resume_text, skills_json, target_domain, source_filename, source_type, updated_at, source_file) VALUES(?,?,?,?,?,?,?,?)", (label, text, "[]", category, info["original_file_name"], "DOCX", now, data))
+            now = _now()
+            # Some legacy profile tables require created_at and others omit it.
+            has_created_at = any(
+                column["name"] == "created_at"
+                for column in connection.execute("PRAGMA table_info(resume_profiles)")
+            )
+            columns = "profile_name, resume_text, skills_json, target_domain, source_filename, source_type, updated_at, source_file"
+            values = [label, text, "[]", category, info["original_file_name"], "DOCX", now, data]
+            if has_created_at:
+                columns += ", created_at"
+                values.append(now)
+            placeholders = ", ".join("?" for _ in values)
+            profile = connection.execute(
+                f"INSERT INTO resume_profiles ({columns}) VALUES ({placeholders})", values
+            )
             profile_id = profile.lastrowid
             primary = not self._primary(connection, category) or bool(make_primary)
             if primary: connection.execute("UPDATE v2_cv_pool SET is_primary=0 WHERE category=?", (category,))

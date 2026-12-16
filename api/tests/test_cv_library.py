@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import closing
 import io
 import sqlite3
 import tempfile
@@ -53,6 +54,25 @@ class CvLibraryTests(unittest.TestCase):
             self.assertEqual(client.get("/api/cvs").json()[0]["id"], cv_id)
             self.assertTrue(client.get(f"/api/cvs/{cv_id}/download").content == data)
             self.assertEqual(len(list(self.storage.glob("*.docx"))), 1)
+
+    def test_multipart_upload_with_required_creation_time(self):
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("ALTER TABLE resume_profiles ADD COLUMN created_at TEXT NOT NULL")
+        data = synthetic_docx("Test profile")
+        with TestClient(create_app(Settings(self.path, self.path.parent / "live.db"))) as client:
+            response = client.post("/api/cvs", files={"file": ("sample.docx", data)},
+                                   data={"label": "Sample", "category": "Networking", "make_primary": "false"})
+            self.assertEqual(response.status_code, 200)
+            cv_id = response.json()["id"]
+            self.assertTrue(client.get(f"/api/cvs/{cv_id}/download").content == data)
+        with closing(sqlite3.connect(self.path)) as db:
+            created, updated, pooled = db.execute(
+                "SELECT r.created_at, r.updated_at, c.created_at FROM resume_profiles r "
+                "JOIN v2_cv_pool c ON c.profile_id=r.id WHERE c.id=?", (cv_id,)
+            ).fetchone()
+            self.assertTrue(created)
+            self.assertEqual(created, updated)
+            self.assertEqual(created, pooled)
 
     def test_multipart_invalid_document_returns_validation_error(self):
         with TestClient(create_app(Settings(self.path, self.path.parent / "live.db"))) as client:
