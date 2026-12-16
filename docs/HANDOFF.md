@@ -501,3 +501,9 @@ The multipart fix exposed a second upload failure on databases requiring resume_
 ## CV Library views
 
 Category filters sit beside the collection and scroll horizontally on narrow screens. Grid uses illustrative document icons. Grid and List share search, sorting and actions. Only the view preference is saved locally. Verified with synthetic data at 390, 1280 and 1600 px. API 246 passed, frontend 214 passed, build passed.
+
+## Studio phase 1 - source and term coverage
+
+New V2 recommendations prefer the active primary in the saved job field, falling back to the existing ranking. Saved selections stay pinned until explicit reranking. When saved job skills are absent, the local matcher recognises a limited IT vocabulary in the description. Term mentions from CV text supplement saved skill metadata. Mentions may include negation or boilerplate and never certify experience. Coverage counts unique matched terms divided by unique requested terms. No recognised terms means unavailable. API 250 passed, frontend 214 passed, build passed.
+
+Next steps are to evaluate extraction with labelled synthetic JDs, filter boilerplate and negation, then suggest small evidence-backed profile edits with confirmation for missing facts. Keep the user's voice and distinguish labs from employment. Recheck accepted changes, validate DOCX targeting and retain the actual approved export with the job. Current export history stores hashes and a manifest. No external CV processing enabled.

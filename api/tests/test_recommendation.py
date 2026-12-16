@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import closing
 import json
 import sqlite3
 import tempfile
@@ -67,3 +68,37 @@ class RecommendationTests(unittest.TestCase):
         connection = sqlite3.connect(self.path)
         self.assertEqual(connection.execute("SELECT COUNT(*) FROM resume_profiles").fetchone()[0], 2)
         connection.close()
+
+    def test_primary_for_job_field_wins_and_saved_selection_is_stable(self):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE jobs SET field='Cloud'")
+            db.execute("UPDATE v2_cv_pool SET category='Cloud', is_primary=1 WHERE profile_id=1")
+        self.assertEqual(self.repository.ensure_for_job(1)["selected_profile_id"], 1)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE v2_cv_pool SET status='archived', is_primary=0 WHERE profile_id=1")
+        self.assertEqual(self.repository.ensure_for_job(1)["selected_profile_id"], 1)
+        self.assertEqual(self.repository.rerun(1)["selected_profile_id"], 2)
+
+    def test_studio_matches_new_upload_without_skill_metadata_or_job_skill_rows(self):
+        from app.repository import V1SnapshotRepository
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("CREATE TABLE IF NOT EXISTS applications(id INTEGER PRIMARY KEY, job_id INTEGER, current_status TEXT)")
+            db.execute("DELETE FROM job_skills")
+            db.execute("UPDATE resume_profiles SET skills_json='[]'")
+            db.execute("UPDATE jobs SET raw_description='Cisco IOS, DNS and DNS'")
+        result = self.repository.recommend(1)
+        self.assertEqual(result["selected_profile_id"], 2)
+        studio = V1SnapshotRepository(self.path).load_studio_snapshot(1)
+        self.assertEqual(studio.keyword_measure.value, 50)
+        self.assertEqual({t.label: t.state for t in studio.keyword_terms}, {"Cisco IOS": "matched", "DNS": "missing"})
+        self.assertFalse(studio.evidence_measure.available)
+
+    def test_aliases_and_boundaries_do_not_award_related_skills(self):
+        from app.studio_terms import compare_terms, requested_terms
+        terms = requested_terms([], "Active Directory, Entra ID, Office 365, SQL")
+        _, score = compare_terms(terms, "Azure Active Directory M365 MySQL", "[]")
+        self.assertEqual(score, {"value": 50, "numerator": 2, "denominator": 4})
+
+    def test_unknown_terms_leave_score_unavailable(self):
+        from app.studio_terms import compare_terms, requested_terms
+        self.assertIsNone(compare_terms(requested_terms([], "General duties"), "", "[]")[1]["value"])

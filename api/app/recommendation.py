@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .job_analysis import JobAnalysisRepository
-from .v1_compat import normalize_skill_name, parse_profile_skills, term_coverage
+from .studio_terms import compare_terms, requested_terms
 
 
 _STOP_WORDS = {
@@ -44,7 +44,7 @@ class RecommendationRepository:
     def recommend(self, job_id: int, *, force: bool = False) -> dict:
         with closing(self._connect()) as connection:
             job = connection.execute(
-                "SELECT id, job_title, company, location, raw_description, analyzed_at FROM jobs WHERE id=?",
+                "SELECT id, job_title, company, location, raw_description, analyzed_at, field FROM jobs WHERE id=?",
                 (job_id,),
             ).fetchone()
             if job is None:
@@ -57,7 +57,7 @@ class RecommendationRepository:
                 "SELECT raw_skill, specific_skill FROM job_skills WHERE job_id=?", (job_id,)
             ).fetchall()]
             profiles = connection.execute(
-                "SELECT p.id, p.profile_name, p.target_domain, p.resume_text, p.skills_json, p.updated_at "
+                "SELECT p.id, p.profile_name, p.target_domain, p.resume_text, p.skills_json, p.updated_at, pool.category, pool.is_primary "
                 "FROM resume_profiles p LEFT JOIN v2_cv_pool pool ON pool.profile_id=p.id "
                 "WHERE COALESCE(pool.status, 'active')='active' ORDER BY p.profile_name, p.id"
             ).fetchall()
@@ -71,11 +71,12 @@ class RecommendationRepository:
                 analysis_data = effective.model_dump()
             criteria = analysis_data.get("criteria") or []
             required = [item for item in criteria if item.get("strength") == "required"]
+            requested = requested_terms(skills, job_text)
             rows = []
             for profile in profiles:
                 resume_text = str(profile["resume_text"] or "")
                 resume_tokens = _tokens(resume_text)
-                matched_terms, requested_terms = term_coverage(skills, profile["skills_json"])
+                _, keywords = compare_terms(requested, resume_text, profile["skills_json"])
                 demonstrated = 0
                 for criterion in required:
                     criterion_tokens = _tokens(criterion.get("text") or criterion.get("summary"))
@@ -84,7 +85,6 @@ class RecommendationRepository:
                         demonstrated += 1
                 evidence_denominator = len(required)
                 # Lexical overlap can rank candidates, but cannot certify any criterion.
-                keyword_score = round(matched_terms / requested_terms * 100) if requested_terms else None
                 domain = str(profile["target_domain"] or "").strip()
                 rows.append({
                     "profile_id": int(profile["id"]),
@@ -92,11 +92,12 @@ class RecommendationRepository:
                     "target_domain": domain or None,
                     "ranking_overlap": demonstrated,
                     "evidence": {"value": None, "numerator": None, "denominator": evidence_denominator},
-                    "keywords": {"value": keyword_score, "numerator": matched_terms, "denominator": requested_terms},
+                    "keywords": keywords,
+                    "category_primary": bool(job["field"] and profile["category"] == job["field"] and profile["is_primary"]),
                     "domain_match": bool(domain and domain.casefold() in job_text.casefold()),
                 })
             rows.sort(key=lambda item: (
-                item["ranking_overlap"], item["keywords"]["numerator"], int(item["domain_match"]),
+                item["category_primary"], item["ranking_overlap"], item["keywords"]["numerator"], int(item["domain_match"]),
                 item["name"].casefold(), item["profile_id"],
             ), reverse=True)
             selected = rows[0]
@@ -104,7 +105,7 @@ class RecommendationRepository:
             result = {
                 "state": "ready",
                 "selected_profile_id": selected["profile_id"],
-                "reason": "Selected because it has the strongest available combination of criterion wording overlap and job-term coverage in the CV pool.",
+                "reason": "Primary CV for this job’s category." if selected["category_primary"] else "Selected because it has the strongest available combination of criterion wording overlap and job-term coverage in the CV pool.",
                 "candidates": rows,
                 "source_hash": source_hash,
                 "checklist_version": effective.checklist_version if effective else None,

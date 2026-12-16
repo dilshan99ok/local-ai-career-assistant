@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .models import CvLibraryItem, CvSection, JobSummary, KeywordTerm, Measure, RecommendedCv, ResearchFinding, ResearchWorkspace, StudioSnapshot
+from .studio_terms import compare_terms, requested_terms
 from .v1_compat import parse_sections, term_coverage, term_details
 
 
@@ -133,13 +134,13 @@ class V1SnapshotRepository:
         skills = [dict(row) for row in connection.execute(
             "SELECT raw_skill, specific_skill FROM job_skills WHERE job_id=?", (int(job["id"]),)
         ).fetchall()]
-        matched_terms, requested_terms = term_coverage(skills, profile["skills_json"] if "skills_json" in profile.keys() else "[]")
-        keyword_terms = [KeywordTerm.model_validate(item) for item in term_details(skills, profile["skills_json"] if "skills_json" in profile.keys() else "[]")]
+        description = connection.execute("SELECT raw_description FROM jobs WHERE id=?", (job["id"],)).fetchone()[0]
+        terms, keywords = compare_terms(requested_terms(skills, description or ""), profile["resume_text"], profile["skills_json"])
+        keyword_terms = [KeywordTerm.model_validate(item) for item in terms]
         from .job_analysis import JobAnalysisRepository
         checklist = JobAnalysisRepository(self.database_path).get(int(job["id"]))
         stale = bool(checklist.checklist_version and checklist.checklist_version != result.get("checklist_version"))
         evidence = selected["evidence"]
-        keywords = selected["keywords"]
         return StudioSnapshot(
             state="stale" if stale else "ready",
             job=JobSummary(id=int(job["id"]), title=str(job["job_title"] or "Untitled role"), company=str(job["company"] or "Unknown company"), location=str(job["location"] or "").strip() or None, application_status=(str(application["current_status"] or "").strip() or None) if application else None),
