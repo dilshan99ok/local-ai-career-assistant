@@ -50,3 +50,11 @@ describe("RecruiterCard", () => {
     expect(actions?.querySelectorAll("button")).toHaveLength(2);
   });
 });
+
+it("returns to the empty recruiter state after the application is deleted", () => {
+  const view = render(<RecruiterCard application={application} onSaved={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  expect(screen.getByLabelText("Name")).toBeVisible();
+  view.rerender(<RecruiterCard application={null} onSaved={vi.fn()} />);
+  expect(screen.getByText("No application saved")).toBeVisible();
+});

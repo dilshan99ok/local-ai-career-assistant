@@ -1,4 +1,12 @@
 const paths = {
+  Back: 'M20 12H4m7-7-7 7 7 7',
+  Pin: 'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  Edit: 'M15 5l4 4M4 20l5-1L21 7l-4-4L5 15z',
+  External: 'M14 3h7v7M21 3 11 13M10 5H4v15h15v-6',
+  Mail: 'M2 5h20v14H2z M2 6l10 7L22 6',
+  Phone: 'M5 3h4l2 5-3 2q2 4 6 6l2-3 5 2v4q-1 4-9-1T3 6z',
+  Contact: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21a8 7 0 0 1 16 0',
+  Document: 'M5 3h10l4 4v14H5z M9 12h6 M9 16h5',
   Overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   Jobs: 'M3 7h18v13H3z M8 7V4h8v3 M3 11q9 5 18 0 M12 12v3',
   Applications: 'M8 5H4v16h16V5h-4 M8 3h8v5H8z M8 14l3 3 5-6',

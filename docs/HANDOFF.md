@@ -485,3 +485,7 @@ The frontend loads categories from /api/categories through a shared cache. Categ
 ## Dashboard visual refresh
 
 Overview, Jobs, Applications, job details and the CV Library share a light indigo workspace with responsive follow-up rows. The tailoring canvas keeps its own styles. Chrome checks used intercepted synthetic responses at 390, 1280, 1920 and 2560 pixels. The wide tables scroll inside their containers on phones. Upload processing was outside the visual check.
+
+## Job overview
+
+The job overview groups job and recruiter details beside the application on wide screens. Editing expands the form. Reminder actions and Undo now display the returned application immediately. Checked in Chrome using synthetic data at 390, 1024, 1280 and 1600 px.

@@ -19,3 +19,12 @@ describe("JOBPAGE1 application card", () => {
   it("uses the shared allowed status list", () => { expect(APPLICATION_STATUSES).toEqual(["Applied", "In progress", "Interview", "Offer", "Rejected", "Withdrawn"]); });
   it("shows a neutral no-change note instead of an error", () => { render(<ApplicationCard application={application()} onSaved={vi.fn()} onDeleted={vi.fn()} onNotice={vi.fn()} />); expect(screen.getByText("No changes to save")).toBeInTheDocument(); expect(screen.queryByRole("alert")).not.toBeInTheDocument(); });
 });
+
+it("updates the job follow-up from the saved reminder response", async () => {
+  const saved = vi.fn();
+  const updated = { ...application(), reminder_state: "active", follow_up_date: "2028-01-06" };
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(updated))));
+  render(<ApplicationCard application={application()} onSaved={saved} onDeleted={vi.fn()} onNotice={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", {name: "Set reminder"}));
+  await waitFor(() => expect(saved).toHaveBeenCalledWith(updated));
+});

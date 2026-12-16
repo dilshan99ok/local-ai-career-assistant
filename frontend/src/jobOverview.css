@@ -1,0 +1,71 @@
+#root .job-detail {
+  --violet:#5045c6;
+  & .role-banner {
+    padding:0; margin:0; border-radius:20px;
+    background:radial-gradient(ellipse 44% 130% at 100% 0%,#dedbff 0%,transparent 85%),linear-gradient(115deg,#fff,#f2f4ff);
+    border:1px solid #dfe2f5; box-shadow:var(--shadow);
+    position:relative; isolation:isolate; overflow:hidden;
+  }
+  & .role-banner::before {
+    content:""; position:absolute; z-index:-1; inset:0 0 0 auto; width:36%;
+    background:repeating-radial-gradient(ellipse 88% 110% at 100% -12%,transparent 0 15px,#9995ed42 16px,transparent 17px);
+    mask-image:linear-gradient(110deg,transparent,#000);
+  }
+  & a.return-jobs {
+    display:inline-flex; align-items:center; gap:8px; margin:20px 28px 0;
+    padding:8px 13px; border-radius:10px; color:#42466c; background:white; box-shadow:0 2px 4px #2332550a;
+    border:1px solid #dadfec; text-decoration:none; font-size:13px; font-weight:600;
+    &:hover { background:#eeeefe; color:var(--violet); border-color:#c1bdf7; }
+  }
+  & .role-identity { display:flex; align-items:center; gap:20px; padding:23px 28px 26px; }
+  & .role-identity > div { min-width:0; }
+  & .role-identity .company-mark { margin:0; flex:none; width:68px; height:68px; border-radius:19px; font-size:24px; }
+  & .role-identity h1 { margin:0 0 10px; font-size:clamp(23px,2vw,32px); letter-spacing:-.035em; line-height:1.2; }
+  & .role-meta { display:flex; gap:9px 19px; flex-wrap:wrap; align-items:center; color:var(--muted); }
+  & .role-meta strong { color:var(--ink); }
+  & .role-meta span { display:inline-flex; align-items:center; gap:6px; }
+  & .role-banner nav { padding:0 28px; display:flex; gap:22px; border-top:1px solid #e6e9f5; background:#ffffffbd; }
+  & .role-banner nav a { display:flex; gap:8px; align-items:center; text-decoration:none; font-weight:600; color:var(--muted); padding:14px 4px; }
+  & .role-banner nav a:is(:hover,[aria-current]) { color:var(--violet); box-shadow:inset 0 -3px var(--violet); }
+  & .role-layout, & .role-facts { display:grid; gap:20px; grid-template-columns:minmax(0,1fr); }
+  & .role-layout { grid-template-columns:minmax(0, .88fr) minmax(0,1.12fr); }
+  & .role-facts { grid-template-rows:auto 1fr; }
+  & .role-layout .detail-card { margin:0; min-width:0; }
+  & .detail-card h2, & .detail-actions .button, & .recruiter-card .button, & .application-card__followup strong { display:flex; align-items:center; gap:8px; }
+  & .detail-card h2 svg { background:#efedff; color:var(--violet); padding:7px; width:34px; height:34px; border-radius:10px; }
+  & .recruiter-card h2 svg { background:#def5ee; color:#137c6d; }
+  & .application-card h2 svg { background:#e6f1ff; color:#2767b5; }
+  & .role-layout .detail-grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  & .detail-grid dt { font-size:11px; letter-spacing:.08em; }
+  & .detail-grid dd { font-weight:550; }
+  & .contact-info { display:grid; justify-items:start; gap:4px; }
+  & .contact-info strong { font-size:16px; }
+  & .contact-info a { display:flex; gap:8px; margin-top:6px; text-decoration:none; align-items:center; max-width:100%; }
+  & .contact-info a:hover { text-decoration:underline; }
+  & .application-card { display:flex; flex-direction:column; }
+  & .application-card__form { margin:0 0 20px; gap:16px; flex:1; grid-template-rows:auto 1fr auto; }
+  & .application-card__form label:nth-child(2) { grid-template-rows:auto 1fr; }
+  & .application-card__form textarea { min-height:106px; height:100%; }
+  & .application-card__followup { margin-top:0; gap:6px 12px; }
+  & .application-card__followup strong { color:#4539a7; }
+  & .application-card__followup > .reminder-controls { margin-left:0; }
+  & .role-layout:has(.job-form,.recruiter-form) { grid-template-columns:minmax(0,1fr); }
+  & .role-facts:has(.job-form,.recruiter-form) { grid-template-rows:auto auto; }
+  & .detail-card__heading { flex-wrap:wrap; }
+  & .detail-actions, & .application-card__actions { flex-wrap:wrap; }
+  @media(max-width:1050px) {
+    & .role-layout { grid-template-columns:minmax(0,1fr); }
+    & .role-facts:not(:has(form)) { grid-template-columns:1.2fr 1fr; grid-template-rows:auto; }
+  }
+  @media(max-width:800px) {
+    & .role-facts:not(:has(form)) { grid-template-columns:minmax(0,1fr); }
+    & .role-identity { padding:18px; gap:12px; align-items:flex-start; }
+    & .role-identity .company-mark { width:42px; height:42px; font-size:16px; border-radius:12px; }
+    & a.return-jobs { margin:16px 0 0 16px; }
+    & .role-banner nav { padding:0 16px; gap:14px; }
+    & .role-meta { gap:8px 12px; }
+    & .detail-actions { flex-direction:row; }
+    & .detail-actions .button { width:auto; }
+    & .application-card__followup { padding:12px; }
+  }
+}
