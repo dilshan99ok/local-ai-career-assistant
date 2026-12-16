@@ -193,3 +193,5 @@ CV Library rows provide a shared-dismiss action menu, rename and delete dialogs,
 CV Library pool cards use the shared field order, omit the Not set group, and display correctly pluralised counts. Category filters synchronize with the URL.
 
 Category management now uses v2_categories. The authorized CV pool migration backs up and transactionally removes the legacy fixed-name constraint.
+
+CAT1a verification adds migration backup, rollback, index, trigger and old-schema tests. Full API verification completed twice in subprocesses with exit code 0.

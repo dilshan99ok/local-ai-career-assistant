@@ -1,5 +1,9 @@
 from contextlib import closing
 import logging
+import re
+import subprocess
+import sys
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -145,6 +149,10 @@ class CategoryTests(unittest.TestCase):
         self.assertEqual(self.snapshot(), before)
         backups = list((self.root/'backups').glob('premigration_categories_*.db')); self.assertEqual(len(backups), 1)
         with closing(sqlite3.connect(backups[0])) as con: self.assertEqual(con.execute('PRAGMA integrity_check').fetchone()[0], 'ok')
+        self.assertRegex(backups[0].name, r'^premigration_categories_\d{8}_\d{6}\.db$')
+        with closing(sqlite3.connect(backups[0])) as con:
+            for table, rows in before.items():
+                self.assertEqual(con.execute(f'SELECT * FROM {table} ORDER BY 1').fetchall(), rows)
         ensure_v2_schema(self.path); self.assertEqual(len(list((self.root/'backups').iterdir())), 1)
         with closing(sqlite3.connect(self.path)) as con, con:
             self.assertEqual(con.execute('PRAGMA foreign_key_check').fetchall(), [])
@@ -172,3 +180,48 @@ class CategoryTests(unittest.TestCase):
             sql = con.execute("SELECT sql FROM sqlite_master WHERE name='v2_cv_pool'").fetchone()[0]
             self.assertNotIn("category IN", sql)
             self.assertTrue(schema_status(self.path)['schema_ok'])
+
+    def test_rebuild_preserves_triggers_and_rejects_second_primary(self):
+        cv = self.cv(); self.legacy()
+        with closing(sqlite3.connect(self.path)) as con, con:
+            con.execute('CREATE TABLE audit_count(n INTEGER)')
+            con.execute('CREATE TRIGGER audit_pool AFTER UPDATE ON v2_cv_pool BEGIN INSERT INTO audit_count VALUES(1); END')
+        ensure_v2_schema(self.path)
+        other = CvLibraryRepository(self.path).create('Second', 'Cloud', synthetic_docx('Different'), 'second.docx')
+        with closing(sqlite3.connect(self.path)) as con, con:
+            with self.assertRaises(sqlite3.IntegrityError):
+                con.execute('UPDATE v2_cv_pool SET is_primary=1 WHERE id=?', (other['id'],))
+            con.execute('UPDATE v2_cv_pool SET is_primary=0 WHERE id=?', (cv['id'],))
+            self.assertGreater(con.execute('SELECT count(*) FROM audit_count').fetchone()[0], 0)
+
+    def test_rebuild_allows_custom_category_after_migration(self):
+        self.legacy(); ensure_v2_schema(self.path)
+        self.repo.create('Platform'); self.assertEqual(self.cv('Platform')['category'], 'Platform')
+
+    def test_unexpected_category_check_stops_before_backup(self):
+        with closing(sqlite3.connect(self.path)) as con, con:
+            names = ','.join(repr(name) for name in BUILTIN_CATEGORIES)
+            con.execute(f'CREATE TABLE unexpected(category TEXT CHECK(category IN ({names})))')
+        with self.assertRaises(RuntimeError): ensure_v2_schema(self.path)
+        self.assertFalse((self.root / 'backups').exists())
+
+    def test_legacy_startup_failure_exits_nonzero(self):
+        self.legacy()
+        script = "from pathlib import Path; from app.migrations import ensure_v2_schema; import sys; ensure_v2_schema(Path(sys.argv[1]))"
+        # A file in place of the backup directory forces the backup safeguard to fail.
+        (self.root / 'backups').write_text('blocked')
+        result = subprocess.run([sys.executable, '-c', script, str(self.path)], stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(any('v2_cv_pool' == name for name, _ in self._checks()))
+
+    def _checks(self):
+        from app.categories import category_check_tables
+        with closing(sqlite3.connect(self.path)) as con: return category_check_tables(con)
+
+    def test_legacy_before_pool_migrates_to_healthy_schema(self):
+        path = self.root / 'before_pool.db'
+        with closing(sqlite3.connect(path)) as con, con:
+            con.executescript('CREATE TABLE jobs(id INTEGER PRIMARY KEY,job_title TEXT,company TEXT,location TEXT,raw_description TEXT); CREATE TABLE resume_profiles(id INTEGER PRIMARY KEY,profile_name TEXT,resume_text TEXT,skills_json TEXT,target_domain TEXT,source_filename TEXT,source_type TEXT,updated_at TEXT,source_file BLOB);')
+        ensure_v2_schema(path); ensure_v2_schema(path)
+        with TestClient(create_app(Settings(path, self.root / 'unused.db'))) as client:
+            self.assertTrue(client.get('/api/health').json()['schema_ok'])

@@ -467,3 +467,13 @@ To restore, stop the app, copy the premigration file over development.db, and st
 | DELETE | /api/categories/7 | none | 204 |
 
 Built-in detection and model allowed values remain limited to the six built-in names. Custom categories are assigned manually.
+
+## CAT1a-verify
+
+The category rebuild uses a read-only inspection, SQLite backup, an immediate transaction, copy comparison, index/trigger recreation and integrity checks in categories.py. The tests in test_categories.py exercise backup contents, rollback, preserved references and constraints, fresh and legacy schemas, and rejection of unexpected category checks.
+
+On failure ensure_v2_schema raises RuntimeError, so FastAPI lifespan startup fails with a nonzero server exit. The migration logs the table name without row values. Stop the app, copy the premigration backup over development.db, then start the previous commit.
+
+Test reliability rules
+
+Every test that starts a client, thread or subprocess must close it. Close SQLite connections explicitly; the connection context manager alone does not close them. Subprocess tests must use timeouts and closed stdin.
