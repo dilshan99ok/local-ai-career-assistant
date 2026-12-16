@@ -4,6 +4,7 @@ import io
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 from fastapi.testclient import TestClient
 from pathlib import Path
@@ -36,7 +37,31 @@ class CvLibraryTests(unittest.TestCase):
             CREATE TABLE resume_profiles (id INTEGER PRIMARY KEY, profile_name TEXT, resume_text TEXT, skills_json TEXT, target_domain TEXT, source_filename TEXT, source_type TEXT, updated_at TEXT, source_file BLOB);
         """)
         connection.commit(); connection.close(); ensure_v2_schema(self.path)
+        self.storage = Path(self.temp.name) / "uploads"
+        storage = patch("app.cv_library._storage_root", return_value=self.storage)
+        storage.start()
+        self.addCleanup(storage.stop)
         self.repo = CvLibraryRepository(self.path)
+
+    def test_multipart_upload_round_trips_original(self):
+        data = synthetic_docx("Profile\nSynthetic skills")
+        with TestClient(create_app(Settings(self.path, self.path.parent / "live.db"))) as client:
+            response = client.post("/api/cvs", files={"file": ("sample.docx", data)},
+                                   data={"label": "Sample", "category": "Networking", "make_primary": "false"})
+            self.assertEqual(response.status_code, 200)
+            cv_id = response.json()["id"]
+            self.assertEqual(client.get("/api/cvs").json()[0]["id"], cv_id)
+            self.assertTrue(client.get(f"/api/cvs/{cv_id}/download").content == data)
+            self.assertEqual(len(list(self.storage.glob("*.docx"))), 1)
+
+    def test_multipart_invalid_document_returns_validation_error(self):
+        with TestClient(create_app(Settings(self.path, self.path.parent / "live.db"))) as client:
+            response = client.post("/api/cvs", files={"file": ("invalid.docx", b"invalid")},
+                                   data={"label": "Example", "category": "Cloud"})
+            self.assertEqual(response.status_code, 422)
+            self.assertEqual(response.json()["code"], "INVALID_DOCX")
+            self.assertFalse(self.storage.exists())
+
 
     def tearDown(self): self.temp.cleanup()
 

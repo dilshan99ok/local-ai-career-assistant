@@ -489,3 +489,7 @@ Overview, Jobs, Applications, job details and the CV Library share a light indig
 ## Job overview
 
 The job overview groups job and recruiter details beside the application on wide screens. Editing expands the form. Reminder actions and Undo now display the returned application immediately. Checked in Chrome using synthetic data at 390, 1024, 1280 and 1600 px.
+
+## CV upload verification
+
+The API requires python-multipart for Add CV and Replace. Install api/requirements.txt in the project environment and restart the API after upgrading. Add CV supports dropping or browsing for one DOCX up to 5 MB. A synthetic browser multipart request replayed against a temporary database returned HTTP 200 and the downloaded bytes matched. API 245 passed, frontend 210 passed, production build passed.

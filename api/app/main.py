@@ -213,18 +213,20 @@ def create_app(
 
     @app.post("/api/cvs")
     async def cv_create(request: Request):
-        form = await request.form(); upload = form.get("file")
-        if upload is None or not hasattr(upload, "read"): raise CvValidationError("FILE_REQUIRED", "Choose a DOCX file.")
-        return request.app.state.cv_library.create(str(form.get("label") or ""), str(form.get("category") or ""), await upload.read(), str(getattr(upload, "filename", "")), str(form.get("make_primary") or "false").lower() == "true")
+        async with request.form() as form:
+            upload = form.get("file")
+            if upload is None or not hasattr(upload, "read"): raise CvValidationError("FILE_REQUIRED", "Choose a DOCX file.")
+            return request.app.state.cv_library.create(str(form.get("label") or ""), str(form.get("category") or ""), await upload.read(), str(getattr(upload, "filename", "")), str(form.get("make_primary") or "false").lower() == "true")
 
     @app.patch("/api/cvs/{cv_id}")
     def cv_update(cv_id: int, payload: CvUpdate, request: Request): return request.app.state.cv_library.update(cv_id, payload.model_dump(exclude_unset=True))
 
     @app.put("/api/cvs/{cv_id}/file")
     async def cv_replace(cv_id: int, request: Request):
-        form = await request.form(); upload = form.get("file")
-        if upload is None or not hasattr(upload, "read"): raise CvValidationError("FILE_REQUIRED", "Choose a DOCX file.")
-        return request.app.state.cv_library.replace(cv_id, await upload.read(), str(getattr(upload, "filename", "")))
+        async with request.form() as form:
+            upload = form.get("file")
+            if upload is None or not hasattr(upload, "read"): raise CvValidationError("FILE_REQUIRED", "Choose a DOCX file.")
+            return request.app.state.cv_library.replace(cv_id, await upload.read(), str(getattr(upload, "filename", "")))
 
     @app.delete("/api/cvs/{cv_id}", status_code=204, response_class=Response)
     def cv_delete(cv_id: int, request: Request):
