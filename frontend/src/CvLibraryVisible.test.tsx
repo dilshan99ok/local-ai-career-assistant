@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CvLibraryPage } from './CvLibraryPage';
-import { JOB_FIELDS } from './jobFields';
+import { resetCategoriesForTests } from './useCategories';
+const JOB_FIELDS = ['IT Support', 'Infrastructure and Systems', 'Networking', 'Cloud', 'Cybersecurity', 'Other'];
 
 const initial = [
   { id: 1, name: 'Base A', label: 'Base A', category: 'Cloud', is_primary: true, status: 'active', best_match_job_count: 0 },
@@ -9,12 +10,13 @@ const initial = [
   { id: 3, name: 'Base C', label: 'Base C', category: 'Networking', status: 'archived' },
   { id: 4, name: 'Base D', label: 'Base D', category: 'Cloud', is_primary: false, status: 'active' },
 ];
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState({}, '', '/cv-library'); });
+afterEach(() => { resetCategoriesForTests(); cleanup(); vi.unstubAllGlobals(); window.history.replaceState({}, '', '/cv-library'); });
 async function open(query = '', archived = true) {
   window.history.replaceState({}, '', '/cv-library' + query);
   let rows = initial.filter(row => archived || row.status !== 'archived').map(row => ({ ...row }));
   const pool = () => [...JOB_FIELDS, 'Not set'].map(category => ({ category, primary_cv: rows.find(r => r.category === category && 'is_primary' in r && r.is_primary && r.status === 'active') || null, active_cv_count: rows.filter(r => r.category === category && r.status === 'active').length, job_count: category === 'IT Support' ? 2 : category === 'Cloud' ? 1 : 0 }));
   vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url).startsWith('/api/categories')) return new Response(JSON.stringify(JOB_FIELDS.map((name, id) => ({ id, name, is_builtin: true, status: 'active', sort_order: id, job_count: 0, cv_count: 0 }))));
     if (init?.method === 'PATCH') {
       const id = Number(String(url).split('/').pop()); const change = JSON.parse(String(init.body));
       rows = rows.map(row => ({ ...row, ...(change.is_primary && row.category === rows.find(r => r.id === id)?.category ? { is_primary: row.id === id } : {}), ...(row.id === id ? { ...change, ...(change.category ? { is_primary: true } : {}) } : {}) })); return new Response('{}');

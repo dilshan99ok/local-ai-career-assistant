@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { readCvLibraryUrl, writeCvLibraryUrl } from "./cvLibraryUrl";
+import { readCvLibraryUrl as readUrl, writeCvLibraryUrl as writeUrl } from "./cvLibraryUrl";
+
+const names = ["Cloud", "Networking", "Infrastructure and Systems"];
+const readCvLibraryUrl = (search: string) => readUrl(search, names);
+const writeCvLibraryUrl = (state: Parameters<typeof writeUrl>[0]) => writeUrl(state, names);
 
 describe("CV Library URL state", () => {
   it("reads a valid category", () => expect(readCvLibraryUrl("?category=Cloud")).toEqual({ category: "Cloud", archived: false }));

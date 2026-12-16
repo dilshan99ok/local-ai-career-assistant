@@ -8,14 +8,15 @@ const handlers = () => ({ onChange: vi.fn(), onSubmit: vi.fn(), onApplyDetection
 afterEach(cleanup);
 
 describe("JobDetailsForm", () => {
-  it("uses selects restricted to the allowed values and shows the Auto label", () => {
+  it("uses selects restricted to the allowed values and shows the Auto label", async () => {
     render(<JobDetailsForm values={{ ...values, state_territory: "VIC" }} options={options} sources={{ state_territory: "auto", work_mode: "auto", field: "auto" }} {...handlers()} />);
     const selects = screen.getAllByRole("combobox");
     expect(selects[0]).toHaveValue("VIC");
     expect(selects[1]).toHaveValue("Unknown");
     expect(selects[2]).toHaveValue("");
     expect(screen.getAllByText("Auto")).toHaveLength(1);
-    expect(selects[2].querySelectorAll("option")).toHaveLength(5);
+    await screen.findByRole('option', { name: 'Infrastructure and Systems' });
+    expect(selects[2].querySelectorAll("option")).toHaveLength(8);
   });
 
   it("shows Auto only beside non-empty, non-Unknown values", () => {

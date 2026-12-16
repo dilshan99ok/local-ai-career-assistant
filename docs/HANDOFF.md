@@ -477,3 +477,7 @@ On failure ensure_v2_schema raises RuntimeError, so FastAPI lifespan startup fai
 Test reliability rules
 
 Every test that starts a client, thread or subprocess must close it. Close SQLite connections explicitly; the connection context manager alone does not close them. Subprocess tests must use timeouts and closed stdin.
+
+## CAT1b — dynamic categories
+
+The frontend loads categories from /api/categories through a shared cache. Category controls support inline creation, archived values and management from the CV Library. The Overview chart continues to group stored field values. Category changes refresh the cache and CV pool.

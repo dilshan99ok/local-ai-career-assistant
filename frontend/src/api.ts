@@ -92,7 +92,7 @@ async function readError(
   }
 }
 
-async function jsonRequest<T>(
+export async function jsonRequest<T>(
   url: string,
   init?: RequestInit,
   fallbackMessage = "The request could not be completed.",
