@@ -1,0 +1,83 @@
+#root .dashboard-page .library-layout {
+  display:grid; grid-template-columns:clamp(255px,22%,310px) minmax(0,1fr); gap:24px; align-items:start;
+  & button {cursor:pointer}
+  & .library-side,.library-files tbody tr,.library-gap {background:white;border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow)}
+  & .library-side {padding:14px}
+  & .library-all,.cv-pool-select,.library-plus,.view-switch button {border:0;background:transparent;color:inherit;border-radius:10px;font:inherit;font-weight:600}
+  & .library-all {display:flex;gap:10px;align-items:center;padding:12px;width:100%}
+  & .library-all span {margin-left:auto}
+  & .library-folder .eyebrow {color:var(--ink)}
+  & .library-all svg {width:18px}
+  & .library-folders {border-top:1px solid var(--border);margin-top:12px;padding-top:10px}
+  & .library-folder {position:relative;margin:3px 0}
+  & .cv-pool-select {display:grid;grid-template-columns:10px 1fr;align-items:center;gap:3px 10px;padding:11px 36px 11px 12px}
+  & .cv-pool-select i {height:10px;border-radius:50%}
+  & .eyebrow {color:inherit;font:inherit;margin:0;text-transform:none;letter-spacing:normal;overflow-wrap:anywhere}
+  & .cv-pool-select .muted {grid-column:2;font-size:12px;font-weight:400}
+  & .library-folder--warning .muted {color:#98500a}
+  & .library-plus {position:absolute;right:4px;top:calc(50% - 16px);width:32px;height:32px;color:var(--accent);font-size:20px}
+  & :is(.library-all,.cv-pool-select,.library-plus):hover {background:#f6f6ff}
+  & button[aria-pressed=true] {background:var(--accent-soft);color:var(--accent)}
+  & .cv-toolbar {justify-content:start;margin:12px 8px;gap:8px}
+  & .library-gap {display:flex;align-items:center;gap:14px;background:#fff9ed;border-color:#f2d69f;color:#87500f;padding:16px 20px;margin-bottom:18px;overflow-wrap:anywhere}
+  & .library-gap>span {background:#ffedc2;border-radius:50%;padding:5px 13px;font-weight:800}
+  & .library-gap button {margin-left:auto;white-space:nowrap;color:#814810;border-color:#ebcd94}
+  & .library-tools,.view-switch {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  & .library-tools {margin-bottom:16px}
+  & .filter-chip {margin:0;overflow-wrap:anywhere}
+  & input[type=search] {flex:1 1 180px;min-width:0}
+  & select {width:154px}
+  & .view-switch {background:white;border:1px solid var(--border);padding:4px;border-radius:11px;gap:2px}
+  & .view-switch button {display:flex;align-items:center;gap:7px;padding:7px 12px;font-size:13px;border-radius:7px;color:var(--muted)}
+  & .view-switch button[aria-pressed=true] {background:var(--accent);color:white}
+  & .library-files {container-type:inline-size;overflow:visible;border:none;background:none;box-shadow:none}
+  & .cv-table {min-width:0;display:block}
+  & .library-hidden, & thead {position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+  & tbody {display:grid;gap:16px}
+  & .library-files tr {display:grid;position:relative;align-items:center;gap:8px 14px;padding:18px;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto auto auto;grid-template-areas:"title category date status menu" "title format matches status menu"}
+  & .library-files tr:hover {border-color:#bdb9fa;box-shadow:0 6px 18px #4035940e}
+  & .library-files .cv-table td {padding:0;border:none;overflow-wrap:anywhere;font-size:13px}
+  & td:first-child {grid-area:title}
+  & td:nth-child(2) {grid-area:category}
+  & td:nth-child(3) {grid-area:format;color:var(--muted)}
+  & td:nth-child(4) {grid-area:date;color:var(--muted)}
+  & td:nth-child(4)::before {content:"Updated "}
+  & td:nth-child(5) {grid-area:matches;color:var(--muted)}
+  & td:nth-child(5)::before {content:"Best match for "}
+  & td:nth-child(6) {grid-area:status}
+  & td:last-child {grid-area:menu;justify-self:end}
+  & .row-link strong {font-size:16px;color:var(--ink)}
+  & .row-link:hover strong {color:var(--accent)}
+  & .primary-chip {margin:0;display:inline-block;background:#e1f7ef;color:#117157;border-radius:20px;font-weight:600;padding:3px 9px;margin-top:7px}
+  & .library-art {display:none}
+  & .cv-row--archived {filter:grayscale(1)}
+  & tr:has(.cv-actions__menu) {z-index:5}
+  & [data-view=Grid] tbody {grid-template-columns:repeat(auto-fit,minmax(min(263px,100%),1fr))}
+  & [data-view=Grid] tr:only-child {width:min(100%,390px)}
+  & [data-view=Grid] tr {grid-template-columns:1fr auto;grid-template-areas:"title title" "category status" "date date" "matches matches";align-content:start;gap:8px}
+  & [data-view=Grid] td:nth-child(3) {display:none}
+  & [data-view=Grid] td:last-child {position:absolute;top:28px;right:28px;grid-area:auto}
+  & [data-view=Grid] .cv-actions>button {background:white;font-size:0;padding:7px 10px}
+  & [data-view=Grid] .cv-actions>button:after {content:"•••";font-size:14px}
+  & [data-view=Grid] td:nth-child(4) {border-top:1px solid var(--border);padding-top:12px;margin-top:6px}
+  & [data-view=Grid] .library-art {display:grid;place-items:center;overflow:hidden;border-radius:11px;height:156px;margin-bottom:16px;background:radial-gradient(#ffffffaf 1px,transparent 1.5px) 0 0/12px 12px,color-mix(in srgb,currentColor 14%,white)}
+  & .library-art>div {background:white;transform:rotate(-7deg);margin-top:24px;width:114px;height:149px;border-radius:6px;border-top:6px solid;box-shadow:0 8px 16px #24326020;padding:14px}
+  & .library-art i {display:block;height:23px;border-top:4px solid;margin-bottom:9px;background:repeating-linear-gradient(transparent 0 5px,#dee3ed 5px 7px)}
+  & .library-art i:first-child {width:65%;border-width:7px}
+  @container (max-width:740px) {
+    & [data-view=List] tr {grid-template-columns:1fr auto;grid-template-areas:"title menu" "category status" "date format" "matches matches"}
+  }
+  @media(max-width:920px){
+    grid-template-columns:minmax(0,1fr);gap:16px;
+    & .library-folders {display:flex;overflow:auto;gap:8px}
+    & .library-folder {flex:none;max-width:255px}
+    & .library-side {padding:8px}
+    & .library-folders {margin-top:4px;padding-top:4px}
+    & .library-gap {padding:12px;gap:8px;font-size:13px}
+    & .library-gap>span {display:none}
+    & .library-tools {gap:6px}
+    & select {width:143px}
+    & .view-switch button {padding-inline:8px}
+    & input[type=search] {flex-basis:100%}
+  }
+}

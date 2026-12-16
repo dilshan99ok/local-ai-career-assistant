@@ -497,3 +497,7 @@ The API requires python-multipart for Add CV and Replace. Install api/requiremen
 ## CV profile timestamp compatibility
 
 The multipart fix exposed a second upload failure on databases requiring resume_profiles.created_at. New profiles now supply the same UTC creation and update timestamp when the column exists. No schema change is required. Multipart round trips cover both schemas. API 246 passed, frontend 210 passed, build passed.
+
+## CV Library views
+
+Category filters sit beside the collection and scroll horizontally on narrow screens. Grid uses illustrative document icons. Grid and List share search, sorting and actions. Only the view preference is saved locally. Verified with synthetic data at 390, 1280 and 1600 px. API 246 passed, frontend 214 passed, build passed.

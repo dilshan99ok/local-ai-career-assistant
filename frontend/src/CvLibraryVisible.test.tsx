@@ -10,7 +10,7 @@ const initial = [
   { id: 3, name: 'Base C', label: 'Base C', category: 'Networking', status: 'archived' },
   { id: 4, name: 'Base D', label: 'Base D', category: 'Cloud', is_primary: false, status: 'active' },
 ];
-afterEach(() => { resetCategoriesForTests(); cleanup(); vi.unstubAllGlobals(); window.history.replaceState({}, '', '/cv-library'); });
+afterEach(() => { localStorage.removeItem("cv-view"); resetCategoriesForTests(); cleanup(); vi.unstubAllGlobals(); window.history.replaceState({}, '', '/cv-library'); });
 async function open(query = '', archived = true) {
   window.history.replaceState({}, '', '/cv-library' + query);
   let rows = initial.filter(row => archived || row.status !== 'archived').map(row => ({ ...row }));
@@ -82,4 +82,42 @@ it('keeps a numeric false primary flag out of the visible CV cell', async () => 
   const cell = within(screen.getByRole('row', { name: /Base B/ })).getAllByRole('cell')[0];
   expect(cell).not.toHaveTextContent(/0$/);
   expect(cell).not.toHaveTextContent('Primary');
+});
+
+it('keeps the category filter when switching views and remembers List', async () => {
+  const pool = await open();
+  fireEvent.click(pool.getByRole('button', { name: /Cloud/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'List' }));
+  expect(screen.getByText('Showing Cloud')).toBeVisible();
+  expect(screen.queryByRole('row', { name: /Base B/ })).toBeNull();
+  cleanup();
+  await open();
+  expect(screen.getByRole('button', { name: 'List', pressed: true })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Grid' }));
+  expect(screen.getByRole('button', { name: 'Grid', pressed: true })).toBeVisible();
+});
+
+it('searches within the library and clears a search without losing the filter', async () => {
+  await open('?category=Cloud');
+  const search = screen.getByRole('searchbox');
+  fireEvent.change(search, { target: { value: 'base d' } });
+  expect(screen.getByRole('row', { name: /Base D/ })).toBeVisible();
+  expect(screen.queryByRole('row', { name: /Base A/ })).toBeNull();
+  fireEvent.change(search, { target: { value: 'missing' } });
+  fireEvent.click(screen.getByText('Clear search'));
+  expect(screen.getByRole('row', { name: /Base A/ })).toBeVisible();
+  expect(screen.queryByRole('row', { name: /Base B/ })).toBeNull();
+});
+
+it('sorts by name across categories and restores all CVs from the sidebar', async () => {
+  await open('?category=Cloud');
+  fireEvent.click(screen.getByRole('button', { name: /All CVs/ }));
+  fireEvent.change(screen.getByLabelText('Sort CVs'), { target: { value: 'name' } });
+  expect(screen.getAllByRole('row')[2]).toHaveTextContent('Base B');
+});
+
+it('prefills the missing category from the coverage warning', async () => {
+  await open();
+  fireEvent.click(within(screen.getByText('2 jobs without a category CV').parentElement!.parentElement!).getByRole('button'));
+  expect(within(screen.getByRole('dialog')).getByLabelText('Category')).toHaveValue('IT Support');
 });

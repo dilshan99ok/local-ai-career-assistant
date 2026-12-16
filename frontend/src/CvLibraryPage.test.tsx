@@ -17,8 +17,8 @@ describe("CV Library", () => {
     }));
     render(<CvLibraryPage />);
     expect((await screen.findAllByText("Network base")).length).toBeGreaterThan(0);
-    expect(screen.getByText("Cloud")).toBeInTheDocument();
-    expect(screen.getByText("No CV yet")).toBeInTheDocument();
+    expect(screen.getByRole("button", {name:/Cloud/})).toBeInTheDocument();
+    expect(screen.getByText("1 job, no CV yet")).toBeInTheDocument();
     expect(screen.getByRole("table")).toBeInTheDocument();
   });
 
@@ -32,7 +32,7 @@ describe("CV Library", () => {
 
   it.each([
     ["pool cards expose category names", "Networking"],
-    ["pool cards expose empty state", "No CV yet"],
+    ["pool cards expose empty state", "1 job, no CV yet"],
     ["the page uses the required heading", "CV Library"],
     ["the page uses the required helper line", "Your base CVs. The app picks the best match for each job."],
     ["the table has a category column", "Category"],
@@ -42,7 +42,7 @@ describe("CV Library", () => {
     ["the table has a status column", "Status"],
     ["the upload control is labelled", "Add CV"],
     ["the pool has an accessible region", "CV pool"],
-    ["the empty category state is visible", "No CV yet"],
+    ["the empty category state is visible", "1 job, no CV yet"],
     ["the CV row keeps the filename separate", "DOCX"],
     ["the primary state has a dedicated label", "Primary"],
   ])("%s", async (_name, expected) => {
