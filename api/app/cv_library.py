@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 import io
 import json
@@ -14,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from .job_details import JOB_FIELDS
+from .categories import category_value
 from .v1_compat import parse_sections
 
 logger = logging.getLogger(__name__)
@@ -100,7 +102,7 @@ class CvLibraryRepository:
         return connection.execute("SELECT * FROM v2_cv_pool WHERE id=?", (cv_id,)).fetchone()
 
     def list(self, include_archived=False, category: str | None = None):
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             query = "SELECT c.*, (SELECT COUNT(*) FROM v2_cv_recommendations r WHERE r.selected_profile_id=c.profile_id) AS best_match_job_count FROM v2_cv_pool c WHERE (? OR c.status='active')"
             args: list[Any] = [include_archived]
             if category: query += " AND c.category=?"; args.append(category)
@@ -119,10 +121,10 @@ class CvLibraryRepository:
         return items
 
     def pool(self):
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             jobs = {row[0]: row[1] for row in connection.execute("SELECT field, COUNT(*) FROM jobs GROUP BY field")}
             rows = []
-            for category in JOB_FIELDS:
+            for (category,) in connection.execute("SELECT name FROM v2_categories WHERE status='active' ORDER BY is_builtin DESC,sort_order,id"):
                 primary = connection.execute("SELECT id, label FROM v2_cv_pool WHERE category=? AND status='active' AND is_primary=1", (category,)).fetchone()
                 rows.append({"category": category, "primary_cv": dict(primary) if primary else None, "active_cv_count": connection.execute("SELECT COUNT(*) FROM v2_cv_pool WHERE category=? AND status='active'", (category,)).fetchone()[0], "job_count": jobs.get(category, 0)})
             rows.append({"category": "Not set", "primary_cv": None, "active_cv_count": connection.execute("SELECT COUNT(*) FROM v2_cv_pool WHERE category IS NULL AND status='active'").fetchone()[0], "job_count": 0})
@@ -135,13 +137,15 @@ class CvLibraryRepository:
     def create(self, label: str, category: str, data: bytes, filename: str, make_primary=False):
         label = " ".join(label.split()).strip()
         if not 1 <= len(label) <= 80: raise CvValidationError("INVALID_LABEL", "Label must be between 1 and 80 characters.")
-        if category not in JOB_FIELDS: raise CvValidationError("INVALID_CATEGORY", "Choose a valid CV category.")
+        with closing(self._connect()) as con:
+            category = category_value(con, category)
+        if not category: raise CvValidationError("INVALID_CATEGORY", "Choose a valid CV category.")
         info = validate_docx(data, filename)
         text = extract_docx_text(data)
         sections = parse_sections(text)
         counts = {section["name"]: len(section["items"]) for section in sections}
         root = _storage_root(); root.mkdir(parents=True, exist_ok=True)
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             if connection.execute("SELECT 1 FROM v2_cv_pool WHERE label=? AND status='active'", (label,)).fetchone(): raise CvValidationError("DUPLICATE_LABEL", "An active CV already uses that label.", 409)
             duplicate = connection.execute("SELECT label, category FROM v2_cv_pool WHERE content_hash=? AND status='active'", (info["content_hash"],)).fetchone()
             if duplicate: raise CvValidationError("DUPLICATE_HASH", f"This file matches active CV '{duplicate['label']}'.", 409)
@@ -158,11 +162,11 @@ class CvLibraryRepository:
     def update(self, cv_id: int, values: dict[str, Any]):
         allowed = {"label", "category", "is_primary", "status"}
         if set(values) - allowed: raise CvValidationError("UNEXPECTED_FIELD", "Only label, category, is_primary and status are allowed.")
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             row = self._metadata(connection, cv_id)
             if not row: raise CvValidationError("CV_NOT_FOUND", "The CV was not found.", 404)
             category = values.get("category", row["category"])
-            if category is not None and category not in JOB_FIELDS: raise CvValidationError("INVALID_CATEGORY", "Choose a valid CV category.")
+            category = category_value(connection, category, row['category'])
             if "label" in values and (not 1 <= len(str(values["label"]).strip()) <= 80): raise CvValidationError("INVALID_LABEL", "Label must be between 1 and 80 characters.")
             if values.get("is_primary") is False:
                 raise CvValidationError("INVALID_PRIMARY", "Only true is accepted for is_primary.")
@@ -180,7 +184,7 @@ class CvLibraryRepository:
         info = validate_docx(data, filename)
         text = extract_docx_text(data)
         sections = parse_sections(text)
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             row = self._metadata(connection, cv_id)
             if not row: raise CvValidationError("CV_NOT_FOUND", "The CV was not found.", 404)
             duplicate = connection.execute("SELECT 1 FROM v2_cv_pool WHERE content_hash=? AND id!=? AND status='active'", (info["content_hash"], cv_id)).fetchone()
@@ -205,7 +209,7 @@ class CvLibraryRepository:
         return self.detail(cv_id)
 
     def detail(self, cv_id: int):
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             row = self._metadata(connection, cv_id)
             if not row: raise CvValidationError("CV_NOT_FOUND", "The CV was not found.", 404)
             versions = [dict(item) for item in connection.execute("SELECT version, created_at, size_bytes FROM v2_cv_versions WHERE cv_id=? ORDER BY version DESC", (cv_id,)).fetchall()]
@@ -213,7 +217,7 @@ class CvLibraryRepository:
         result = dict(row); result.pop("file_path", None); result["versions"] = versions; result["jobs"] = jobs; return result
 
     def preview(self, cv_id: int, hide_contact=True):
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             row = self._metadata(connection, cv_id); profile = connection.execute("SELECT resume_text FROM resume_profiles WHERE id=?", (row["profile_id"],)).fetchone() if row else None
             if not row: raise CvValidationError("CV_NOT_FOUND", "The CV was not found.", 404)
             text = str(profile[0] or "")
@@ -226,7 +230,7 @@ class CvLibraryRepository:
         self._log("preview", cv_id, 0, "served"); return {"sections": parse_sections(text), "hide_contact": hide_contact}
 
     def download(self, cv_id: int, version: int | None = None):
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             row = self._metadata(connection, cv_id)
             if not row:
                 raise CvValidationError("CV_NOT_FOUND", "The CV was not found.", 404)
@@ -246,7 +250,7 @@ class CvLibraryRepository:
         return data, sanitize_display_name(row["original_file_name"] or "cv.docx")
 
     def delete(self, cv_id: int):
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             row = self._metadata(connection, cv_id)
             if not row:
                 raise CvValidationError("CV_NOT_FOUND", "The CV was not found.", 404)

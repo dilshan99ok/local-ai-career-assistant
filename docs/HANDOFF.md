@@ -450,3 +450,20 @@ Verification uses temporary databases and synthetic documents. Visual checks rem
 ## CVLIB-fix-visible
 
 The active CV pool now uses the shared frontend field order and excludes the uncategorised API group. Explicit boolean conditions prevent a zero job count from rendering as text. Counts use singular and plural labels, and the uncategorised note opens the matching URL filter. The page already filtered its loaded rows by URL state; the separate, unused legacy Dashboard implementation had a different filter path. The active page retains URL history synchronization and marks archived rows with muted text.
+
+## CAT1a — Editable categories
+
+The fixed list originated in api/app/job_details.py:13 and model validation in models.py:297. Job routes and options use main.py:182,192,293,320. Intake, detection, apply and default CV are in job_intake.py:602,680,816,830,848. CV validation, upload and pool are in cv_library.py:125,138,165. The dashboard groups stored fields in tracking.py:96. The evaluation script calls detection at scripts/eval_field_detection.py:24. The frontend constant is frontend/src/jobFields.ts:1 and was left unchanged.
+
+The old v2_cv_pool category IN CHECK in migrations.py:194 prevented custom categories. The authorized exception rebuilds that table after an SQLite backup to the database's backups child folder, using premigration_categories_YYYYMMDD_HHMMSS.db. The migration verifies copied rows before dropping the old table, restores indexes and triggers, and checks foreign keys and integrity before commit. Failure rolls back and stops startup. A database without the old CHECK needs no backup or rebuild.
+
+To restore, stop the app, copy the premigration file over development.db, and start the app on the previous commit.
+
+| Method | Route | Request | Example response |
+|---|---|---|---|
+| GET | /api/categories | include_archived=false | id=1, name=Networking, job_count=0, cv_count=0 |
+| POST | /api/categories | name=Platform | id=7, name=Platform, is_builtin=false |
+| PATCH | /api/categories/7 | name=Operations, status=active | id=7, name=Operations |
+| DELETE | /api/categories/7 | none | 204 |
+
+Built-in detection and model allowed values remain limited to the six built-in names. Custom categories are assigned manually.

@@ -294,7 +294,7 @@ class JobDetailUpdate(StrictModel):
     location: str | None = None
     work_mode: str | None = None
     state_territory: str | None = None
-    field: Literal["Networking", "Cloud", "Cybersecurity", "IT Support", "Infrastructure and Systems", "Other"] | None = None
+    field: str | None = None
 
     @field_validator("work_mode")
     @classmethod

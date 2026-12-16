@@ -19,6 +19,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from .job_analysis import canonical_state
 from .models import ApplyDetectedDetails, DescriptionCorrection, JobDetail, JobIntake, JobIntakeCreate, JobIntakeUpdate, JobListItem, WorkRightsFinding
 from .job_details import detect_arrangement, detect_field, detect_state, normalise_arrangement
+from .categories import category_value
 
 
 FETCH_TIMEOUT_SECONDS = 8.0
@@ -625,6 +626,9 @@ class JobIntakeRepository:
         if intake.confirmed_job_id:
             raise IntakeError("INTAKE_CONFIRMED", "This job intake has already been saved.", status_code=409)
         data = payload.model_dump(exclude_unset=True)
+        if 'field' in data:
+            with self._connect() as con:
+                data['field'] = category_value(con, data['field'], intake.field)
         details = {
             "title": intake.title, "company": intake.company, "company_source": intake.company_source, "title_source": intake.title_source, "location_source": intake.location_source, "location": intake.location, "raw_location": intake.raw_location,
             "state_territory": intake.state_territory, "work_mode": intake.work_mode, "field": intake.field, "raw_description": intake.raw_description,
@@ -683,6 +687,7 @@ class JobIntakeRepository:
             raise IntakeError("DESCRIPTION_REVIEW_REQUIRED", "Review the extracted job description before saving.", status_code=409)
         with self._connect() as connection:
             columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
+            category_value(connection, intake.field)
             values = {
                 "job_title": intake.title.strip(), "company": intake.company.strip(),
                 "state_territory": intake.state_territory.strip() or None, "location": intake.location.strip() or None, "work_mode": intake.work_mode.strip() or None, "field": intake.field.strip() or None,
@@ -855,6 +860,8 @@ class JobIntakeRepository:
                     continue
                 proposed = proposal[key]["proposed"]
                 current_value = (current[key] or "").strip() if current else ""
+                if key == 'field' and proposed:
+                    proposed = category_value(connection, proposed, current_value)
                 current_source = connection.execute(f"SELECT {source} FROM jobs WHERE id=?", (job_id,)).fetchone()[0] if source and source in columns else None
                 allowed = not current_value or current_source in (None, "auto") or (current_source == "user" and payload.overwrite_user_values)
                 if allowed and proposed and proposed != current_value and not (key == "work_mode" and proposed == "Unknown"):

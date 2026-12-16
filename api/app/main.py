@@ -48,6 +48,17 @@ from .recommendation import RecommendationRepository
 from .tailoring import TailoringError, TailoringRepository
 from .tracking import ApplicationNotFound, TrackingRepository
 from .cv_library import CvLibraryRepository, CvValidationError
+from .categories import CategoryError, CategoryRepository, BUILTIN_CATEGORIES, category_value
+from pydantic import BaseModel, ConfigDict
+
+class CategoryCreate(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    name: str
+
+class CategoryUpdate(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    name: str | None = None
+    status: str | None = None
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +91,26 @@ def create_app(
         version="0.1.0",
         lifespan=lifespan,
     )
+    @app.exception_handler(CategoryError)
+    async def category_error(_request: Request, error: CategoryError):
+        return JSONResponse(status_code=error.status, content={'message': str(error)})
+
+    @app.get('/api/categories')
+    def categories(request: Request, include_archived: bool = False):
+        return CategoryRepository(request.app.state.settings.database_path).list(include_archived)
+
+    @app.post('/api/categories')
+    def create_category(payload: CategoryCreate, request: Request):
+        return CategoryRepository(request.app.state.settings.database_path).create(payload.name)
+
+    @app.patch('/api/categories/{category_id}')
+    def update_category(category_id: int, payload: CategoryUpdate, request: Request):
+        return CategoryRepository(request.app.state.settings.database_path).update(category_id, payload.model_dump(exclude_unset=True))
+
+    @app.delete('/api/categories/{category_id}', status_code=204)
+    def delete_category(category_id: int, request: Request):
+        CategoryRepository(request.app.state.settings.database_path).delete(category_id)
+        return Response(status_code=204)
     @app.exception_handler(CvValidationError)
     async def cv_validation_error(_request: Request, error: CvValidationError) -> JSONResponse:
         return JSONResponse(status_code=error.status_code, content={"code": error.code, "message": str(error)})
@@ -158,9 +189,9 @@ def create_app(
         return request.app.state.tracking.dashboard_summary()
 
     @app.get("/api/job-details/options", response_model=JobDetailsOptions)
-    def job_details_options() -> JobDetailsOptions:
+    def job_details_options(request: Request) -> JobDetailsOptions:
         from .job_details import JOB_FIELDS, WORK_ARRANGEMENTS
-        return JobDetailsOptions(work_arrangements=list(WORK_ARRANGEMENTS), fields=list(JOB_FIELDS), states=["ACT", "NSW", "NT", "QLD", "SA", "TAS", "VIC", "WA", "Unknown"])
+        return JobDetailsOptions(work_arrangements=list(WORK_ARRANGEMENTS), fields=[row['name'] for row in CategoryRepository(request.app.state.settings.database_path).list()], states=["ACT", "NSW", "NT", "QLD", "SA", "TAS", "VIC", "WA", "Unknown"])
 
     @app.get("/api/cvs")
     def cvs(request: Request, include_archived: bool = False, category: str | None = None):
@@ -267,9 +298,14 @@ def create_app(
             if key in {"state_territory", "field"} and value in {None, "", "Not set"}: return None
             return value
         changed = {key for key, value in values.items() if normalise(key, value) != normalise(key, getattr(current, key, None))}
+        if 'field' in values:
+            import sqlite3
+            from contextlib import closing
+            with closing(sqlite3.connect(request.app.state.settings.database_path)) as con:
+                values['field'] = category_value(con, normalise('field', values['field']), current.field)
         request.app.state.analysis.update_details(job_id, values)
-        if payload.field is not None:
-            request.app.state.job_intakes.update_field(job_id, payload.field)
+        if 'field' in values:
+            request.app.state.job_intakes.update_field(job_id, values['field'])
         request.app.state.job_intakes.mark_user_sources(job_id, changed)
         return request.app.state.job_intakes.get_job(
             job_id, request.app.state.analysis.details_overrides(job_id)

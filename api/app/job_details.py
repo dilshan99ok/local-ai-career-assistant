@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import httpx
 
 WORK_ARRANGEMENTS = ("On-site", "Hybrid", "Remote", "Unknown")
-JOB_FIELDS = ("Networking", "Cloud", "Cybersecurity", "IT Support", "Infrastructure and Systems", "Other")
+from .categories import BUILTIN_CATEGORIES as JOB_FIELDS
 STATE_NAMES = {"act": "ACT", "australian capital territory": "ACT", "nsw": "NSW", "new south wales": "NSW", "nt": "NT", "northern territory": "NT", "qld": "QLD", "queensland": "QLD", "sa": "SA", "south australia": "SA", "tas": "TAS", "tasmania": "TAS", "vic": "VIC", "victoria": "VIC", "wa": "WA", "western australia": "WA"}
 STATE_ORDER = tuple(sorted(STATE_NAMES, key=len, reverse=True))
 

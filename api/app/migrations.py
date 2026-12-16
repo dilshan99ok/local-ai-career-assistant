@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
+from .categories import BUILTIN_CATEGORIES, rebuild_category_check, seed_categories
 
 
-MIGRATION_VERSION = 13
+MIGRATION_VERSION = 14
 
 EXPECTED_COLUMNS = {
+    "v2_categories": ("id", "name", "sort_order", "is_builtin", "status", "created_at", "updated_at"),
     "jobs": ("state_territory", "field", "arrangement_source", "field_source", "state_source"),
     "v2_applications": ("follow_up_source", "reminder_state"),
 }
@@ -14,6 +16,7 @@ EXPECTED_COLUMNS = {
 
 def ensure_v2_schema(database_path: Path) -> None:
     """Create only v2-owned tables inside the disposable v2 database."""
+    rebuild_category_check(database_path)
     connection = sqlite3.connect(database_path)
     try:
         connection.execute("PRAGMA foreign_keys=ON")
@@ -23,6 +26,13 @@ def ensure_v2_schema(database_path: Path) -> None:
                 version INTEGER PRIMARY KEY,
                 applied_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS v2_categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+                sort_order INTEGER NOT NULL, is_builtin INTEGER NOT NULL CHECK(is_builtin IN (0,1)),
+                status TEXT NOT NULL CHECK(status IN ('active','archived')),
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS ux_v2_categories_name ON v2_categories(name COLLATE NOCASE);
 
             CREATE TABLE IF NOT EXISTS v2_tailoring_drafts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -183,7 +193,6 @@ def ensure_v2_schema(database_path: Path) -> None:
                 size_bytes INTEGER NOT NULL DEFAULT 0, original_file_name TEXT NOT NULL, file_path TEXT,
                 created_at TEXT NOT NULL, updated_at TEXT NOT NULL, parse_status TEXT NOT NULL DEFAULT 'ready',
                 section_counts TEXT NOT NULL DEFAULT '{}',
-                CHECK(category IS NULL OR category IN ('Networking','Cloud','Cybersecurity','IT Support','Infrastructure and Systems','Other')),
                 CHECK(status IN ('active','archived')), CHECK(parse_status IN ('ready','needs_attention'))
             );
             CREATE TABLE IF NOT EXISTS v2_cv_versions (
@@ -193,6 +202,7 @@ def ensure_v2_schema(database_path: Path) -> None:
             );
             """
         )
+        seed_categories(connection)
         columns = {
             row[1] for row in connection.execute("PRAGMA table_info(v2_tailoring_suggestions)")
         }
