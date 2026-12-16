@@ -217,3 +217,14 @@ describe("Overview summary", () => {
     expect(summaryCalls).toBe(2);
   });
 });
+
+it('shows singular days and keeps the follow-up menu accessible', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(new Date("2026-12-06T12:00:00+11:00"));
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(summary()))));
+  render(<OverviewPage />);
+  expect(await screen.findByText(/Overdue by 1 day \(/)).toBeVisible();
+  expect(screen.getByText(/In 1 day \(/)).toBeVisible();
+  fireEvent.click(screen.getAllByRole('button', {name:'More'})[0]);
+  expect(screen.getByRole('menuitem', { name: 'Change date' })).toBeVisible();
+});

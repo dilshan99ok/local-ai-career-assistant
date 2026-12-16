@@ -197,3 +197,7 @@ Category management now uses v2_categories. The authorized CV pool migration bac
 CAT1a verification adds migration backup, rollback, index, trigger and old-schema tests. Full API verification completed twice in subprocesses with exit code 0.
 
 - Category selection and management now use the shared category API cache.
+
+## Dashboard visual refresh
+
+Overview, Jobs, Applications, job details and the CV Library share a light indigo workspace with responsive follow-up rows. The tailoring canvas keeps its own styles. Chrome checks used intercepted synthetic responses at 390, 1280, 1920 and 2560 pixels. The wide tables scroll inside their containers on phones. Upload processing was outside the visual check.

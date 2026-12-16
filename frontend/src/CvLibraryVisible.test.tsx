@@ -6,7 +6,7 @@ const JOB_FIELDS = ['IT Support', 'Infrastructure and Systems', 'Networking', 'C
 
 const initial = [
   { id: 1, name: 'Base A', label: 'Base A', category: 'Cloud', is_primary: true, status: 'active', best_match_job_count: 0 },
-  { id: 2, name: 'Base B', label: 'Base B', category: null, status: 'active' },
+  { id: 2, name: 'Base B', label: 'Base B', is_primary: 0, category: null, status: 'active' },
   { id: 3, name: 'Base C', label: 'Base C', category: 'Networking', status: 'archived' },
   { id: 4, name: 'Base D', label: 'Base D', category: 'Cloud', is_primary: false, status: 'active' },
 ];
@@ -74,4 +74,12 @@ it('updates the URL when archived visibility changes', async () => {
   expect(location.search).toContain('archived=1');
   fireEvent.click(screen.getByLabelText('Show archived'));
   expect(location.search).not.toContain('archived');
+});
+
+it('keeps a numeric false primary flag out of the visible CV cell', async () => {
+  await open();
+  fireEvent.click(screen.getByText('Choose a category'));
+  const cell = within(screen.getByRole('row', { name: /Base B/ })).getAllByRole('cell')[0];
+  expect(cell).not.toHaveTextContent(/0$/);
+  expect(cell).not.toHaveTextContent('Primary');
 });

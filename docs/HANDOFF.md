@@ -481,3 +481,7 @@ Every test that starts a client, thread or subprocess must close it. Close SQLit
 ## CAT1b — dynamic categories
 
 The frontend loads categories from /api/categories through a shared cache. Category controls support inline creation, archived values and management from the CV Library. The Overview chart continues to group stored field values. Category changes refresh the cache and CV pool.
+
+## Dashboard visual refresh
+
+Overview, Jobs, Applications, job details and the CV Library share a light indigo workspace with responsive follow-up rows. The tailoring canvas keeps its own styles. Chrome checks used intercepted synthetic responses at 390, 1280, 1920 and 2560 pixels. The wide tables scroll inside their containers on phones. Upload processing was outside the visual check.
