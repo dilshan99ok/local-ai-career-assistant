@@ -41,7 +41,12 @@ export type TailoringSuggestion = {
   review_note: string | null;
 };
 
+export type Alignment = {
+  score: number | null; matched: number; total: number; exact: number;
+  present: string[]; related: string[]; missing: string[];
+};
 export type TailoringDraft = {
+  optimisation?: { before: Alignment; after: Alignment; answers: Record<string, string> } | null;
   id: number;
   job_id: number;
   source_profile_id: number;
@@ -139,6 +144,7 @@ export type DashboardAttention = { job_id: number; application_id: number; job_t
 export type DashboardSummary = { counts: { saved_jobs: number; active_applications: number; interviews: number; followups_due: number }; pipeline: Record<string, number>; by_field: Record<string, number>; needs_attention: DashboardAttention[]; needs_attention_total: number };
 
 export type JobDetail = JobListItem & {
+  tailored_versions?: {id:number; created_at:string}[];
   work_mode: string | null;
   source_url: string | null;
   raw_description: string | null;

@@ -223,3 +223,15 @@ Category filters sit beside the collection and scroll horizontally on narrow scr
 New V2 recommendations prefer the active primary in the saved job field, falling back to the existing ranking. Saved selections stay pinned until explicit reranking. When saved job skills are absent, the local matcher recognises a limited IT vocabulary in the description. Term mentions from CV text supplement saved skill metadata. Mentions may include negation or boilerplate and never certify experience. Coverage counts unique matched terms divided by unique requested terms. No recognised terms means unavailable. API 250 passed, frontend 214 passed, build passed.
 
 Next steps are to evaluate extraction with labelled synthetic JDs, filter boilerplate and negation, then suggest small evidence-backed profile edits with confirmation for missing facts. Keep the user's voice and distinguish labs from employment. Recheck accepted changes, validate DOCX targeting and retain the actual approved export with the job. Current export history stores hashes and a manifest. No external CV processing enabled.
+
+## Local optimisation studio - migration 15
+
+Restart the V2 API through the normal backup and startup workflow after building. Migration 15 adds v2_experience and v2_job_documents. No backfill. Existing recommendations remain selected. If a job lacks a recommendation use Recommend a CV. Start tailoring to open the comparison workspace.
+
+The score is a local wording heuristic. Each distinct detected term earns one point for a recognised equivalent and a second for the requested wording, divided by twice the number of terms. Empty term sets are unavailable. The rules cover a limited technical vocabulary and simple negations. They do not certify experience or predict hiring. Saved evidence review remains separate. No CV data goes to an external model.
+
+Profile suggestions expand selected aliases, reorder intact sentences or bring one scoped skill from an existing task into the profile. Check source context before accepting. Work and lab confirmations are stored by base profile and term across jobs until changed or forgotten. Use Reopen before changing an accepted skills edit. Skills additions need a recognised Skills section. Only approved edits affect the working copy. Compare displays approved changes.
+
+Downloading a supported DOCX also saves its bytes under the job. Repeated identical outputs are deduplicated. Versions survive draft discard and are included in database backups. There is no individual version removal UI. The preview does not render Word layout. Ambiguous, cross-run and unsupported edits still require manual review.
+
+Verification used isolated synthetic data. API 260 passed, frontend 217 passed, production build passed. Desktop and narrow Chrome previews checked at 390, 1280 and 1600 pixels. No live migration performed.

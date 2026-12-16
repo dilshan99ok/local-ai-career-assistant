@@ -810,6 +810,10 @@ class JobIntakeRepository:
         values.update(dict(application) if application else {})
         with self._connect() as connection:
             tables = {item[0] for item in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "v2_job_documents" in tables:
+                values["tailored_versions"] = [dict(row) for row in connection.execute(
+                    "SELECT id, created_at FROM v2_job_documents WHERE job_id=? ORDER BY id DESC", (job_id,)
+                )]
             if "v2_cv_pool" in tables:
                 preferred = values.get("field")
                 has_review = connection.execute("SELECT 1 FROM v2_cv_recommendations WHERE job_id=?", (job_id,)).fetchone()

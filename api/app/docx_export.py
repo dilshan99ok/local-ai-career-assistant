@@ -84,17 +84,22 @@ def inspect_target(source_docx: bytes, original: str, replacement: str) -> Targe
         except UnicodeDecodeError:
             return TargetInspection("unsupported", "The main DOCX document uses an unsupported XML encoding.")
 
-    matches: list[tuple[int, str]] = []
+    matches: list[tuple[int, str, str]] = []
     for index, paragraph_match in enumerate(PARAGRAPH_PATTERN.finditer(document_xml)):
         paragraph_xml = paragraph_match.group(0)
-        if _visible_text(paragraph_xml) == original:
-            matches.append((index, paragraph_xml))
+        visible = _visible_text(paragraph_xml)
+        # The CV parser trims whitespace and removes literal bullet prefixes.
+        prefix = re.match(r"^\s*(?:[-*•]\s+)?", visible).group()
+        if visible == original:
+            matches.append((index, paragraph_xml, ""))
+        elif visible[len(prefix):].rstrip() == original:
+            matches.append((index, paragraph_xml, prefix))
     if not matches:
         return TargetInspection("unsupported", "The exact approved source passage was not found in the original DOCX.")
     if len(matches) > 1:
         return TargetInspection("unsupported", "The approved source passage occurs more than once in the original DOCX.")
 
-    paragraph_index, paragraph_xml = matches[0]
+    paragraph_index, paragraph_xml, prefix = matches[0]
     if any(marker in paragraph_xml for marker in UNSUPPORTED_MARKERS):
         return TargetInspection("unsupported", "The passage is inside an unsupported DOCX structure.")
     changed = _changed_span(original, replacement)
@@ -102,6 +107,8 @@ def inspect_target(source_docx: bytes, original: str, replacement: str) -> Targe
         return TargetInspection("unavailable", "The approved wording does not change the source passage.")
     change_start, change_end, replacement_fragment = changed
 
+    change_start += len(prefix)
+    change_end += len(prefix)
     offset = 0
     containing: list[tuple[int, re.Match[str], int, int]] = []
     text_matches = list(TEXT_PATTERN.finditer(paragraph_xml))

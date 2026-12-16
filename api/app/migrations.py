@@ -5,9 +5,11 @@ from pathlib import Path
 from .categories import BUILTIN_CATEGORIES, rebuild_category_check, seed_categories
 
 
-MIGRATION_VERSION = 14
+MIGRATION_VERSION = 15
 
 EXPECTED_COLUMNS = {
+    "v2_job_documents": ("id", "job_id", "digest", "document", "created_at"),
+    "v2_experience": ("profile_id", "term", "context"),
     "v2_categories": ("id", "name", "sort_order", "is_builtin", "status", "created_at", "updated_at"),
     "jobs": ("state_territory", "field", "arrangement_source", "field_source", "state_source"),
     "v2_applications": ("follow_up_source", "reminder_state"),
@@ -34,6 +36,17 @@ def ensure_v2_schema(database_path: Path) -> None:
             );
             CREATE UNIQUE INDEX IF NOT EXISTS ux_v2_categories_name ON v2_categories(name COLLATE NOCASE);
 
+            CREATE TABLE IF NOT EXISTS v2_job_documents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+                digest TEXT NOT NULL, document BLOB NOT NULL, created_at TEXT NOT NULL,
+                UNIQUE(job_id, digest)
+            );
+            CREATE TABLE IF NOT EXISTS v2_experience (
+                profile_id INTEGER NOT NULL REFERENCES resume_profiles(id) ON DELETE CASCADE,
+                term TEXT NOT NULL, context TEXT NOT NULL CHECK(context IN ('work','lab','skip')),
+                PRIMARY KEY(profile_id, term)
+            );
             CREATE TABLE IF NOT EXISTS v2_tailoring_drafts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 job_id INTEGER NOT NULL,

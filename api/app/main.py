@@ -12,6 +12,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 
+from .models import ExperienceAnswer
 from .config import ConfigurationError, Settings
 from .migrations import MIGRATION_VERSION, ensure_v2_schema, schema_status
 from .job_intake import IntakeError, JobIntakeRepository, SafeUrlFetcher
@@ -456,6 +457,16 @@ def create_app(
     def discard_draft(job_id: int, request: Request) -> Response:
         request.app.state.tailoring.discard_draft(job_id)
         return Response(status_code=204)
+
+    @app.put("/api/jobs/{job_id}/draft/experience", response_model=TailoringDraft)
+    def answer_experience(job_id: int, payload: ExperienceAnswer, request: Request):
+        return request.app.state.tailoring.answer(job_id, payload.term, payload.context)
+
+    @app.get("/api/jobs/{job_id}/documents/{version}")
+    def saved_document(job_id: int, version: int, request: Request):
+        content = request.app.state.tailoring.document(job_id, version)
+        return Response(content, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        headers={"Content-Disposition": f'attachment; filename="job-{job_id}-v{version}.docx"'})
 
     @app.get("/api/jobs/{job_id}/draft/download")
     def download_draft(job_id: int, request: Request) -> StreamingResponse:

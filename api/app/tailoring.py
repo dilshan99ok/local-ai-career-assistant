@@ -26,6 +26,7 @@ from .tailoring_policy import (
     requirement_priority,
 )
 from .v1_compat import parse_sections
+from .studio_terms import alignment, focused_profile, job_terms, profile_change, profile_evidence
 
 
 class TailoringError(RuntimeError):
@@ -54,6 +55,8 @@ class SourceContext:
     generation: TailoringGenerationContext
     source_file: bytes | None
     source_filename: str | None
+    terms: set[str]
+    answers: dict[str, str]
 
 
 FUNCTION_WORDS = {
@@ -262,7 +265,10 @@ class TailoringRepository:
             evidence_passages=evidence_passages,
             job_terms=requested,
         )
+        terms = job_terms(job_description, requested)
+        answers = dict(connection.execute("SELECT term, context FROM v2_experience WHERE profile_id=?", (profile_id,))) if "v2_experience" in tables else {}
         return SourceContext(
+            terms=terms, answers=answers,
             job_id=job_id,
             profile_id=profile_id,
             resume_text=resume_text,
@@ -400,7 +406,44 @@ class TailoringRepository:
                     evidence, clarification, "needs_input",
                 ))
 
-        ready = ready[:MAX_SUGGESTIONS]
+        targeted = []
+        profile_text = " ".join(item["text"] for section in context.sections if section["name"] == "Profile"
+                                for item in section["items"])
+        missing_in_profile = alignment(context.terms, profile_text)["missing"]
+        source = profile_evidence(context.sections, set(missing_in_profile))
+        for section in context.sections:
+            name = section["name"]
+            if name not in {"Profile", "Skills", "Experience", "Projects & Labs"}:
+                continue
+            for index, item in enumerate(section["items"]):
+                original = item["text"]
+                if item["type"] == "Entry" or (name, index) in used_ready_targets:
+                    continue
+                change = (focused_profile if name == "Profile" else profile_change)(original, context.terms, context.generation.job_description)
+                evidence = original
+                if not change and name == "Profile" and index == 0 and source and len(original) >= 80:
+                    setting, term, evidence = source
+                    change = (original.rstrip(".") + f". {setting} includes {term}.", term)
+                if name == "Skills" and index == 0:
+                    missing = alignment(context.terms, context.resume_text)["missing"]
+                    additions = [f"{term} ({'lab practice' if context.answers[term] == 'lab' else 'workplace use'})"
+                                 for term in missing if context.answers.get(term) in {"work", "lab"}]
+                    if additions:
+                        change = (original + "; " + "; ".join(additions), "Confirmed skills")
+                if not change:
+                    continue
+                proposed, term = change
+                key = "focus:" + _sha256(proposed)
+                targeted.append(self._proposal_row(
+                    context, key, name, index, original, proposed, f"Highlight {term}",
+                    "Keep the context you confirmed for each skill." if term == "Confirmed skills" else
+                    "Bring one existing skill into your profile and retain its source context." if evidence != original else
+                    "Lead with a relevant sentence or clarify an existing abbreviation without changing your experience.",
+                    evidence, None, "supported"))
+                if evidence != original:
+                    targeted[-1]["evidence_location"] = "Experience" if setting == "Work experience" else "Projects & Labs"
+        targeted.sort(key=lambda row: row["section_name"] != "Profile")
+        ready = (targeted + ready)[:MAX_SUGGESTIONS]
         remaining = max(0, MAX_SUGGESTIONS - len(ready))
         return ready + optional[:min(MAX_OPTIONAL_QUESTIONS, remaining)]
 
@@ -569,11 +612,13 @@ class TailoringRepository:
             generated_text = _normalized(row["proposed_text"])
             edited_text = _normalized(row["edited_text"])
             has_distinct_user_edit = bool(edited_text) and edited_text != generated_text
-            if row["support_state"] != "supported" or has_distinct_user_edit:
+            if row["support_state"] != "supported" or (has_distinct_user_edit and not str(row["criterion_id"]).startswith("focus:")):
                 continue
             generated = generated_rows.get(row["id"])
             meaningful = _meaningful_change(row["original_text"], row["proposed_text"])
             valid_generated = generated is not None and generated["support_state"] == "supported"
+            if valid_generated and str(row["criterion_id"]).startswith("focus:") and generated["proposed_text"] == row["proposed_text"]:
+                continue
             if valid_generated and meaningful and _safe_edit(row["original_text"], row["proposed_text"]):
                 continue
             reason = (
@@ -672,9 +717,6 @@ class TailoringRepository:
             if suggestion.action_state == "accepted":
                 item["text"] = suggestion.current_text
                 item["edit_state"] = "accepted"
-            elif suggestion.action_state == "pending" and suggestion.support_state == "supported":
-                item["text"] = suggestion.current_text
-                item["edit_state"] = "pending"
         accepted = [item for item in suggestions if item.action_state == "accepted"]
         blocked = [item for item in accepted if item.export_state != "ready"]
         download_available = bool(accepted) and not blocked
@@ -687,7 +729,13 @@ class TailoringRepository:
                 f"{len(accepted)} approved edit{'s' if len(accepted) != 1 else ''} can be applied "
                 "to a protected copy of the source DOCX."
             )
+        current = context.resume_text
+        for edit in accepted:
+            current = current.replace(edit.original_text, edit.current_text, 1)
         return TailoringDraft(
+            optimisation={"before": alignment(context.terms, context.resume_text, context.generation.job_description),
+                          "after": alignment(context.terms, current, context.generation.job_description),
+                          "answers": {t: v for t, v in context.answers.items() if t in context.terms}},
             id=int(draft["id"]), job_id=context.job_id, source_profile_id=context.profile_id,
             source_text_sha256=context.source_hash,
             suggestions=suggestions,
@@ -717,6 +765,9 @@ class TailoringRepository:
                 raise DraftNotFound("The selected suggestion does not belong to this draft.")
             candidate = _normalized(edited_text) if edited_text is not None else None
             effective_text = candidate or suggestion["edited_text"] or suggestion["proposed_text"]
+            focused = str(suggestion["criterion_id"]).startswith("focus:")
+            if focused and effective_text != suggestion["proposed_text"]:
+                raise UnsafeEdit("Review the verified wording or skip this suggestion.")
             if action_state == "accepted":
                 generated = {row["id"]: row for row in self._proposal_rows(context)}.get(suggestion_id)
                 if (
@@ -727,13 +778,15 @@ class TailoringRepository:
                     raise UnsafeEdit(
                         "This suggestion is not supported by a current, safely targeted CV passage."
                     )
-                if not _meaningful_change(suggestion["original_text"], effective_text):
+                if focused and effective_text != generated["proposed_text"]:
+                    raise UnsafeEdit("This proposal changed. Reload the draft.")
+                if not focused and not _meaningful_change(suggestion["original_text"], effective_text):
                     raise UnsafeEdit("Cosmetic, punctuation-only, and rearrangement-only edits cannot be accepted.")
-            if candidate is not None and not _safe_edit(suggestion["original_text"], candidate):
+            if not focused and candidate is not None and not _safe_edit(suggestion["original_text"], candidate):
                 raise UnsafeEdit(
                     "The edited wording adds factual terms not present in the verified source passage."
                 )
-            if candidate is not None and not _preserves_claim_boundaries(
+            if not focused and candidate is not None and not _preserves_claim_boundaries(
                 suggestion["original_text"], candidate
             ):
                 raise UnsafeEdit(
@@ -758,6 +811,30 @@ class TailoringRepository:
             )
             connection.commit()
             return self._load_current(connection, context)
+
+    def answer(self, job_id: int, term: str, answer: str) -> TailoringDraft:
+        with closing(self._connect()) as db, db:
+            context = self._source_context(db, job_id)
+            draft = self._load_current(db, context)
+            if term not in draft.optimisation["before"]["missing"]:
+                raise UnsafeEdit("Choose a missing job term.")
+            if any(s.action_state == "accepted" and s.job_target == "Highlight Confirmed skills"
+                   for s in draft.suggestions):
+                raise UnsafeEdit("Reopen your confirmed skills edit before changing answers.")
+            if answer == "forget":
+                db.execute("DELETE FROM v2_experience WHERE profile_id=? AND term=?", (context.profile_id, term))
+            else:
+                db.execute("INSERT OR REPLACE INTO v2_experience VALUES(?,?,?)", (context.profile_id, term, answer))
+            db.commit()
+            return self._load_current(db, self._source_context(db, job_id))
+
+    def document(self, job_id: int, version: int) -> bytes:
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT document, digest FROM v2_job_documents WHERE job_id=? AND id=?",
+                             (job_id, version)).fetchone()
+            if not row or sha256_bytes(row[0]) != row[1]:
+                raise DraftNotFound("Saved document unavailable.")
+            return row[0]
 
     def export_draft(self, job_id: int) -> tuple[bytes, str, str]:
         with closing(self._connect()) as connection:
@@ -810,6 +887,9 @@ class TailoringRepository:
                 "output_blob_sha256, manifest_json, created_at) VALUES (?, ?, ?, ?, ?)",
                 (draft_model.id, source_hash, output_hash, manifest_json(complete_manifest), _now()),
             )
+            connection.execute(
+                "INSERT INTO v2_job_documents(job_id,digest,document,created_at) VALUES(?,?,?,?) "
+                "ON CONFLICT(job_id,digest) DO NOTHING", (job_id, output_hash, output, _now()))
             connection.commit()
             stem = Path(context.source_filename or "source-cv.docx").stem
             safe_stem = re.sub(r"[^A-Za-z0-9._ -]+", "", stem).strip() or "source-cv"

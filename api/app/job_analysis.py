@@ -202,6 +202,8 @@ def _criteria(description: str) -> list[Criterion]:
         candidate = _clean(_BULLET_RE.sub("", line))
         if not candidate or not any(char.isalpha() for char in candidate):
             continue
+        if re.search(r"equal (?:employment )?opportunit|reasonable accommodation|protected veteran|non.discrimination|accessibility assistance|EEO (?:policy|statement|commitment)", candidate, re.I):
+            continue
         if line.endswith(":"):
             continue
         if re.search(r"citizen|permanent resident|work rights|visa|sponsor|security clearance", candidate, re.I):

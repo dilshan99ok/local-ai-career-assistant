@@ -3,6 +3,9 @@ import { createDraft, discardDraft, downloadDraft, loadApplication, loadDraft, l
 import { AppShell, useUnsavedChanges, JobHeader, ApplicationsPage, OverviewPage, CvLibraryPage, CvDetailPage, CvReviewPage, JobDetailPage, JobsPage, ResearchPage, ReviewJobPage } from "./Dashboard";
 import type { CvSection, Measure, StudioSnapshot, TailoringDraft, TailoringSuggestion } from "./types";
 import "./styles.css";
+import "./studio.css";
+import { StudioMatch } from "./StudioMatch";
+import { jsonRequest } from "./api";
 
 function currentJobId(): number {
   const parsed = Number(new URLSearchParams(window.location.search).get("job") ?? "1");
@@ -24,8 +27,26 @@ function LoadingView() {
   return <main className="page-shell" aria-live="polite"><div className="loading-card"><span className="spinner" aria-hidden="true" /><div><strong>Opening tailoring workspace</strong><p>Loading the saved job and source CV…</p></div></div></main>;
 }
 
-function ErrorView({ error }: { error: StudioApiError }) {
-  return <main className="page-shell"><section className="error-card" role="alert"><p className="eyebrow">{error.code.replaceAll("_", " ")}</p><h1>This workspace could not be opened</h1><p>{error.message}</p><p className="muted">V2 will not choose another CV or invent replacement evidence.</p></section></main>;
+function ErrorView({error, jobId, retry}: {error: StudioApiError; jobId: number; retry: () => void}) {
+  const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState("");
+  const missing = ["RECOMMENDATION_MISSING", "RECOMMENDED_CV_UNAVAILABLE", "TAILORING_UNAVAILABLE"].includes(error.code);
+  async function recover() {
+    if (!missing) return retry();
+    setBusy(true);
+    try {
+      const result = await jsonRequest<{state:string}>(`/api/jobs/${jobId}/recommendation`, {method:"POST"});
+      if (result.state === "ready") retry();
+      else setReason("Add an active CV to your library first.");
+    } catch { setReason("Could not refresh the recommendation. Please retry."); }
+    finally { setBusy(false); }
+  }
+  return <main className="page-shell"><section className="error-card" role="alert">
+    <h1>{missing ? "Choose a starting CV" : "This workspace could not be opened"}</h1>
+    <p>{reason || (missing ? "Refresh the recommendation using your current CV pool. Existing exports stay with the job." : error.message)}</p>
+    <div className="card-actions"><button className="button button--primary" disabled={busy} onClick={recover}>
+      {missing ? "Recommend a CV" : "Retry"}</button>{missing && <a href="/cv-library">Open CV Library</a>}</div>
+  </section></main>;
 }
 
 function KeywordOverview({ snapshot }: { snapshot: StudioSnapshot }) {
@@ -56,7 +77,7 @@ function SuggestionCard({ suggestion, busy, onUpdate }: { suggestion: TailoringS
     <details className="evidence-details"><summary>Why this suggestion</summary><p>{suggestion.reason}</p><dl><div><dt>Source evidence</dt><dd>{suggestion.evidence_text}</dd></div><div><dt>Location</dt><dd>{suggestion.evidence_location}</dd></div></dl><p className={`export-note export-note--${suggestion.export_state}`}>{suggestion.export_reason}</p></details>
     <div className="card-actions">
       {supported && suggestion.action_state !== "accepted" && !editing && <button className="button button--primary" disabled={busy} onClick={() => onUpdate("accepted", suggestion.current_text)}>Accept</button>}
-      {supported && suggestion.action_state !== "rejected" && !editing && <button className="button" disabled={busy} onClick={() => setEditing(true)}>Edit</button>}
+      {supported && !suggestion.criterion_id?.startsWith("focus:") && suggestion.action_state !== "rejected" && !editing && <button className="button" disabled={busy} onClick={() => setEditing(true)}>Edit</button>}
       {editing && <><button className="button button--primary" disabled={busy} onClick={async () => { await onUpdate("pending", text); setEditing(false); }}>Save edit</button><button className="button button--quiet" disabled={busy} onClick={() => { setText(suggestion.current_text); setEditing(false); }}>Cancel</button></>}
       {suggestion.action_state !== "rejected" && !editing && <button className="button button--quiet" disabled={busy} onClick={() => onUpdate("rejected")}>Reject</button>}
       {suggestion.action_state !== "pending" && !editing && <button className="button" disabled={busy} onClick={() => onUpdate("pending", suggestion.current_text)}>Reopen</button>}
@@ -80,19 +101,37 @@ function StudioView({ snapshot, initialDraft }: { snapshot: StudioSnapshot; init
   const [actionError, setActionError] = useState<string | null>(null);
   const [showingSource, setShowingSource] = useState(false);
   const exportController = useRef<AbortController | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [compare, setCompare] = useState(false);
+  const suggestions = draft?.suggestions.filter(item => {
+    if (item.action_state !== "pending" || item.support_state !== "supported") return true;
+    const clean = (text:string) => text.toLowerCase().replace(/\b(including|involving)\b/g, "").replace(/[^a-z0-9]/g, "");
+    if (item.original_text.replace(/to simulate real-world/i, "for") === item.current_text) return false;
+    return clean(item.original_text) !== clean(item.current_text);
+  }) ?? [];
   const accepted = draft?.suggestions.filter((item) => item.action_state === "accepted").length ?? 0;
-  const pending = draft?.suggestions.filter((item) => item.action_state === "pending").length ?? 0;
+  const pending = suggestions.filter((item) => item.action_state === "pending").length;
   const previewSections = useMemo(() => showingSource || !draft ? snapshot.sections : draft.preview_sections, [showingSource, draft, snapshot.sections]);
   useEffect(() => () => exportController.current?.abort(), []);
 
+  async function answer(term: string, context: string) {
+    setBusy("answer"); setActionError(null);
+    try {
+      setDraft(await jsonRequest<TailoringDraft>(`/api/jobs/${snapshot.job.id}/draft/experience`, {
+        method: "PUT", body: JSON.stringify({term, context})
+      }));
+    } catch (error) { setActionError(error instanceof Error ? error.message : "Could not save answer."); }
+    finally { setBusy(null); }
+  }
+
   async function startDraft() {
-    setBusy("create"); setActionError(null);
+    setSaved(false); setBusy("create"); setActionError(null);
     try { setDraft(await createDraft(snapshot.job.id)); }
     catch (error) { setActionError(error instanceof Error ? error.message : "The draft could not be created."); }
     finally { setBusy(null); }
   }
   async function changeSuggestion(suggestion: TailoringSuggestion, state: "pending" | "accepted" | "rejected", edited?: string) {
-    setBusy(suggestion.id); setActionError(null);
+    setSaved(false); setBusy(suggestion.id); setActionError(null);
     try { setDraft(await updateSuggestion(snapshot.job.id, suggestion.id, state, edited)); setShowingSource(false); }
     catch (error) { setActionError(error instanceof Error ? error.message : "The suggestion could not be updated."); }
     finally { setBusy(null); }
@@ -100,7 +139,7 @@ function StudioView({ snapshot, initialDraft }: { snapshot: StudioSnapshot; init
   async function removeDraft() {
     if (!window.confirm("Discard this job-specific draft? The protected source CV will not be changed.")) return;
     setBusy("discard"); setActionError(null);
-    try { await discardDraft(snapshot.job.id); setDraft(null); setShowingSource(false); }
+    try { await discardDraft(snapshot.job.id); setDraft(null); setSaved(false); setCompare(false); setShowingSource(false); }
     catch (error) { setActionError(error instanceof Error ? error.message : "The draft could not be discarded."); }
     finally { setBusy(null); }
   }
@@ -109,7 +148,7 @@ function StudioView({ snapshot, initialDraft }: { snapshot: StudioSnapshot; init
     exportController.current?.abort();
     exportController.current = controller;
     setBusy("download"); setActionError(null);
-    try { await downloadDraft(snapshot.job.id, controller.signal); }
+    try { await downloadDraft(snapshot.job.id, controller.signal); setSaved(true); }
     catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) {
         setActionError(error instanceof Error ? error.message : "The DOCX could not be downloaded.");
@@ -124,13 +163,15 @@ function StudioView({ snapshot, initialDraft }: { snapshot: StudioSnapshot; init
   }
 
   return <>
-    <main className="page-shell">
-      {snapshot.warnings.length > 0 && <aside className="warning-panel" role="status"><strong>{snapshot.state === "stale" ? "Review may be stale" : "Review the recommendation"}</strong><ul>{snapshot.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></aside>}
+    <main className="page-shell studio-shell dashboard-page">
+      {snapshot.state === "stale" && snapshot.warnings.length > 0 && <aside className="warning-panel" role="status"><strong>{snapshot.state === "stale" ? "Review may be stale" : "Review the recommendation"}</strong><ul>{snapshot.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></aside>}
       <section className="workspace-heading"><h2>Tailor CV</h2><span>Source CV · {snapshot.recommended_cv.name}</span></section>
-      <section className="measure-grid" aria-label="Saved fit measures"><MeasureCard measure={snapshot.evidence_measure} tone="evidence" /><MeasureCard measure={snapshot.keyword_measure} tone="terms" /></section>
-      <KeywordOverview snapshot={snapshot} />
-      {!draft ? <section className="start-panel"><div><p className="eyebrow">Protected working copy</p><h2>Start a job-specific draft</h2><p>The source CV remains unchanged. Only exact, verified passages can receive proposals.</p></div><button className="button button--primary" disabled={busy === "create"} onClick={startDraft}>{busy === "create" ? "Preparing…" : "Start tailoring"}</button></section> :
-        <section className="workspace" aria-label="CV tailoring workspace"><div className="suggestions-pane"><div className="workspace-heading"><div><p className="eyebrow">Prioritized review</p><h2>Suggested changes</h2><p>{pending} pending · {accepted} accepted</p></div><button className="button button--danger" disabled={busy === "discard"} onClick={removeDraft}>Discard draft</button></div>{actionError && <div className="inline-error" role="alert">{actionError}</div>}<div className="suggestion-list">{draft.suggestions.length ? draft.suggestions.map((suggestion) => <SuggestionCard key={suggestion.id} suggestion={suggestion} busy={busy === suggestion.id} onUpdate={(state, edited) => changeSuggestion(suggestion, state, edited)} />) : <div className="empty-state"><h3>No safe proposal is available</h3><p>The saved review did not provide a verified, uniquely targeted wording change.</p></div>}</div></div><div className="preview-pane"><div className="preview-toolbar"><div><p className="eyebrow">Simplified content preview</p><h2>{showingSource ? "Original source CV" : "Working copy"}</h2><p id="download-status">This preview does not reproduce the source DOCX typography or page layout.</p></div><div className="preview-actions"><button className="button" onClick={() => setShowingSource((value) => !value)}>{showingSource ? "Show working copy" : "Show source"}</button><button className={`button button--primary button--download${busy === "download" ? " button--busy" : ""}`} aria-busy={busy === "download"} aria-describedby="download-status" title={draft.download_message} disabled={!draft.download_available || busy === "download"} onClick={downloadWorkingCopy}>{busy === "download" ? "Preparing DOCX…" : "Download tailored DOCX"}</button></div></div><p className={`download-message ${draft.download_available ? "download-message--ready" : ""}`}>{draft.download_message}</p><div className="preview-scroll"><DocumentPreview sections={previewSections} showingSource={showingSource} /></div></div></section>}
+      {draft?.optimisation ? <StudioMatch data={draft.optimisation} busy={!!busy} answer={answer} /> : <><section className="measure-grid" aria-label="Saved fit measures"><MeasureCard measure={snapshot.evidence_measure} tone="evidence" /><MeasureCard measure={snapshot.keyword_measure} tone="terms" /></section>
+      <KeywordOverview snapshot={snapshot} /></>}
+      {!draft ? <section className="start-panel"><div>{actionError && <div role="alert" className="inline-error">{actionError}</div>}<p className="eyebrow">Protected working copy</p><h2>Start a job-specific draft</h2><p>The source CV remains unchanged. Only exact, verified passages can receive proposals.</p></div><button className="button button--primary" disabled={busy === "create"} onClick={startDraft}>{busy === "create" ? "Preparing…" : "Start tailoring"}</button></section> :
+        <section className="workspace" aria-label="CV tailoring workspace"><div className="suggestions-pane"><div className="workspace-heading"><div><p className="eyebrow">Prioritized review</p><h2>Suggested changes</h2><p>{pending} pending · {accepted} accepted</p></div><button className="button button--danger" disabled={!!busy} onClick={removeDraft}>Discard draft</button></div>{actionError && <div className="inline-error" role="alert">{actionError}</div>}<div className="suggestion-list">{suggestions?.length ? suggestions.map((suggestion) => <SuggestionCard key={suggestion.id} suggestion={suggestion} busy={!!busy} onUpdate={(state, edited) => changeSuggestion(suggestion, state, edited)} />) : <div className="empty-state"><h3>No targeted edit yet</h3><p>Check the missing terms or keep your current wording.</p></div>}</div></div><div className="preview-pane"><div className="preview-toolbar"><div><p className="eyebrow">Simplified content preview</p><h2>{showingSource ? "Original source CV" : "Working copy"}</h2><p id="download-status">This preview does not reproduce the source DOCX typography or page layout.</p></div><div className="preview-actions"><button className="button" onClick={() => {setCompare(false); setShowingSource(value => !value);}}>{showingSource ? "Show working copy" : "Show source"}</button><button className="button" aria-pressed={compare} onClick={() => {setShowingSource(false);setCompare(!compare);}}>Compare</button><button className={`button button--primary button--download${busy === "download" ? " button--busy" : ""}`} aria-busy={busy === "download"} aria-describedby="download-status" title={draft.download_message} disabled={!draft.download_available || !!busy} onClick={downloadWorkingCopy}>{busy === "download" ? "Preparing DOCX…" : "Download tailored DOCX"}</button></div></div><p className={`download-message ${draft.download_available ? "download-message--ready" : ""}`}>{draft.download_message}</p>{saved && <p role="status">Saved with this job. <a href={`/jobs/${snapshot.job.id}`}>View versions</a></p>}
+        {compare && <div className="studio-diff">{accepted ? draft.suggestions.filter(s => s.action_state === "accepted").map(s => <div key={s.id}><strong>{s.section_name}</strong><del>{s.original_text}</del><ins>{s.current_text}</ins></div>) : "Accept a change to compare it with the original."}</div>}
+        <div className="preview-scroll"><DocumentPreview sections={previewSections} showingSource={showingSource} /></div></div></section>}
       <details className="recommendation-detail"><summary>Why this CV was recommended</summary><p>{snapshot.recommended_cv.explanation}</p></details>
     </main></>;
 }
@@ -138,6 +179,7 @@ function StudioView({ snapshot, initialDraft }: { snapshot: StudioSnapshot; init
 function StudioLoader({ routeJobId }: { routeJobId?: number }) {
   const [snapshot, setSnapshot] = useState<StudioSnapshot | null>(null);
   const [draft, setDraft] = useState<TailoringDraft | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<StudioApiError | null>(null);
   useEffect(() => {
@@ -149,8 +191,8 @@ function StudioLoader({ routeJobId }: { routeJobId?: number }) {
       if (active) setError(reason instanceof StudioApiError ? reason : new StudioApiError("REQUEST_FAILED", "The workspace could not be loaded."));
     });
     return () => { active = false; };
-  }, [routeJobId]);
-  if (error) return <ErrorView error={error} />;
+  }, [routeJobId, attempt]);
+  if (error) return <ErrorView error={error} jobId={routeJobId ?? currentJobId()} retry={() => { setError(null); setAttempt(a => a+1); }} />;
   if (!ready || !snapshot) return <LoadingView />;
   return <StudioView snapshot={snapshot} initialDraft={draft} />;
 }

@@ -313,3 +313,52 @@ describe("application loading", () => {
     }
   });
 });
+
+describe("optimisation workspace", () => {
+  beforeEach(() => {
+    window.history.replaceState({}, "", "/?job=1");
+    const before = {score: 50, total: 2, matched: 1, exact: 1, present: ["Linux"], related: [], missing: ["DNS"]};
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const approved = init?.method === "PATCH";
+      const answers = init?.method === "PUT" ? {DNS: JSON.parse(String(init.body)).context} : {};
+      const after = approved ? {...before, score:100, missing: [], present:["Linux","DNS"]} : before;
+      const result = {...draft(approved ? "accepted" : "pending"), optimisation: {before, after, answers}};
+      return new Response(JSON.stringify(url.endsWith("/studio") ? snapshot : url.endsWith("/jobs/1") ? snapshot.job : result));
+    }));
+    render(<App/>);
+  });
+
+  it("remembers lab context without raising the score on confirmation alone", async () => {
+    fireEvent.click(await screen.findByRole("button", {name:"In a lab"}));
+    expect(await screen.findByRole("button", {name:"In a lab", pressed:true})).toBeVisible();
+    expect(screen.getByText("50%")).toBeVisible();
+    expect(screen.getByRole("button", {name:"Forget"})).toBeVisible();
+  });
+
+  it("rescores after acceptance and compares approved text", async () => {
+    fireEvent.click(await screen.findByRole("button", {name:"Accept"}));
+    expect(await screen.findByText("100%")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", {name:"Compare"}));
+    expect(screen.getByText(suggestion.original_text, {selector:"del"})).toBeVisible();
+    expect(screen.getByText(suggestion.current_text, {selector:"ins"})).toBeVisible();
+  });
+});
+
+it("recovers a job with no saved recommendation from the current pool", async () => {
+  window.history.replaceState({}, "", "/?job=1");
+  let selected = false;
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith("/recommendation") && init?.method === "POST") {
+      selected = true;
+      return new Response(JSON.stringify({state:"ready"}));
+    }
+    if (url.endsWith("/draft")) return new Response(null, {status:404});
+    if (url.endsWith("/studio") && !selected) return new Response(JSON.stringify({code:"RECOMMENDATION_MISSING",message:"Missing"}), {status:409});
+    return new Response(JSON.stringify(url.endsWith("/studio") ? snapshot : snapshot.job));
+  }));
+  render(<App/>);
+  fireEvent.click(await screen.findByRole("button", {name:"Recommend a CV"}));
+  expect(await screen.findByRole("button", {name:"Start tailoring"})).toBeEnabled();
+});

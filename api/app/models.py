@@ -72,7 +72,13 @@ class TailoringSuggestion(StrictModel):
     review_note: str | None
 
 
+class ExperienceAnswer(StrictModel):
+    term: str
+    context: Literal["work", "lab", "skip", "forget"]
+
+
 class TailoringDraft(StrictModel):
+    optimisation: dict | None = None
     id: int
     job_id: int
     source_profile_id: int
@@ -274,6 +280,7 @@ class FollowUpEvent(StrictModel):
 
 
 class JobDetail(JobListItem):
+    tailored_versions: list[dict] = []
     work_mode: str | None
     source_url: str | None
     raw_description: str | None
