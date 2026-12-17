@@ -92,10 +92,11 @@ def compare_terms(requested, resume, skills_json):
                    "value": round(100 * count / len(terms)) if terms else None}
 
 
-def alignment(terms, text, description=""):
+def alignment(terms, text, description="", *, include_objectives=False):
     """Count unique concepts and literal wording separately, without scoring claims."""
     # Aspirations are not evidence of prior exposure.
-    text = re.sub(r"(?:^|(?<=\.\s))(?:Seeking|Looking for) (?:a |an |to )[^.!?\n]+", "", text, flags=re.M | re.I)
+    if not include_objectives:
+        text = re.sub(r"(?:^|(?<=\.\s))(?:Seeking|Looking for) (?:a |an |to )[^.!?\n]+", "", text, flags=re.M | re.I)
     found = _mentions(text, terms)
     if "Technical Support" in terms and _mentions(text, {"IT Support", "Desktop Support"}):
         found.add("Technical Support")

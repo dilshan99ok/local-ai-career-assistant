@@ -752,8 +752,9 @@ class TailoringRepository:
         return TailoringDraft(
             optimisation={"reserve_usd": studio_rewrite.estimate(context, self.studio_settings),
                           "ai_available": all(self.studio_settings.active()) if self.studio_settings else studio_rewrite.configured(),
-                          "training": studio_rewrite.training(context.generation.job_description, context.terms), "before": alignment(context.terms, context.resume_text, context.generation.job_description),
-                          "after": alignment(context.terms, current, context.generation.job_description),
+                          "training": studio_rewrite.training(context.generation.job_description, context.terms),
+                          "before": alignment(context.terms, context.resume_text, context.generation.job_description, include_objectives=True),
+                          "after": alignment(context.terms, current, context.generation.job_description, include_objectives=True),
                           "answers": {t: v for t, v in context.answers.items() if t in context.terms}},
             id=int(draft["id"]), job_id=context.job_id, source_profile_id=context.profile_id,
             source_text_sha256=context.source_hash,
@@ -956,7 +957,8 @@ def _skill_additions(items, missing, answers):
     groups = (
         (r"network|dns|dhcp|vpn|tcp/ip", r"network\w*|dns|dhcp|vpn|tcp/ip"),
         (r"technical support|customer service|desktop support|it support|ticketing|sla", r"end.user support|service desk|help desk|service management|desktop support"),
-        (r"hardware|servers", r"hardware|servers?|infrastructure"),
+        (r"hardware|servers|it infrastructure|data cent(?:re|er) operations",
+         r"hardware|servers?|infrastructure|systems|data cent(?:re|er)"),
         (r"aws|azure", r"cloud|aws|azure"),
     )
     additions = {}
@@ -970,7 +972,8 @@ def _skill_additions(items, missing, answers):
             heading = item["text"].split(":", 1)[0]
             if item["type"] != "Entry" and re.search(r"\b(?:" + anchor + r")\b", heading, re.I):
                 skill = studio_rewrite.display(term)
-                phrase = f"Lab practice in {skill}." if answers[term] == "lab" else f"Workplace experience with {skill}."
-                additions.setdefault(i, []).append(phrase)
+                setting = "Lab practice in" if answers[term] == "lab" else "Workplace experience with"
+                additions.setdefault(i, {}).setdefault(setting, []).append(skill)
                 break
-    return additions
+    return {i: [f"{setting} {', '.join(skills)}." for setting, skills in groups.items()]
+            for i, groups in additions.items()}

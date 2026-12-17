@@ -1,5 +1,7 @@
 # Current state
 
+Studio keyword alignment includes objective wording. Evidence checks still exclude career goals. Confirmed infrastructure skills can share a Systems line with separate lab and workplace context. Connection tests prompt users to save unsaved settings. Verified 279 API tests, 223 frontend tests and production build.
+
 ## Implemented
 
 - Form1 adds shared form-control styling, explicit detected-detail statuses and separate reason/evidence lines, plus conservative pasted-description header extraction for title, location and company evidence. Empty state values use `Not set`, and synthetic/API/frontend coverage is current.

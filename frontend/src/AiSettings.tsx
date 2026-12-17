@@ -44,7 +44,9 @@ export function AiSettings() {
       if (action === "budget" || action === "refresh") {
         setNotice(action==="budget"?"Monthly limit updated.":"Usage refreshed.");
       } else if (action === "test") {
-        setNotice("Connection successful. The selected model responded.");
+        setNotice(key.trim() || model !== config?.model || Object.keys(routes).some(task => routes[task] !== (config?.routes?.[task] ?? ""))
+          ? "Connection successful. Click Save settings to keep these changes."
+          : "Connection successful. The selected model responded.");
       } else {
         setConfig(data); setRoutes(data.routes ?? {analysis:"",field:""}); setProbe("profile"); setModel(data.model); setKey("");
         if (action !== "load") setNotice(action === "save" ? "Settings saved." : "Saved settings removed.");

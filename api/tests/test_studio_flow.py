@@ -80,6 +80,19 @@ class StudioFlow(unittest.TestCase):
     def test_objective_does_not_earn_experience_credit(self):
         score = alignment({"Networking", "DNS"}, "I studied DNS. Seeking a role in networking.")
         self.assertEqual(score["missing"], ["Networking"])
+        self.assertEqual(alignment({"Networking"}, "Seeking a role in networking.", include_objectives=True)["score"], 100)
+
+    def test_confirmed_systems_skills_keep_context_until_accepted(self):
+        self.start("Skills", "Systems and development: Linux.")
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE jobs SET raw_description='Hardware, IT infrastructure and data centre operations.' WHERE id=1")
+        for term, setting in [("Hardware","lab"), ("Data Centre Operations","lab"), ("IT Infrastructure","work")]:
+            draft = self.client.put("/api/jobs/1/draft/experience", json={"term":term,"context":setting}).json()
+        row = next(r for r in draft["suggestions"] if r["job_target"] == "Highlight Confirmed skills")
+        self.assertIn("Lab practice in data centre operations, hardware.", row["current_text"])
+        self.assertIn("Workplace experience with IT infrastructure.", row["current_text"])
+        self.assertEqual(draft["optimisation"]["after"]["score"], 0)
+        self.assertEqual(self.accept(row)["optimisation"]["after"]["score"], 100)
 
     def test_training_only_is_visible_but_unscored(self):
         from app.studio_rewrite import training

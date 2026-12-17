@@ -1,3 +1,4 @@
+import { money } from "./AiUsage";
 import type { TailoringDraft } from "./types";
 
 const choices = { work: "At work", lab: "In a lab", skip: "Skip" };
@@ -22,8 +23,12 @@ export function StudioMatch({data: {before, after, answers, training, ai_availab
       Equivalent wording earns half credit. Training-only topics are excluded.
       Repetition adds nothing. This measures wording, not experience or hiring chances.
     </details>
+    {!ai_available && <section>
+      <button className="button" disabled>Refine profile with AI</button>
+      <p>Save your key and model in <a href="/ai-settings">AI settings</a> to enable refinement.</p>
+    </section>}
     {ai_available && <section>
-      {reserve_usd != null && <p>Estimated budget hold · US${reserve_usd.toFixed(5)}</p>}
+      {reserve_usd != null && <p>Estimated budget hold · USD {money(reserve_usd)}</p>}
       <button className="button button--primary" disabled={busy} onClick={refine}>
         {refining ? "Choosing focus…" : "Refine profile with AI"}
       </button>

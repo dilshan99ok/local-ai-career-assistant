@@ -21,6 +21,7 @@ it("tests a selected model before saving and clears the password on save",async(
   fireEvent.change(screen.getByRole("combobox"),{target:{value:"two"}});
   fireEvent.click(screen.getByText("Test connection"));
   expect(await screen.findByText(/Connection successful/)).toBeVisible();
+  expect(screen.getByText(/Click Save settings/)).toBeVisible();
   expect(calls).toHaveBeenNthCalledWith(2,"/api/ai-settings/test",expect.objectContaining({body:JSON.stringify({model:"two",key:"synthetic-key"})}));
   fireEvent.click(screen.getByText("Save settings"));
   expect(await screen.findByText("Configured")).toBeVisible();
@@ -51,7 +52,9 @@ const usage = {month:"2026-01",cents:500,rates:{one:[2,10],two:[8,40]},rows:[
 it("shows cost per job and token counts and pauses requests at zero",async()=>{
   const data = {...config,usage};
   setup(response(data),response({...data,usage:{...usage,cents:0}}));
-  fireEvent.click(await screen.findByText(/Profile refinement ·/));
+  expect(await screen.findByText("<$0.01 of $5.00")).toBeVisible();
+  expect(screen.getByText("$5.00 available")).toBeVisible();
+  fireEvent.click(screen.getByText(/Profile refinement ·/));
   expect(screen.getByText(/100 in/)).toBeVisible();
   fireEvent.click(screen.getByText("Tailoring cost per job"));
   expect(screen.getByText("Job #7")).toHaveAttribute("href","/jobs/7");
