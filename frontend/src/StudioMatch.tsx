@@ -4,10 +4,12 @@ const choices = { work: "At work", lab: "In a lab", skip: "Skip" };
 type Props = {
   data: NonNullable<TailoringDraft["optimisation"]>;
   busy: boolean;
+  refine: () => void;
+  refining: boolean;
   answer: (term: string, context: string) => void;
 };
 
-export function StudioMatch({data: {before, after, answers}, busy, answer}: Props) {
+export function StudioMatch({data: {before, after, answers, training, ai_available}, busy, answer, refine, refining}: Props) {
   return <aside className="studio-match" aria-label="Job alignment">
     <div className="studio-score" aria-live="polite">
       <p>Keyword alignment</p>
@@ -16,13 +18,23 @@ export function StudioMatch({data: {before, after, answers}, busy, answer}: Prop
       {after.score !== null && <progress aria-label="Keyword alignment" max="100" value={after.score}/>}
     </div>
     <details><summary>How it works</summary>
-      One point per recognised concept and one for matching the employer’s wording.
+      Required terms count three times, core terms twice and preferred terms once.
+      Equivalent wording earns half credit. Training-only topics are excluded.
       Repetition adds nothing. This measures wording, not experience or hiring chances.
     </details>
+    {ai_available && <section>
+      <button className="button button--primary" disabled={busy} onClick={refine}>
+        {refining ? "Choosing focus…" : "Refine profile with AI"}
+      </button>
+      <p>Sends role and skill tags to OpenAI to choose a career objective. Review before accepting.</p>
+    </section>}
     {[["Exact wording", after.present], ["Equivalent", after.related], ["Missing", after.missing]].map(([label, terms]) =>
       <section key={String(label)}><h3>{label} · {terms.length}</h3>
-        <div className="chips">{(terms as string[]).map(term => <span key={term} className={label === "Missing" ? "chip chip--missing" : "chip chip--matched"}>{term}</span>)}</div>
+        <div className="chips">{(terms as string[]).map(term => <span key={term} className={label === "Missing" ? "chip chip--missing" : "chip chip--matched"}>{term}{after.priority?.[term] && after.priority[term] !== "Core" && <small> · {after.priority[term]}</small>}</span>)}</div>
       </section>)}
+    {!!training?.length && <details><summary>Training · excluded from score</summary>
+      <p>{training.join(", ")}</p>
+    </details>}
     {before.missing.length > 0 && <section><h3>Where have you used these?</h3>
       <p>Answers are remembered locally for this base CV. Review proposed skills before accepting. Only related Skills lines get suggestions. Add other confirmed skills manually.</p>
       {before.missing.map(term => <fieldset key={term} disabled={busy}><legend>{term}</legend>

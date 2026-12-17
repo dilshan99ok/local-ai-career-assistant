@@ -522,3 +522,10 @@ Verification used isolated synthetic data. API 260 passed, frontend 217 passed, 
 
 ### Studio keyword matching
 Local matching recognises infrastructure terminology and filters URLs, selected employer references and explicit future training language. Drafts show counts alone below three recognised concepts in postings of 60+ words. Confirmed terms need a related skills group for automatic placement. Percentages describe wording only. Verified 264 API and 217 frontend tests, production build passed.
+
+### Studio profile focus
+Local suggestions can redirect a recognised closing career objective. Draft keyword weights are required 3, core 2 and preferred 1 with half credit for equivalent terms. Recognised training-only terms and explicit career goals earn no credit. These are wording heuristics.
+
+Optional POST /api/jobs/{id}/draft/refine uses OPENAI_API_KEY and AIJA_V2_STUDIO_MODEL (fallback AIJA_V2_CHECKLIST_MODEL). Only an explicit click sends predefined role and skill tags, including CV-derived matches, and importance levels to OpenAI. The model selects an allowed objective by ID. Local code constructs the wording and approval is still required. Only supported English objective patterns are eligible. Reopen reviewed profile edits before refining.
+
+Synthetic verification passed 268 API and 218 frontend tests and production build. Provider mocked. Checked 390, 1280 and 1600 px. No live restart.

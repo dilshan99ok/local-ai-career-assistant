@@ -1,4 +1,6 @@
 import sqlite3
+import os
+from unittest.mock import patch
 import tempfile
 import unittest
 from contextlib import closing
@@ -57,7 +59,7 @@ class StudioFlow(unittest.TestCase):
         draft = self.client.put(url, json={"term":"DNS", "context":"lab"}).json()
         self.assertFalse(draft["download_available"])
         row = draft["suggestions"][0]
-        self.assertTrue("lab practice" in row["current_text"])
+        self.assertTrue("Lab practice in DNS" in row["current_text"])
         self.assertTrue(self.accept(row)["download_available"])
         self.assertEqual(self.client.get("/api/jobs/1/draft").json()["optimisation"]["answers"]["DNS"], "lab")
 
@@ -74,6 +76,45 @@ class StudioFlow(unittest.TestCase):
         self.start("Skills", "Identity: MFA.")
         draft = self.client.put("/api/jobs/1/draft/experience", json={"term":"DNS", "context":"work"}).json()
         self.assertFalse(draft["suggestions"])
+
+    def test_objective_does_not_earn_experience_credit(self):
+        score = alignment({"Networking", "DNS"}, "I studied DNS. Seeking a role in networking.")
+        self.assertEqual(score["missing"], ["Networking"])
+
+    def test_training_only_is_visible_but_unscored(self):
+        from app.studio_rewrite import training
+        description = "DNS required. You will learn hardware diagnostics."
+        terms = job_terms(description, [])
+        self.assertEqual(terms, {"DNS"})
+        self.assertEqual(training(description, terms), ["Hardware Troubleshooting"])
+
+    def test_support_equivalence_and_priorities(self):
+        score = alignment({"Technical Support", "DNS"}, "IT support", "Technical support required. DNS preferred.")
+        self.assertEqual(score["related"], ["Technical Support"])
+        self.assertEqual(score["score"], 38)
+        self.assertEqual(alignment({"Technical Support"}, "No IT support")["matched"], 0)
+
+    @patch.dict(os.environ, OPENAI_API_KEY="dummy", AIJA_V2_STUDIO_MODEL="test")
+    @patch("app.studio_rewrite.httpx.post")
+    def test_refine_validates_choice_and_exports_only_after_approval(self, post):
+        self.start("Profile", "I practise DNS. Seeking a position in operations.")
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE jobs SET raw_description='IT infrastructure and DNS' WHERE id=1")
+        response = post.return_value.json
+        def select(text):
+            response.return_value = {"status":"completed","output":[{"content":[{"type":"output_text","text":text}]}]}
+            return self.client.post("/api/jobs/1/draft/refine")
+        self.assertTrue(400 <= select('{"id":0,"claim":"invented"}').status_code < 500)
+        result = select('{"id":0}')
+        self.assertEqual(result.status_code, 200)
+        self.assertNotIn("practise", post.call_args.kwargs["json"]["input"])
+        self.assertFalse(result.json()["download_available"])
+        row = self.client.get("/api/jobs/1/draft").json()["suggestions"][0]
+        self.assertTrue(row["job_target"].startswith("AI focus"))
+        self.assertTrue(row["current_text"].startswith("I practise DNS. Seeking a role in IT infrastructure"))
+        self.assertTrue(self.accept(row)["download_available"])
+        self.assertEqual(self.client.get("/api/jobs/1/draft/download").status_code, 200)
+        self.assertEqual(post.call_count, 2)
 
     def test_trainee_core_terms(self):
         text = ("Maintain servers and network equipment. Exposure to IT hardware or technical support. "

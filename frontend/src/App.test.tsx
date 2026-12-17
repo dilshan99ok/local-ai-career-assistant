@@ -45,6 +45,28 @@ afterEach(() => {
 
 describe("job-specific tailoring studio", () => {
   beforeEach(() => window.history.replaceState({}, "", "/?job=1"));
+  it("requests AI focus only on click and keeps training out of the missing list", async () => {
+    const score = {score:50, matched:1, total:1, exact:0, present:[], related:["Technical Support"], missing:[]};
+    const data = {...draft(), optimisation:{before:score, after:score, answers:{}, ai_available:true, training:["Hardware"]}};
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input:RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/refine")) {
+        calls.push(url);
+        return new Response(JSON.stringify({...data, suggestions:[]}));
+      }
+      return new Response(JSON.stringify(url.endsWith("/studio") ? snapshot : url.endsWith("/draft") ? data : snapshot.job));
+    }));
+    render(<App />);
+    fireEvent.click(await screen.findByText("Training · excluded from score"));
+    expect(screen.getByText("Hardware")).toBeVisible();
+    expect(screen.getByText("Missing · 0")).toBeVisible();
+    expect(calls).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button",{name:"Refine profile with AI"}));
+    expect(await screen.findByText("No targeted edit yet")).toBeVisible();
+    expect(calls).toEqual(["/api/jobs/1/draft/refine"]);
+  });
+
   it("loads separate measures and terms, then accepts a supported proposal in the preview", async () => {
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);

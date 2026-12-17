@@ -43,10 +43,10 @@ export type TailoringSuggestion = {
 
 export type Alignment = {
   score: number | null; matched: number; total: number; exact: number;
-  present: string[]; related: string[]; missing: string[];
+  priority?: Record<string, string>; present: string[]; related: string[]; missing: string[];
 };
 export type TailoringDraft = {
-  optimisation?: { before: Alignment; after: Alignment; answers: Record<string, string> } | null;
+  optimisation?: { ai_available?: boolean; training?: string[]; before: Alignment; after: Alignment; answers: Record<string, string> } | null;
   id: number;
   job_id: number;
   source_profile_id: number;

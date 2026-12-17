@@ -32,11 +32,19 @@ _TERMS.update({
     "Servers": {"server", "server maintenance", "server support"},
     "Hardware Troubleshooting": {"diagnosing hardware faults", "hardware diagnostics", "server break/fix"},
     "Ticketing": {"ticket tracking systems", "ticketing systems", "ticket management"},
-    "Technical Documentation": {"technical documents"},
     "Standard Operating Procedures": {"sop", "sops"},
 })
 _TERMS["Network Troubleshooting"].update({"troubleshooting network links", "network fault diagnosis"})
 _TERMS["SLA"].add("service level agreements")
+_TERMS.update({
+    "Data Centre Operations": {"data center operations", "data centre operations"},
+    "IT Infrastructure": {"computing infrastructure"},
+    "Inventory Management": set(),
+    "Technical Documentation": {"technical documents", "documenting solutions"},
+
+})
+_TERMS["Ticketing"].update({"ticket tracking", "ticket prioritisation"})
+_TRAINING = re.compile(r"\b(?:you(?:'ll| will) (?:be trained|learn)|(?:full )?training will be provided)\b", re.I)
 _NOISE = re.compile(r"equal opportunity|reasonable accommodation|application process|privacy policy|apply now|job alerts|protected veteran|discrimination|accessibility assistance", re.I)
 _NEGATED = re.compile(r"\b(no|without|never|not|lack of)\b(?! only)\s+[^,;.!?]{0,45}$", re.I)
 
@@ -86,7 +94,11 @@ def compare_terms(requested, resume, skills_json):
 
 def alignment(terms, text, description=""):
     """Count unique concepts and literal wording separately, without scoring claims."""
+    # Aspirations are not evidence of prior exposure.
+    text = re.sub(r"(?:^|(?<=\.\s))(?:Seeking|Looking for) (?:a |an |to )[^.!?\n]+", "", text, flags=re.M | re.I)
     found = _mentions(text, terms)
+    if "Technical Support" in terms and _mentions(text, {"IT Support", "Desktop Support"}):
+        found.add("Technical Support")
     exact = set()
     for term in found:
         forms = _TERMS.get(term, set()) | {term}
@@ -94,13 +106,38 @@ def alignment(terms, text, description=""):
         if _mentions_exact(text, requested):
             exact.add(term)
     total = len(terms)
-    return {"matched": len(found), "exact": len(exact), "total": total,
-            "score": round(100 * (len(found) + len(exact)) / (2 * total)) if total and not sparse(total, description) else None,
+    priority = priorities(description, terms)
+    weight = {t: {"Required": 3, "Preferred": 1, "Core": 2}[priority[t]] for t in terms}
+    earned = sum(weight[t] for t in found) + sum(weight[t] for t in exact)
+    return {"priority": priority, "matched": len(found), "exact": len(exact), "total": total,
+            "score": round(100 * earned / (2 * sum(weight.values()))) if total and not sparse(total, description) else None,
             "missing": sorted(terms - found), "related": sorted(found - exact), "present": sorted(exact)}
 
 
 def _mentions_exact(text, terms):
     return {term for term in terms if re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", text, re.I)}
+
+
+def priorities(description, terms):
+    result = {}
+    section = "Core"
+    for line in description.splitlines():
+        if re.match(r"^\s*(preferred|desirable|nice to have)", line, re.I):
+            section = "Preferred"
+        elif re.match(r"^\s*(required|essential|basic qualifications|responsibilities)", line, re.I):
+            section = "Core"
+        for sentence in re.split(r"(?<=[.!?])\s+", line):
+            if _TRAINING.search(sentence):
+                continue
+            level = section
+            if re.search(r"\b(optional|preferred|desirable|bonus)\b", sentence, re.I):
+                level = "Preferred"
+            elif re.search(r"\b(must|required|essential|mandatory)\b", sentence, re.I):
+                level = "Required"
+            for term in _mentions(sentence, terms):
+                if term not in result or level == "Required" or result[term] == "Preferred":
+                    result[term] = level
+    return {t: result.get(t, "Core") for t in terms}
 
 
 def sparse(total, description):
@@ -115,13 +152,15 @@ def job_terms(description, saved):
     # Keep exposure and day-to-day work. Do not grade future training as prior skills.
     description = "\n".join(
         line for line in re.split(r"[\n;]|(?<=[.!?])\s+", description)
-        if not re.search(r"\b(?:you(?:'ll| will) (?:be trained|learn)|(?:full )?training will be provided)\b", line, re.I)
+        if not _TRAINING.search(line)
     )
     # Use the same canonical label for recognised aliases in both documents.
     found = _mentions(description, _TERMS)
     found |= _mentions(description, {s for s in saved if s and s not in _TERMS})
     if any(term.endswith(" Troubleshooting") for term in found):
         found.discard("Troubleshooting")
+    if "Technical Support" in found:
+        found.discard("IT Support")
     return found
 
 

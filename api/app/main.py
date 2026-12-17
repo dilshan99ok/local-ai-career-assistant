@@ -458,6 +458,10 @@ def create_app(
         request.app.state.tailoring.discard_draft(job_id)
         return Response(status_code=204)
 
+    @app.post("/api/jobs/{job_id}/draft/refine", response_model=TailoringDraft)
+    def refine_profile(job_id: int, request: Request):
+        return request.app.state.tailoring.rewrite(job_id)
+
     @app.put("/api/jobs/{job_id}/draft/experience", response_model=TailoringDraft)
     def answer_experience(job_id: int, payload: ExperienceAnswer, request: Request):
         return request.app.state.tailoring.answer(job_id, payload.term, payload.context)

@@ -7,7 +7,9 @@ import sqlite3
 import uuid
 from collections import Counter
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+import httpx
+from . import studio_rewrite
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -57,6 +59,7 @@ class SourceContext:
     source_filename: str | None
     terms: set[str]
     answers: dict[str, str]
+    ai_choice: str = ""
 
 
 FUNCTION_WORDS = {
@@ -269,6 +272,10 @@ class TailoringRepository:
         answers = dict(connection.execute("SELECT term, context FROM v2_experience WHERE profile_id=?", (profile_id,))) if "v2_experience" in tables else {}
         return SourceContext(
             terms=terms, answers=answers,
+            ai_choice=next((r[0] for r in connection.execute(
+                "SELECT s.criterion_id FROM v2_tailoring_suggestions s JOIN v2_tailoring_drafts d ON s.draft_id=d.id "
+                "WHERE d.job_id=? AND d.source_profile_id=? AND d.source_text_sha256=? AND s.criterion_id LIKE 'focus:ai:%' "
+                "ORDER BY s.created_at DESC LIMIT 1", (job_id, profile_id, _sha256(resume_text)))), "") if "v2_tailoring_suggestions" in tables else "",
             job_id=job_id,
             profile_id=profile_id,
             resume_text=resume_text,
@@ -423,17 +430,26 @@ class TailoringRepository:
                     continue
                 change = (focused_profile if name == "Profile" else profile_change)(original, context.terms, context.generation.job_description)
                 evidence = original
+                ai = False
+                if name == "Profile" and index == 0:
+                    choices = studio_rewrite.options(original, context.terms, context.generation.job_description, context.resume_text)
+                    if choices:
+                        selected = next((c for c in choices if "focus:ai:" + _sha256(c[2]) == context.ai_choice), None)
+                        ai = selected is not None
+                        goal, _, wording = selected or choices[0]
+                        change = (wording, goal)
                 if not change and name == "Profile" and index == 0 and source and len(original) >= 80:
                     setting, term, evidence = source
                     change = (original.rstrip(".") + f". {setting} includes {term}.", term)
                 if name == "Skills" and index in additions:
-                    change = (original.rstrip(".; ") + "; " + "; ".join(additions[index]) + ".", "Confirmed skills")
+                    change = (original.rstrip(".; ") + ". " + " ".join(additions[index]), "Confirmed skills")
                 if not change:
                     continue
                 proposed, term = change
-                key = "focus:" + _sha256(proposed)
+                key = ("focus:ai:" if ai else "focus:") + _sha256(proposed)
                 targeted.append(self._proposal_row(
-                    context, key, name, index, original, proposed, f"Highlight {term}",
+                    context, key, name, index, original, proposed, f"AI focus: {term}" if ai else f"Highlight {term}",
+                    "Review the career objective. Your experience stays unchanged." if name == "Profile" and original != proposed and "Seeking a role in " in proposed else
                     "Keep the context you confirmed for each skill." if term == "Confirmed skills" else
                     "Bring one existing skill into your profile and retain its source context." if evidence != original else
                     "Lead with a relevant sentence or clarify an existing abbreviation without changing your experience.",
@@ -681,6 +697,8 @@ class TailoringRepository:
         )
         suggestions: list[TailoringSuggestion] = []
         for row in rows:
+            if row["review_required"] and str(row["criterion_id"]).startswith("focus:") and row["id"] not in proposal_order:
+                continue
             current_text = row["edited_text"] or row["proposed_text"]
             if row["support_state"] == "supported" and context.source_file:
                 inspection = inspect_target(context.source_file, row["original_text"], current_text)
@@ -731,7 +749,8 @@ class TailoringRepository:
         for edit in accepted:
             current = current.replace(edit.original_text, edit.current_text, 1)
         return TailoringDraft(
-            optimisation={"before": alignment(context.terms, context.resume_text, context.generation.job_description),
+            optimisation={"ai_available": studio_rewrite.configured(),
+                          "training": studio_rewrite.training(context.generation.job_description, context.terms), "before": alignment(context.terms, context.resume_text, context.generation.job_description),
                           "after": alignment(context.terms, current, context.generation.job_description),
                           "answers": {t: v for t, v in context.answers.items() if t in context.terms}},
             id=int(draft["id"]), job_id=context.job_id, source_profile_id=context.profile_id,
@@ -809,6 +828,28 @@ class TailoringRepository:
             )
             connection.commit()
             return self._load_current(connection, context)
+
+    def rewrite(self, job_id: int) -> TailoringDraft:
+        with closing(self._connect()) as db:
+            context = self._source_context(db, job_id)
+            draft = self._load_current(db, context)
+            if any(s.section_name == "Profile" and s.action_state != "pending" for s in draft.suggestions):
+                raise UnsafeEdit("Keep your reviewed profile or reopen the suggestion first.")
+            original = next((item["text"] for section in context.sections if section["name"] == "Profile"
+                             for item in section["items"][:1]), "")
+            description = context.generation.job_description
+            choices = studio_rewrite.options(original, context.terms, description, context.resume_text)
+            if not choices:
+                raise UnsafeEdit("No safe career objective to refine. Keep the current profile.")
+        try:
+            _, _, text = studio_rewrite.choose(choices, studio_rewrite.priorities(description, context.terms))
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+            raise UnsafeEdit("AI selection unavailable. Your local suggestions are still available.") from None
+        with closing(self._connect()) as db:
+            current = self._source_context(db, job_id)
+            if current != context or self._load_current(db, current) != draft:
+                raise UnsafeEdit("The draft changed. Reload before trying again.")
+            return self._load_current(db, replace(current, ai_choice="focus:ai:" + _sha256(text)))
 
     def answer(self, job_id: int, term: str, answer: str) -> TailoringDraft:
         with closing(self._connect()) as db, db:
@@ -924,7 +965,8 @@ def _skill_additions(items, missing, answers):
         for i, item in enumerate(items):
             heading = item["text"].split(":", 1)[0]
             if item["type"] != "Entry" and re.search(r"\b(?:" + anchor + r")\b", heading, re.I):
-                setting = "lab practice" if answers[term] == "lab" else "workplace experience"
-                additions.setdefault(i, []).append(f"{term} ({setting})")
+                skill = studio_rewrite.display(term)
+                phrase = f"Lab practice in {skill}." if answers[term] == "lab" else f"Workplace experience with {skill}."
+                additions.setdefault(i, []).append(phrase)
                 break
     return additions

@@ -114,6 +114,15 @@ function StudioView({ snapshot, initialDraft }: { snapshot: StudioSnapshot; init
   const previewSections = useMemo(() => showingSource || !draft ? snapshot.sections : draft.preview_sections, [showingSource, draft, snapshot.sections]);
   useEffect(() => () => exportController.current?.abort(), []);
 
+  async function refine() {
+    setBusy("refine"); setActionError(null);
+    try {
+      setDraft(await jsonRequest<TailoringDraft>(`/api/jobs/${snapshot.job.id}/draft/refine`, {method:"POST"}));
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Could not refine the profile.");
+    } finally { setBusy(null); }
+  }
+
   async function answer(term: string, context: string) {
     setBusy("answer"); setActionError(null);
     try {
@@ -166,7 +175,7 @@ function StudioView({ snapshot, initialDraft }: { snapshot: StudioSnapshot; init
     <main className="page-shell studio-shell dashboard-page">
       {snapshot.state === "stale" && snapshot.warnings.length > 0 && <aside className="warning-panel" role="status"><strong>{snapshot.state === "stale" ? "Review may be stale" : "Review the recommendation"}</strong><ul>{snapshot.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></aside>}
       <section className="workspace-heading"><h2>Tailor CV</h2><span>Source CV · {snapshot.recommended_cv.name}</span></section>
-      {draft?.optimisation ? <StudioMatch data={draft.optimisation} busy={!!busy} answer={answer} /> : <><section className="measure-grid" aria-label="Saved fit measures"><MeasureCard measure={snapshot.evidence_measure} tone="evidence" /><MeasureCard measure={snapshot.keyword_measure} tone="terms" /></section>
+      {draft?.optimisation ? <StudioMatch data={draft.optimisation} busy={!!busy} answer={answer} refine={refine} refining={busy === "refine"} /> : <><section className="measure-grid" aria-label="Saved fit measures"><MeasureCard measure={snapshot.evidence_measure} tone="evidence" /><MeasureCard measure={snapshot.keyword_measure} tone="terms" /></section>
       <KeywordOverview snapshot={snapshot} /></>}
       {!draft ? <section className="start-panel"><div>{actionError && <div role="alert" className="inline-error">{actionError}</div>}<p className="eyebrow">Protected working copy</p><h2>Start a job-specific draft</h2><p>The source CV remains unchanged. Only exact, verified passages can receive proposals.</p></div><button className="button button--primary" disabled={busy === "create"} onClick={startDraft}>{busy === "create" ? "Preparing…" : "Start tailoring"}</button></section> :
         <section className="workspace" aria-label="CV tailoring workspace"><div className="suggestions-pane"><div className="workspace-heading"><div><p className="eyebrow">Prioritized review</p><h2>Suggested changes</h2><p>{pending} pending · {accepted} accepted</p></div><button className="button button--danger" disabled={!!busy} onClick={removeDraft}>Discard draft</button></div>{actionError && <div className="inline-error" role="alert">{actionError}</div>}<div className="suggestion-list">{suggestions?.length ? suggestions.map((suggestion) => <SuggestionCard key={suggestion.id} suggestion={suggestion} busy={!!busy} onUpdate={(state, edited) => changeSuggestion(suggestion, state, edited)} />) : <div className="empty-state"><h3>No targeted edit yet</h3><p>Check the missing terms or keep your current wording.</p></div>}</div></div><div className="preview-pane"><div className="preview-toolbar"><div><p className="eyebrow">Simplified content preview</p><h2>{showingSource ? "Original source CV" : "Working copy"}</h2><p id="download-status">This preview does not reproduce the source DOCX typography or page layout.</p></div><div className="preview-actions"><button className="button" onClick={() => {setCompare(false); setShowingSource(value => !value);}}>{showingSource ? "Show working copy" : "Show source"}</button><button className="button" aria-pressed={compare} onClick={() => {setShowingSource(false);setCompare(!compare);}}>Compare</button><button className={`button button--primary button--download${busy === "download" ? " button--busy" : ""}`} aria-busy={busy === "download"} aria-describedby="download-status" title={draft.download_message} disabled={!draft.download_available || !!busy} onClick={downloadWorkingCopy}>{busy === "download" ? "Preparing DOCX…" : "Download tailored DOCX"}</button></div></div><p className={`download-message ${draft.download_available ? "download-message--ready" : ""}`}>{draft.download_message}</p>{saved && <p role="status">Saved with this job. <a href={`/jobs/${snapshot.job.id}`}>View versions</a></p>}
