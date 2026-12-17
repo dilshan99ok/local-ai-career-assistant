@@ -54,7 +54,7 @@ it("shows cost per job and token counts and pauses requests at zero",async()=>{
   setup(response(data),response({...data,usage:{...usage,cents:0}}));
   expect(await screen.findByText("<$0.01 of $5.00")).toBeVisible();
   expect(screen.getByText("$5.00 available")).toBeVisible();
-  fireEvent.click(screen.getByText(/Profile refinement ·/));
+  fireEvent.click(screen.getByText(/CV optimisation ·/));
   expect(screen.getByText(/100 in/)).toBeVisible();
   fireEvent.click(screen.getByText("Tailoring cost per job"));
   expect(screen.getByText("Job #7")).toHaveAttribute("href","/jobs/7");

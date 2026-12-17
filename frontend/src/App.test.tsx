@@ -51,7 +51,7 @@ describe("job-specific tailoring studio", () => {
     const calls: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input:RequestInfo | URL) => {
       const url = String(input);
-      if (url.endsWith("/refine")) {
+      if (url.endsWith("/optimise")) {
         calls.push(url);
         return new Response(JSON.stringify({...data, suggestions:[]}));
       }
@@ -62,9 +62,9 @@ describe("job-specific tailoring studio", () => {
     expect(screen.getByText("Hardware")).toBeVisible();
     expect(screen.getByText("Missing · 0")).toBeVisible();
     expect(calls).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button",{name:"Refine profile with AI"}));
+    fireEvent.click(screen.getByRole("button",{name:"Optimise CV with AI"}));
     expect(await screen.findByText("No targeted edit yet")).toBeVisible();
-    expect(calls).toEqual(["/api/jobs/1/draft/refine"]);
+    expect(calls).toEqual(["/api/jobs/1/draft/optimise"]);
   });
 
   it("loads separate measures and terms, then accepts a supported proposal in the preview", async () => {

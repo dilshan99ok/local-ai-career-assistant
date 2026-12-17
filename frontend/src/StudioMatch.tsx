@@ -24,15 +24,15 @@ export function StudioMatch({data: {before, after, answers, training, ai_availab
       Repetition adds nothing. This measures wording, not experience or hiring chances.
     </details>
     {!ai_available && <section>
-      <button className="button" disabled>Refine profile with AI</button>
+      <button className="button" disabled>Optimise CV with AI</button>
       <p>Save your key and model in <a href="/ai-settings">AI settings</a> to enable refinement.</p>
     </section>}
     {ai_available && <section>
       {reserve_usd != null && <p>Estimated budget hold · USD {money(reserve_usd)}</p>}
       <button className="button button--primary" disabled={busy} onClick={refine}>
-        {refining ? "Choosing focus…" : "Refine profile with AI"}
+        {refining ? "Optimising…" : "Optimise CV with AI"}
       </button>
-      <p>Sends role and skill tags to OpenAI to choose a career objective. Review before accepting.</p>
+      <p>Sends filtered CV and job excerpts and confirmations to OpenAI. Reopen reviewed passages to include them.</p>
     </section>}
     {[["Exact wording", after.present], ["Equivalent", after.related], ["Missing", after.missing]].map(([label, terms]) =>
       <section key={String(label)}><h3>{label} · {terms.length}</h3>

@@ -1,5 +1,7 @@
 # Stage 1b requirements-analysis handoff
 
+The Studio uses POST /api/jobs/{id}/draft/optimise with the saved profile model and usage budget. Earlier tag-only privacy notes apply to the legacy refine route. The new explicit action sends filtered CV and job excerpts. Validate with synthetic fixtures and mocked provider responses.
+
 ## Direction change
 
 Further work must be corpus-driven and role-independent. No company name, job title or fixture phrase may be added to parser code or prompts. A parser change needs a one-sentence general justification and must be checked across at least three different layouts. The ASSA ABLOY and Data3 fixtures are evaluation inputs, not target counts.

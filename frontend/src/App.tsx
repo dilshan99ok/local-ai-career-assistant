@@ -78,7 +78,7 @@ function SuggestionCard({ suggestion, busy, onUpdate }: { suggestion: TailoringS
     <details className="evidence-details"><summary>Why this suggestion</summary><p>{suggestion.reason}</p><dl><div><dt>Source evidence</dt><dd>{suggestion.evidence_text}</dd></div><div><dt>Location</dt><dd>{suggestion.evidence_location}</dd></div></dl><p className={`export-note export-note--${suggestion.export_state}`}>{suggestion.export_reason}</p></details>
     <div className="card-actions">
       {supported && suggestion.action_state !== "accepted" && !editing && <button className="button button--primary" disabled={busy} onClick={() => onUpdate("accepted", suggestion.current_text)}>Accept</button>}
-      {supported && !suggestion.criterion_id?.startsWith("focus:") && suggestion.action_state !== "rejected" && !editing && <button className="button" disabled={busy} onClick={() => setEditing(true)}>Edit</button>}
+      {supported && (!suggestion.criterion_id?.startsWith("focus:") || suggestion.criterion_id.startsWith("focus:optimise:")) && suggestion.action_state !== "rejected" && !editing && <button className="button" disabled={busy} onClick={() => setEditing(true)}>Edit</button>}
       {editing && <><button className="button button--primary" disabled={busy} onClick={async () => { await onUpdate("pending", text); setEditing(false); }}>Save edit</button><button className="button button--quiet" disabled={busy} onClick={() => { setText(suggestion.current_text); setEditing(false); }}>Cancel</button></>}
       {suggestion.action_state !== "rejected" && !editing && <button className="button button--quiet" disabled={busy} onClick={() => onUpdate("rejected")}>Reject</button>}
       {suggestion.action_state !== "pending" && !editing && <button className="button" disabled={busy} onClick={() => onUpdate("pending", suggestion.current_text)}>Reopen</button>}
@@ -118,9 +118,9 @@ function StudioView({ snapshot, initialDraft }: { snapshot: StudioSnapshot; init
   async function refine() {
     setBusy("refine"); setActionError(null);
     try {
-      setDraft(await jsonRequest<TailoringDraft>(`/api/jobs/${snapshot.job.id}/draft/refine`, {method:"POST"}));
+      setDraft(await jsonRequest<TailoringDraft>(`/api/jobs/${snapshot.job.id}/draft/optimise`, {method:"POST"}));
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : "Could not refine the profile.");
+      setActionError(error instanceof Error ? error.message : "Could not optimise the CV.");
     } finally { setBusy(null); }
   }
 

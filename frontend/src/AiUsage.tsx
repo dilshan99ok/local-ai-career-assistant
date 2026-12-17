@@ -1,6 +1,6 @@
 type Row = {task:string; model:string; job:number|null; input:number; output:number; calls:number; held:number; cost:number};
 export type Usage = {month:string; cents:number; rates:Record<string,number[]>; rows:Row[]};
-const names: Record<string,string> = {profile:"Profile refinement",analysis:"Job requirements",field:"Field detection",test:"Connection tests"};
+const names: Record<string,string> = {profile:"CV optimisation",analysis:"Job requirements",field:"Field detection",test:"Connection tests"};
 export const money = (value:number) => value > 0 && value < 0.01 ? "<$0.01" : "$" + value.toFixed(2);
 export function estimate(data:Usage|undefined, model:string, input:number, output:number) {
   const rates = data?.rates[model];

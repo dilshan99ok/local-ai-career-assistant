@@ -473,6 +473,10 @@ def create_app(
         request.app.state.tailoring.discard_draft(job_id)
         return Response(status_code=204)
 
+    @app.post("/api/jobs/{job_id}/draft/optimise", response_model=TailoringDraft)
+    def optimise_cv(job_id: int, request: Request):
+        return request.app.state.tailoring.optimise_cv(job_id)
+
     @app.post("/api/jobs/{job_id}/draft/refine", response_model=TailoringDraft)
     def refine_profile(job_id: int, request: Request):
         return request.app.state.tailoring.rewrite(job_id)

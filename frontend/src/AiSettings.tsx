@@ -71,12 +71,12 @@ export function AiSettings() {
         </label>
         <small>{config.source === "Environment" ? "Using an environment key. Saving creates a protected copy." :
           config.has_key ? "Key saved for this Windows account." : "Windows encrypts your key for this account when you save."}</small>
-        <label>Profile refinement<select className="form-control" value={model} onChange={e=>{reset();setModel(e.target.value);}}>
+        <label>CV optimisation<select className="form-control" value={model} onChange={e=>{reset();setModel(e.target.value);}}>
           {!config.models[model] && <option value={model}>Choose a supported model</option>}
           {Object.entries(config.models).map(([id,name])=><option value={id} key={id}>{name}</option>)}
         </select></label>
         {config.usage && <>
-          <small>Example cost per refinement · {estimate(config.usage,model,1000,100)} for 1,000 input and 100 output tokens.</small>
+          <small>Example cost per optimisation · {estimate(config.usage,model,1000,100)} for 1,000 input and 100 output tokens.</small>
           {(["analysis","field"] as const).map(task=><div key={task}>
             <label>{task==="analysis"?"Job requirements":"Field detection"}
               <select className="form-control" value={routes[task]} onChange={e=>{reset();setProbe("profile");setRoutes({...routes,[task]:e.target.value});}}>
@@ -88,7 +88,7 @@ export function AiSettings() {
               {routes[task] && (task==="analysis"?" Example (2,000 in / 1,000 out) · ":" Example (600 in / 100 out) · ")+estimate(config.usage,routes[task],task==="analysis"?2000:600,task==="analysis"?1000:100)}</small>
           </div>)}
           <label>Test connection for<select className="form-control" value={probe} onChange={e=>{reset();setProbe(e.target.value);}}>
-            <option value="profile">Profile refinement</option>
+            <option value="profile">CV optimisation</option>
             {routes.analysis && <option value="analysis">Job requirements</option>}
             {routes.field && <option value="field">Field detection</option>}
           </select></label>
@@ -110,7 +110,7 @@ export function AiSettings() {
     </section>
     {config?.usage && <AiUsage data={config.usage} limit={limit} setLimit={setLimit} busy={!!busy} run={run}/>}
     <aside><h2>What leaves this device?</h2>
-      <p>When you choose <strong>Refine profile with AI</strong>, the studio sends role and skill tags and their priority to OpenAI. Your CV text stays local.</p>
+      <p>When you choose <strong>Optimise CV with AI</strong>, the studio sends filtered profile, skills, experience and job excerpts and confirmed skills to OpenAI. Filtering may miss identifying details.</p>
       <p>Review every suggestion before applying it. You can keep using local suggestions without a key.</p>
       <p>Keyword matching, CV ranking, confirmed skills and DOCX export run locally at no API cost.</p>
     </aside>

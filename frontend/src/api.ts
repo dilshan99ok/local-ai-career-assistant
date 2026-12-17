@@ -39,7 +39,7 @@ async function fetchWithTimeout(url: string, init?: RequestInit): Promise<Respon
   const forwardAbort = () => controller.abort(externalSignal?.reason);
   if (externalSignal?.aborted) forwardAbort();
   else externalSignal?.addEventListener("abort", forwardAbort, { once: true });
-  const analysisRequest = init?.method === "POST" && /\/(analysis|confirm)$/.test(url);
+  const analysisRequest = init?.method === "POST" && /\/(analysis|confirm|optimise)$/.test(url);
   const timeout = globalThis.setTimeout(() => controller.abort("timeout"), analysisRequest ? 60_000 : API_REQUEST_TIMEOUT_MS);
   try {
     return await fetch(url, { ...init, signal: controller.signal });

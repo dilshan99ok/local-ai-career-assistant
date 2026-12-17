@@ -129,6 +129,40 @@ class StudioFlow(unittest.TestCase):
         self.assertEqual(self.client.get("/api/jobs/1/draft/download").status_code, 200)
         self.assertEqual(post.call_count, 2)
 
+    @patch.dict(os.environ, OPENAI_API_KEY="dummy", AIJA_V2_STUDIO_MODEL="gpt-6.2-sol")
+    @patch("app.ai_usage.httpx.post")
+    def test_optimise_filters_and_exports_only_approved_edits(self, post):
+        import json
+        self.start("Experience", "Provided support for DNS in a lab.")
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE jobs SET raw_description='DNS required. Contact test@example.invalid for DNS.' WHERE id=1")
+        def send(text):
+            post.return_value.json.return_value = {"status":"completed","output":[{"content":[
+                {"type":"output_text","text":json.dumps({"edits":[{"id":0,"text":text}]})}]}]}
+            return self.client.post("/api/jobs/1/draft/optimise")
+        self.assertTrue(400 <= send("Led DNS projects for 10 years.").status_code < 500)
+        result = send("Supported DNS in a lab.")
+        self.assertEqual(result.status_code, 200)
+        self.assertNotIn("@",post.call_args.kwargs["json"]["input"])
+        self.assertFalse(result.json()["download_available"])
+        row = self.client.get("/api/jobs/1/draft").json()["suggestions"][0]
+        self.assertEqual(row["job_target"],"AI · Experience")
+        unsafe = self.client.patch("/api/jobs/1/draft/suggestions/"+row["id"],
+                                   json={"action_state":"accepted","edited_text":"Supported DNS at work."})
+        self.assertTrue(400 <= unsafe.status_code < 500)
+        self.assertTrue(self.accept(row)["download_available"])
+        self.assertEqual(self.client.get("/api/jobs/1/draft/download").status_code,200)
+        self.assertEqual(post.call_count,2)
+
+    def test_optimise_preserves_scope_and_blocks_contact_lines(self):
+        from app.optimise import valid, clean
+        for value in ["DNS test@example.invalid","DNS 0412 345 678","DNS at Example Company"]:
+            self.assertFalse(clean(value))
+        target = ("Skills",0,"Systems: Linux.",["Lab practice in hardware."])
+        self.assertTrue(valid(None,target,"Systems: Linux, with lab practice in hardware."))
+        self.assertFalse(valid(None,target,"Systems: Linux, with workplace experience in hardware."))
+        self.assertFalse(valid(None,("Experience",0,"Assisted with DNS.",[]),"Managed DNS."))
+
     def test_trainee_core_terms(self):
         text = ("Maintain servers and network equipment. Exposure to IT hardware or technical support. "
                 "Coordinate with AWS teams. Visit https://example.aws. You will learn SQL and Azure.")

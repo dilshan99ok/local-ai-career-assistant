@@ -9,7 +9,7 @@ from collections import Counter
 from contextlib import closing
 from dataclasses import dataclass, replace
 import httpx
-from . import studio_rewrite, ai_usage
+from . import studio_rewrite, ai_usage, optimise
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -60,6 +60,7 @@ class SourceContext:
     terms: set[str]
     answers: dict[str, str]
     ai_choice: str = ""
+    optimised: tuple = ()
 
 
 FUNCTION_WORDS = {
@@ -273,6 +274,11 @@ class TailoringRepository:
         answers = dict(connection.execute("SELECT term, context FROM v2_experience WHERE profile_id=?", (profile_id,))) if "v2_experience" in tables else {}
         return SourceContext(
             terms=terms, answers=answers,
+            optimised=tuple(tuple(r) for r in connection.execute(
+                "SELECT s.section_name,s.item_index,s.proposed_text,s.criterion_id FROM v2_tailoring_suggestions s "
+                "JOIN v2_tailoring_drafts d ON s.draft_id=d.id WHERE d.job_id=? AND d.source_profile_id=? "
+                "AND d.source_text_sha256=? AND s.criterion_id LIKE 'focus:optimise:%' AND s.review_required=0 "
+                "ORDER BY s.created_at", (job_id,profile_id,_sha256(resume_text)))) if "v2_tailoring_suggestions" in tables else (),
             ai_choice=next((r[0] for r in connection.execute(
                 "SELECT s.criterion_id FROM v2_tailoring_suggestions s JOIN v2_tailoring_drafts d ON s.draft_id=d.id "
                 "WHERE d.job_id=? AND d.source_profile_id=? AND d.source_text_sha256=? AND s.criterion_id LIKE 'focus:ai:%' "
@@ -457,8 +463,19 @@ class TailoringRepository:
                     evidence, None, "supported"))
                 if evidence != original:
                     targeted[-1]["evidence_location"] = "Experience" if setting == "Work experience" else "Projects & Labs"
+        if context.optimised:
+            items = {r[:2]:r for r in self._optimisation_targets(context)}
+            for name,index,text,key in context.optimised:
+                target = items.get((name,index))
+                if not target or key != optimise.identity(context,text) or not optimise.valid(context,target,text):
+                    continue
+                for rows in (targeted,ready,optional):
+                    rows[:] = [r for r in rows if (r["section_name"],r["item_index"]) != (name,index)]
+                targeted.insert(0,self._proposal_row(context,key,name,index,target[2],text,
+                    "AI · "+name,"Check the emphasis and wording against the source and your confirmations.",
+                    target[2],None,"supported"))
         targeted.sort(key=lambda row: row["section_name"] != "Profile")
-        ready = (targeted + ready)[:MAX_SUGGESTIONS]
+        ready = (targeted + ready)[:MAX_SUGGESTIONS + len(context.optimised)]
         remaining = max(0, MAX_SUGGESTIONS - len(ready))
         return ready + optional[:min(MAX_OPTIONAL_QUESTIONS, remaining)]
 
@@ -750,7 +767,7 @@ class TailoringRepository:
         for edit in accepted:
             current = current.replace(edit.original_text, edit.current_text, 1)
         return TailoringDraft(
-            optimisation={"reserve_usd": studio_rewrite.estimate(context, self.studio_settings),
+            optimisation={"reserve_usd": self._estimate_ai(context),
                           "ai_available": all(self.studio_settings.active()) if self.studio_settings else studio_rewrite.configured(),
                           "training": studio_rewrite.training(context.generation.job_description, context.terms),
                           "before": alignment(context.terms, context.resume_text, context.generation.job_description, include_objectives=True),
@@ -786,7 +803,13 @@ class TailoringRepository:
             candidate = _normalized(edited_text) if edited_text is not None else None
             effective_text = candidate or suggestion["edited_text"] or suggestion["proposed_text"]
             focused = str(suggestion["criterion_id"]).startswith("focus:")
-            if focused and effective_text != suggestion["proposed_text"]:
+            optimised = str(suggestion["criterion_id"]).startswith("focus:optimise:")
+            if optimised:
+                target = next((r for r in self._optimisation_targets(context)
+                               if r[:2] == (suggestion["section_name"], suggestion["item_index"])), None)
+                if not target or not optimise.valid(context,target,effective_text):
+                    raise UnsafeEdit("Keep the source facts and the confirmed lab or workplace context.")
+            if focused and not optimised and effective_text != suggestion["proposed_text"]:
                 raise UnsafeEdit("Review the verified wording or skip this suggestion.")
             if action_state == "accepted":
                 generated = {row["id"]: row for row in self._proposal_rows(context)}.get(suggestion_id)
@@ -798,7 +821,7 @@ class TailoringRepository:
                     raise UnsafeEdit(
                         "This suggestion is not supported by a current, safely targeted CV passage."
                     )
-                if focused and effective_text != generated["proposed_text"]:
+                if focused and not optimised and effective_text != generated["proposed_text"]:
                     raise UnsafeEdit("This proposal changed. Reload the draft.")
                 if not focused and not _meaningful_change(suggestion["original_text"], effective_text):
                     raise UnsafeEdit("Cosmetic, punctuation-only, and rearrangement-only edits cannot be accepted.")
@@ -831,6 +854,42 @@ class TailoringRepository:
             )
             connection.commit()
             return self._load_current(connection, context)
+
+    def _optimisation_targets(self, ctx):
+        skills = next((s["items"] for s in ctx.sections if s["name"] == "Skills"), [])
+        additions = _skill_additions(skills, alignment(ctx.terms,ctx.resume_text)["missing"], ctx.answers)
+        return optimise.targets(ctx, additions)
+
+    def _estimate_ai(self, ctx):
+        model = self.studio_settings.active()[1] if self.studio_settings else None
+        if model in ai_usage.RATES:
+            return ai_usage.reservation(optimise.body(ctx,self._optimisation_targets(ctx),model))/ai_usage.UNITS
+
+    def optimise_cv(self, job_id):
+        with closing(self._connect()) as db:
+            ctx = self._source_context(db,job_id)
+            draft = self._load_current(db,ctx)
+        locked = {(s.section_name,s.item_index) for s in draft.suggestions
+                  if s.action_state != "pending" or (s.current_text != s.proposed_text and not
+                      (s.criterion_id or "").startswith("focus:"))}
+        items = [r for r in self._optimisation_targets(ctx) if r[:2] not in locked]
+        if not items:
+            raise UnsafeEdit("No eligible passages. Reopen a reviewed suggestion to include it.")
+        try:
+            changes = optimise.generate(ctx,items,self.studio_settings)
+        except ai_usage.BudgetError as error:
+            raise UnsafeEdit(str(error)) from None
+        except (ValueError,TypeError,KeyError,AttributeError,httpx.HTTPError):
+            raise UnsafeEdit("AI optimisation unavailable. Your draft is unchanged.") from None
+        if not changes:
+            raise UnsafeEdit("No supported improvements found. Your draft is unchanged.")
+        with closing(self._connect()) as db:
+            current = self._source_context(db,job_id)
+            if current != ctx or self._load_current(db,current) != draft:
+                raise UnsafeEdit("Draft changed. Reload before trying again.")
+            rows = [r for r in ctx.optimised if r[:2] not in changes]
+            rows.extend((name,index,text,optimise.identity(ctx,text)) for (name,index),text in changes.items())
+            return self._load_current(db,replace(current,optimised=tuple(rows)))
 
     def rewrite(self, job_id: int) -> TailoringDraft:
         with closing(self._connect()) as db:
