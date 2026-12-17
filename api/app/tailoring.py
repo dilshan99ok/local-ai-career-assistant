@@ -472,7 +472,8 @@ class TailoringRepository:
                 for rows in (targeted,ready,optional):
                     rows[:] = [r for r in rows if (r["section_name"],r["item_index"]) != (name,index)]
                 targeted.insert(0,self._proposal_row(context,key,name,index,target[2],text,
-                    "AI · "+name,"Check the emphasis and wording against the source and your confirmations.",
+                    "Integrate confirmed skills" if target[3] else "AI · "+name,
+                    "Built locally from your confirmed settings." if target[3] else "Check the emphasis and wording against the source.",
                     target[2],None,"supported"))
         targeted.sort(key=lambda row: row["section_name"] != "Profile")
         ready = (targeted + ready)[:MAX_SUGGESTIONS + len(context.optimised)]
@@ -877,12 +878,12 @@ class TailoringRepository:
             raise UnsafeEdit("No eligible passages. Reopen a reviewed suggestion to include it.")
         try:
             changes = optimise.generate(ctx,items,self.studio_settings)
-        except ai_usage.BudgetError as error:
+        except (ai_usage.BudgetError, optimise.NoChanges) as error:
             raise UnsafeEdit(str(error)) from None
         except (ValueError,TypeError,KeyError,AttributeError,httpx.HTTPError):
             raise UnsafeEdit("AI optimisation unavailable. Your draft is unchanged.") from None
         if not changes:
-            raise UnsafeEdit("No supported improvements found. Your draft is unchanged.")
+            raise UnsafeEdit("The proposed edits could not be verified against your CV. Your draft is unchanged.")
         with closing(self._connect()) as db:
             current = self._source_context(db,job_id)
             if current != ctx or self._load_current(db,current) != draft:
@@ -921,7 +922,7 @@ class TailoringRepository:
             draft = self._load_current(db, context)
             if term not in draft.optimisation["before"]["missing"]:
                 raise UnsafeEdit("Choose a missing job term.")
-            if any(s.action_state == "accepted" and s.job_target == "Highlight Confirmed skills"
+            if any(s.action_state == "accepted" and s.job_target in {"Highlight Confirmed skills", "Integrate confirmed skills"}
                    for s in draft.suggestions):
                 raise UnsafeEdit("Reopen your confirmed skills edit before changing answers.")
             if answer == "forget":

@@ -23,8 +23,8 @@ Lead with relevant standalone sentences. Within sentences you may replace 'in or
 For Profile you may replace an existing closing objective by 'Seeking a role in <goal>.' or
 'Seeking a role in <goal> to develop my <skill> skills.' or 'Seeking to build practical skills in
 <goal> and <goal>.' using supplied goals and existing skills.
-For Skills keep the source wording and integrate supplied confirmations at the end before the full stop
-as ', with workplace experience in X and lab practice in Y'. Use only the supplied groups, in order.
+For Skills with confirmations use the supplied integrated wording verbatim.
+For Profile return just the new closing objective if the other sentences need no changes.
 Do not change employers, dates, titles, scope, or add outcomes. Skip passages without a useful edit."""
 SCHEMA = {"type":"object", "additionalProperties":False, "required":["edits"],
           "properties":{"edits":{"type":"array","items":{"type":"object","additionalProperties":False,
@@ -73,7 +73,32 @@ def goals(ctx):
 
 
 def suffix(groups):
-    return " and ".join(g[0].lower()+g[1:].rstrip(".").replace("experience with ", "experience in ") for g in groups)
+    phrases = []
+    for group in groups:
+        phrase = group[0].lower()+group[1:].rstrip(".").replace("experience with ", "experience in ")
+        head, sep, last = phrase.rpartition(", ")
+        phrases.append(head+" and "+last if sep else phrase)
+    return " and ".join(sorted(phrases, key=lambda p: not p.startswith("workplace")))
+
+
+def integrated(original, groups):
+    return original.rstrip(".; ")+", with "+suffix(groups)+"."
+
+
+def checked_edit(ctx, target, text):
+    if valid(ctx,target,text):
+        return text
+    name, _, original, groups = target
+    if not isinstance(text,str):
+        return None
+    # Retain only a verified objective, never unverified changes to experience.
+    if name == "Profile" and GOAL.search(original) and (goal := GOAL.search(text.strip())):
+        candidate = GOAL.sub(lambda _: goal.group(), original)
+        if valid(ctx,target,candidate):
+            return candidate
+    if name == "Skills" and groups:
+        # Reconstruct from local confirmations. Never copy model-supplied claims.
+        return integrated(original,groups)
 
 
 def canonical(text):
@@ -90,8 +115,10 @@ def valid(ctx, target, proposed):
     if original.casefold().rstrip(".") == proposed.casefold().rstrip("."):
         return False
     if groups:
-        ending = ", with "+suffix(groups)+"."
-        if not proposed.casefold().endswith(ending.casefold()):
+        legacy = " and ".join(g[0].lower()+g[1:].rstrip(".").replace("experience with ", "experience in ") for g in groups)
+        ending = next((s for s in (", with "+suffix(groups)+".", ", with "+legacy+".")
+                       if proposed.casefold().endswith(s.casefold())), None)
+        if not ending:
             return False
         proposed = proposed[:-len(ending)]
     if name == "Profile" and GOAL.search(original):
@@ -122,10 +149,15 @@ def body(ctx, items, model):
     lines = [s.strip() for s in re.split(r"\n|(?<=[.!?])\s+",jd)
              if clean(s) and _mentions(s,terms)][:8]
     data = dict(requirements=lines, priorities=priorities(jd,terms), goals=goals(ctx),
-                passages=[dict(id=i,section=n,text=t,confirmed=suffix(g)) for i,(n,_,t,g) in enumerate(items)])
+                passages=[dict(id=i,section=n,text=t,integrated=integrated(t,g) if g else None)
+                          for i,(n,_,t,g) in enumerate(items)])
     return dict(model=model,store=False,service_tier="default",max_output_tokens=2500,
                 instructions=POLICY,input=json.dumps(data),
                 text={"format":dict(type="json_schema",name="cv_edits",strict=True,schema=SCHEMA)})
+
+
+class NoChanges(ValueError):
+    pass
 
 
 def generate(ctx, items, settings):
@@ -140,11 +172,17 @@ def generate(ctx, items, settings):
         raise ValueError
     [raw] = [p["text"] for i in data["output"] for p in i.get("content",[]) if p.get("type")=="output_text"]
     result = {}
-    for edit in json.loads(raw)["edits"]:
+    edits = json.loads(raw)["edits"]
+    for edit in edits:
         i = edit["id"]
-        if type(i) is int and 0 <= i < len(items) and valid(ctx,items[i],edit["text"]):
+        if type(i) is int and 0 <= i < len(items) and (text := checked_edit(ctx,items[i],edit["text"])):
             name,index,_,_ = items[i]
-            result[name,index] = edit["text"]
+            result[name,index] = text
+    for name,index,original,groups in items:
+        if name == "Skills" and groups:
+            result.setdefault((name,index),integrated(original,groups))
+    if not result and not edits:
+        raise NoChanges("The model suggested no changes. Your current suggestions are still available.")
     return dict(list(result.items())[:6])
 
 

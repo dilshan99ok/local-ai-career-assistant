@@ -154,6 +154,32 @@ class StudioFlow(unittest.TestCase):
         self.assertEqual(self.client.get("/api/jobs/1/draft/download").status_code,200)
         self.assertEqual(post.call_count,2)
 
+    def test_optimise_salvages_only_verified_goal_and_confirmed_skills(self):
+        from app.optimise import checked_edit
+        from types import SimpleNamespace
+        ctx = SimpleNamespace(terms={"Networking"},resume_text="I study networking.")
+        target = ("Profile",0,"I study networking. Seeking a role in support.",[])
+        self.assertEqual(checked_edit(ctx,target,"Led 40 engineers. Seeking a role in networking."),
+                         "I study networking. Seeking a role in networking.")
+        target = ("Skills",0,"Systems: Linux.",["Lab practice in hardware, servers.","Workplace experience with IT infrastructure."])
+        self.assertEqual(checked_edit(ctx,target,"Managed 500 servers."),
+                         "Systems: Linux, with workplace experience in IT infrastructure and lab practice in hardware and servers.")
+
+    @patch.dict(os.environ, OPENAI_API_KEY="dummy", AIJA_V2_STUDIO_MODEL="gpt-6.2-sol")
+    @patch("app.ai_usage.httpx.post")
+    def test_empty_ai_result_still_integrates_local_confirmations(self, post):
+        self.start("Skills","Networking: TCP/IP.")
+        self.client.put("/api/jobs/1/draft/experience",json={"term":"DNS","context":"lab"})
+        post.return_value.json.return_value = {"status":"completed","output":[{"content":[
+            {"type":"output_text","text":'{"edits":[]}'}]}]}
+        result = self.client.post("/api/jobs/1/draft/optimise")
+        self.assertEqual(result.status_code,200)
+        row = result.json()["suggestions"][0]
+        self.assertEqual(row["job_target"],"Integrate confirmed skills")
+        self.assertEqual(row["current_text"],"Networking: TCP/IP, with lab practice in DNS.")
+        self.assertTrue(self.accept(row)["download_available"])
+        post.assert_called_once()
+
     def test_optimise_preserves_scope_and_blocks_contact_lines(self):
         from app.optimise import valid, clean
         for value in ["DNS test@example.invalid","DNS 0412 345 678","DNS at Example Company"]:

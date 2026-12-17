@@ -1,5 +1,7 @@
 # Current state
 
+Optimisation preserves the original profile body when only the proposed objective passes validation. Skills integration is reconstructed locally from scoped confirmations, even when the model returns an empty list.
+
 Optimise CV with AI is an explicit, metered action. It sends filtered job excerpts, selected Profile, Skills and Experience passages and scoped confirmations to OpenAI. Filtering uses heuristics and can miss identifiers. The model may rearrange standalone sentences, make bounded paraphrases, integrate confirmed skills and retarget a closing career objective. Unsupported rewrites are dropped. Suggestions remain pending until approved. Reviewed targets are excluded until reopened.
 
 Studio keyword alignment includes objective wording. Evidence checks still exclude career goals. Confirmed infrastructure skills can share a Systems line with separate lab and workplace context. Connection tests prompt users to save unsaved settings. Verified 279 API tests, 223 frontend tests and production build.
