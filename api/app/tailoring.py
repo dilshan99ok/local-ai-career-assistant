@@ -150,7 +150,8 @@ def _evidence_text(value: object) -> str:
 class TailoringRepository:
     """Persist v2-only drafts while treating copied v1 source rows as immutable."""
 
-    def __init__(self, database_path: Path):
+    def __init__(self, database_path: Path, studio_settings=None):
+        self.studio_settings = studio_settings
         self.database_path = database_path.expanduser().resolve(strict=True)
 
     def _connect(self) -> sqlite3.Connection:
@@ -749,7 +750,7 @@ class TailoringRepository:
         for edit in accepted:
             current = current.replace(edit.original_text, edit.current_text, 1)
         return TailoringDraft(
-            optimisation={"ai_available": studio_rewrite.configured(),
+            optimisation={"ai_available": all(self.studio_settings.active()) if self.studio_settings else studio_rewrite.configured(),
                           "training": studio_rewrite.training(context.generation.job_description, context.terms), "before": alignment(context.terms, context.resume_text, context.generation.job_description),
                           "after": alignment(context.terms, current, context.generation.job_description),
                           "answers": {t: v for t, v in context.answers.items() if t in context.terms}},
@@ -842,7 +843,7 @@ class TailoringRepository:
             if not choices:
                 raise UnsafeEdit("No safe career objective to refine. Keep the current profile.")
         try:
-            _, _, text = studio_rewrite.choose(choices, studio_rewrite.priorities(description, context.terms))
+            _, _, text = studio_rewrite.choose(choices, studio_rewrite.priorities(description, context.terms), self.studio_settings)
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
             raise UnsafeEdit("AI selection unavailable. Your local suggestions are still available.") from None
         with closing(self._connect()) as db:

@@ -68,7 +68,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <span className="brand-mark" aria-hidden="true"><FlightMark /></span>
         <span><strong>AI Job Assistant</strong></span>
       </button>
-      <nav aria-label="Primary navigation">{[["Overview", "/overview"], ["Jobs", "/jobs"], ["Applications", "/applications"], ["CV Library", "/cv-library"]].map(([label, path]) => {
+      <nav aria-label="Primary navigation">{[["Overview", "/overview"], ["Jobs", "/jobs"], ["Applications", "/applications"], ["CV Library", "/cv-library"], ["AI settings", "/ai-settings"]].map(([label, path]) => {
         const current = window.location.pathname === "/" ? (window.location.search.includes("job=") ? "/jobs" : "/overview") : window.location.pathname;
         return <a key={path} className="nav-link" href={path} aria-current={current === path || current.startsWith(path + "/") ? "page" : undefined}><Icon name={label}/>{label}</a>;
       })}</nav>

@@ -64,6 +64,9 @@ class CategoryUpdate(BaseModel):
 logger = logging.getLogger(__name__)
 
 
+from .ai_settings import StudioSettings, router as settings_router
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -77,7 +80,9 @@ def create_app(
         logger.info("v2 schema version=%s", MIGRATION_VERSION)
         app.state.settings = active_settings
         app.state.repository = V1SnapshotRepository(active_settings.database_path)
-        app.state.tailoring = TailoringRepository(active_settings.database_path)
+        settings_dir = active_settings.database_path.parent if settings else Path(os.environ["LOCALAPPDATA"]) / "AI Job Assistant v2" if os.getenv("LOCALAPPDATA") else active_settings.database_path.parent
+        app.state.studio_settings = StudioSettings(settings_dir / "studio.dpapi")
+        app.state.tailoring = TailoringRepository(active_settings.database_path, app.state.studio_settings)
         app.state.job_intakes = JobIntakeRepository(
             active_settings.database_path, intake_fetcher
         )
@@ -92,6 +97,8 @@ def create_app(
         version="0.1.0",
         lifespan=lifespan,
     )
+    app.include_router(settings_router)
+
     @app.exception_handler(CategoryError)
     async def category_error(_request: Request, error: CategoryError):
         return JSONResponse(status_code=error.status, content={'message': str(error)})

@@ -529,3 +529,8 @@ Local suggestions can redirect a recognised closing career objective. Draft keyw
 Optional POST /api/jobs/{id}/draft/refine uses OPENAI_API_KEY and AIJA_V2_STUDIO_MODEL (fallback AIJA_V2_CHECKLIST_MODEL). Only an explicit click sends predefined role and skill tags, including CV-derived matches, and importance levels to OpenAI. The model selects an allowed objective by ID. Local code constructs the wording and approval is still required. Only supported English objective patterns are eligible. Reopen reviewed profile edits before refining.
 
 Synthetic verification passed 268 API and 218 frontend tests and production build. Provider mocked. Checked 390, 1280 and 1600 px. No live restart.
+
+### Studio AI settings
+Open /ai-settings on the local V2 server (port 8765). Test connection submits a fixed structured-output sample to OpenAI with the selected model and may incur an API charge. Save separately. The studio reads the encrypted Windows user record from LocalAppData under AI Job Assistant v2/studio.dpapi. A blank key keeps the current credential. Removing the record restores environment fallback. No change to job analysis or detection configuration. The API never returns saved key material. Protect the Windows account and use a trusted local browser. Other processes under that account can decrypt the record.
+
+Verified with synthetic credentials and mocked provider calls. API 273 passed, frontend 221 passed, production build passed. Browser checks at 390, 1280 and 1600 px.

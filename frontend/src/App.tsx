@@ -4,6 +4,7 @@ import { AppShell, useUnsavedChanges, JobHeader, ApplicationsPage, OverviewPage,
 import type { CvSection, Measure, StudioSnapshot, TailoringDraft, TailoringSuggestion } from "./types";
 import "./styles.css";
 import "./studio.css";
+import { AiSettings } from "./AiSettings";
 import { StudioMatch } from "./StudioMatch";
 import { jsonRequest } from "./api";
 
@@ -253,6 +254,7 @@ export default function App() {
   if (route === "/" || route === "/overview") page = <OverviewPage />;
   else if (route === "/jobs") page = <JobsPage />;
   else if (route === "/applications") page = <ApplicationsPage />;
+  else if (route === "/ai-settings") page = <AiSettings />;
   else if (route === "/cv-library") page = <CvLibraryPage />;
   else if (cvDetailMatch) page = <CvDetailPage cvId={Number(cvDetailMatch[1])} />;
   else if (route === "/jobs/new") page = <JobsPage />;

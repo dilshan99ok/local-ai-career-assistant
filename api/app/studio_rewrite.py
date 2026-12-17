@@ -55,13 +55,14 @@ def options(original, terms, description, resume):
     return choices[:12]
 
 
-def choose(choices, levels):
-    if not configured():
+def choose(choices, levels, settings=None):
+    key, selected = settings.active() if settings else (os.getenv("OPENAI_API_KEY"), model())
+    if not key or not selected:
         raise ValueError
     payload = [{"id": i, "goal": goal, "skill": skill, "importance": levels.get(skill)}
                for i, (goal, skill, _) in enumerate(choices)]
-    response = httpx.post(ENDPOINT, timeout=20, headers={"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"]},
-        json={"model": model(), "store": False,
+    response = httpx.post(ENDPOINT, timeout=20, headers={"Authorization": "Bearer " + key},
+        json={"model": selected, "store": False,
               "instructions": "Choose the most coherent career goal and relevant skill for this role. Prefer specific goals and complementary required skills. Return one allowed integer ID.",
               "input": json.dumps({"role_terms": {k:v for k,v in levels.items() if k in _TERMS}, "options": payload}),
               "text": {"format": {"type":"json_schema", "name":"focus", "strict":True,
