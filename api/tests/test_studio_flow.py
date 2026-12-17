@@ -189,6 +189,70 @@ class StudioFlow(unittest.TestCase):
         self.assertFalse(valid(None,target,"Systems: Linux, with workplace experience in hardware."))
         self.assertFalse(valid(None,("Experience",0,"Assisted with DNS.",[]),"Managed DNS."))
 
+    @patch.dict(os.environ, OPENAI_API_KEY="dummy", AIJA_V2_STUDIO_MODEL="gpt-6.2-sol")
+    @patch("app.ai_usage.httpx.post")
+    def test_independent_review_export_and_reload(self, post):
+        import json
+        from unittest.mock import Mock
+        def reply(data):
+            response = Mock(status_code=200)
+            response.json.return_value = {"status":"completed","output":[{"content":[
+                {"type":"output_text","text":json.dumps(data)}]}]}
+            return response
+        for section,source,rewrite in [
+            ("Profile","I support users and troubleshoot DNS issues.","DNS troubleshooting and user support are my focus."),
+            ("Experience","Resolved user tickets involving DNS.","Resolved DNS tickets for users."),
+            ("Skills","Systems: Linux and DNS.","DNS and Linux systems.")]:
+            with self.subTest(section=section):
+                self.start(section,source)
+                post.reset_mock()
+                post.side_effect = [reply({"edits":[{"id":0,"text":rewrite}]}),reply({"approved":[0]})]
+                result = self.client.post("/api/jobs/1/draft/optimise")
+                self.assertEqual(result.status_code,200)
+                self.assertNotIn("requirements",json.loads(post.call_args.kwargs["json"]["input"]))
+                row = self.client.get("/api/jobs/1/draft").json()["suggestions"][0]
+                self.assertTrue(row["current_text"]==rewrite)
+                self.assertTrue(self.accept(row)["download_available"])
+                self.assertEqual(self.client.get("/api/jobs/1/draft/download").status_code,200)
+                self.assertEqual(post.call_count,2)
+
+    @patch.dict(os.environ, OPENAI_API_KEY="dummy", AIJA_V2_STUDIO_MODEL="gpt-6.2-sol")
+    @patch("app.ai_usage.httpx.post")
+    def test_audit_rejection_keeps_draft(self,post):
+        from unittest.mock import Mock
+        before = self.start("Experience","Resolved DNS tickets.")
+        def reply(raw):
+            response = Mock(status_code=200)
+            response.json.return_value = {"status":"completed","output":[{"content":[
+                {"type":"output_text","text":raw}]}]}
+            return response
+        post.side_effect = [reply('{"edits":[{"id":0,"text":"Designed DNS architecture."}]}'),
+                            reply('{"approved":[]}')]
+        self.assertTrue(400 <= self.client.post("/api/jobs/1/draft/optimise").status_code < 500)
+        self.assertEqual(post.call_count,2)
+        self.assertTrue(before["suggestions"]==self.client.get("/api/jobs/1/draft").json()["suggestions"])
+
+    def test_audit_binding_and_scope(self):
+        from app.optimise import verified, reviewed_id, eligible
+        from types import SimpleNamespace
+        ctx = SimpleNamespace(generation=SimpleNamespace(job_description="DNS"))
+        target = ("Experience",0,"Assisted with DNS in a lab.",[])
+        text = "Assisted in a lab with DNS."
+        key = reviewed_id(ctx,target,text)
+        self.assertTrue(verified(ctx,target,text,key))
+        self.assertFalse(verified(ctx,target,text+" Added tooling.",key))
+        for claim in ["Managed DNS.","Assisted with DNS at work.","Assisted in a lab for 3 years."]:
+            self.assertFalse(eligible(target,claim))
+        ctx.generation.job_description = "Linux"
+        self.assertFalse(verified(ctx,target,text,key))
+
+    def test_audit_blocks_added_tools_and_swapped_confirmations(self):
+        from app.optimise import eligible
+        target = ("Skills",0,"Systems: Linux.",["Lab practice in hardware.","Workplace experience with DNS."])
+        self.assertTrue(eligible(target,"Linux systems, workplace experience in DNS and lab practice in hardware."))
+        self.assertFalse(eligible(target,"Linux systems, workplace experience in hardware and lab practice in DNS."))
+        self.assertFalse(eligible(target,"Linux and AWS systems, workplace experience in DNS and lab practice in hardware."))
+
     def test_trainee_core_terms(self):
         text = ("Maintain servers and network equipment. Exposure to IT hardware or technical support. "
                 "Coordinate with AWS teams. Visit https://example.aws. You will learn SQL and Azure.")

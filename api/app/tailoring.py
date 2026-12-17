@@ -467,13 +467,13 @@ class TailoringRepository:
             items = {r[:2]:r for r in self._optimisation_targets(context)}
             for name,index,text,key in context.optimised:
                 target = items.get((name,index))
-                if not target or key != optimise.identity(context,text) or not optimise.valid(context,target,text):
+                if not target or not optimise.verified(context,target,text,key):
                     continue
                 for rows in (targeted,ready,optional):
                     rows[:] = [r for r in rows if (r["section_name"],r["item_index"]) != (name,index)]
                 targeted.insert(0,self._proposal_row(context,key,name,index,target[2],text,
                     "Integrate confirmed skills" if target[3] else "AI · "+name,
-                    "Built locally from your confirmed settings." if target[3] else "Check the emphasis and wording against the source.",
+                    "Check the wording against the source and your confirmations.",
                     target[2],None,"supported"))
         targeted.sort(key=lambda row: row["section_name"] != "Profile")
         ready = (targeted + ready)[:MAX_SUGGESTIONS + len(context.optimised)]
@@ -808,7 +808,8 @@ class TailoringRepository:
             if optimised:
                 target = next((r for r in self._optimisation_targets(context)
                                if r[:2] == (suggestion["section_name"], suggestion["item_index"])), None)
-                if not target or not optimise.valid(context,target,effective_text):
+                if not target or not (optimise.verified(context,target,effective_text,suggestion["criterion_id"])
+                                      or optimise.valid(context,target,effective_text)):
                     raise UnsafeEdit("Keep the source facts and the confirmed lab or workplace context.")
             if focused and not optimised and effective_text != suggestion["proposed_text"]:
                 raise UnsafeEdit("Review the verified wording or skip this suggestion.")
@@ -864,7 +865,7 @@ class TailoringRepository:
     def _estimate_ai(self, ctx):
         model = self.studio_settings.active()[1] if self.studio_settings else None
         if model in ai_usage.RATES:
-            return ai_usage.reservation(optimise.body(ctx,self._optimisation_targets(ctx),model))/ai_usage.UNITS
+            return optimise.estimate(ctx,self._optimisation_targets(ctx),model)/ai_usage.UNITS
 
     def optimise_cv(self, job_id):
         with closing(self._connect()) as db:
@@ -889,7 +890,11 @@ class TailoringRepository:
             if current != ctx or self._load_current(db,current) != draft:
                 raise UnsafeEdit("Draft changed. Reload before trying again.")
             rows = [r for r in ctx.optimised if r[:2] not in changes]
-            rows.extend((name,index,text,optimise.identity(ctx,text)) for (name,index),text in changes.items())
+            for target in items:
+                if text := changes.get(target[:2]):
+                    key = (optimise.identity(ctx,text) if optimise.valid(ctx,target,text)
+                           else optimise.reviewed_id(ctx,target,text))
+                    rows.append((*target[:2],text,key))
             return self._load_current(db,replace(current,optimised=tuple(rows)))
 
     def rewrite(self, job_id: int) -> TailoringDraft:
