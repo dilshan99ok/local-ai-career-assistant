@@ -52,7 +52,7 @@ class StudioFlow(unittest.TestCase):
         self.assertGreaterEqual(self.client.get("/api/jobs/2" + path).status_code, 400)
 
     def test_confirmed_lab_stays_lab_and_requires_approval(self):
-        self.start("Skills", "Linux")
+        self.start("Skills", "Networking: TCP/IP.")
         url = "/api/jobs/1/draft/experience"
         draft = self.client.put(url, json={"term":"DNS", "context":"lab"}).json()
         self.assertFalse(draft["download_available"])
@@ -69,6 +69,25 @@ class StudioFlow(unittest.TestCase):
             self.assertFalse(draft["suggestions"])
         self.assertFalse(draft["optimisation"]["answers"])
         self.assertGreaterEqual(self.client.put(url, json={"term":"Other", "context":"work"}).status_code, 400)
+
+    def test_no_unrelated_skill_insertion(self):
+        self.start("Skills", "Identity: MFA.")
+        draft = self.client.put("/api/jobs/1/draft/experience", json={"term":"DNS", "context":"work"}).json()
+        self.assertFalse(draft["suggestions"])
+
+    def test_trainee_core_terms(self):
+        text = ("Maintain servers and network equipment. Exposure to IT hardware or technical support. "
+                "Coordinate with AWS teams. Visit https://example.aws. You will learn SQL and Azure.")
+        self.assertEqual(job_terms(text, ["AWS", "SQL"]), {"Servers", "Networking", "Hardware", "Technical Support"})
+
+    def test_specific_fault_finding_counts_once(self):
+        self.assertEqual(job_terms("Troubleshooting and network troubleshooting using AWS.", []),
+                         {"Network Troubleshooting", "AWS"})
+
+    def test_sparse_posting_has_counts_without_percentage(self):
+        result = alignment({"DNS"}, "DNS", "General information " * 40 + "DNS")
+        self.assertEqual(result["matched"], 1)
+        self.assertIsNone(result["score"])
 
     def test_skill_noise_and_repeated_terms(self):
         self.assertEqual(job_terms("SQL required. No AWS needed. DNS not required. SQL. Equal opportunity Python", []), {"SQL"})

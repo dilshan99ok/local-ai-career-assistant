@@ -235,3 +235,6 @@ Profile suggestions expand selected aliases, reorder intact sentences or bring o
 Downloading a supported DOCX also saves its bytes under the job. Repeated identical outputs are deduplicated. Versions survive draft discard and are included in database backups. There is no individual version removal UI. The preview does not render Word layout. Ambiguous, cross-run and unsupported edits still require manual review.
 
 Verification used isolated synthetic data. API 260 passed, frontend 217 passed, production build passed. Desktop and narrow Chrome previews checked at 390, 1280 and 1600 pixels. No live migration performed.
+
+### Studio keyword matching
+Local matching recognises infrastructure terminology and filters URLs, selected employer references and explicit future training language. Drafts show counts alone below three recognised concepts in postings of 60+ words. Confirmed terms need a related skills group for automatic placement. Percentages describe wording only. Verified 264 API and 217 frontend tests, production build passed.

@@ -26,6 +26,17 @@ _TERMS.update({name: set() for name in (
 )})
 _TERMS["MFA"] = {"multi-factor authentication", "multifactor authentication"}
 _TERMS["SLA"] = {"service level agreement", "slas"}
+_TERMS.update({
+    "Hardware": {"it hardware", "computer hardware", "hardware components"},
+    "Networking": {"network equipment", "networking devices", "network devices"},
+    "Servers": {"server", "server maintenance", "server support"},
+    "Hardware Troubleshooting": {"diagnosing hardware faults", "hardware diagnostics", "server break/fix"},
+    "Ticketing": {"ticket tracking systems", "ticketing systems", "ticket management"},
+    "Technical Documentation": {"technical documents"},
+    "Standard Operating Procedures": {"sop", "sops"},
+})
+_TERMS["Network Troubleshooting"].update({"troubleshooting network links", "network fault diagnosis"})
+_TERMS["SLA"].add("service level agreements")
 _NOISE = re.compile(r"equal opportunity|reasonable accommodation|application process|privacy policy|apply now|job alerts|protected veteran|discrimination|accessibility assistance", re.I)
 _NEGATED = re.compile(r"\b(no|without|never|not|lack of)\b(?! only)\s+[^,;.!?]{0,45}$", re.I)
 
@@ -84,7 +95,7 @@ def alignment(terms, text, description=""):
             exact.add(term)
     total = len(terms)
     return {"matched": len(found), "exact": len(exact), "total": total,
-            "score": round(100 * (len(found) + len(exact)) / (2 * total)) if total else None,
+            "score": round(100 * (len(found) + len(exact)) / (2 * total)) if total and not sparse(total, description) else None,
             "missing": sorted(terms - found), "related": sorted(found - exact), "present": sorted(exact)}
 
 
@@ -92,12 +103,26 @@ def _mentions_exact(text, terms):
     return {term for term in terms if re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", text, re.I)}
 
 
+def sparse(total, description):
+    return total < 3 and len(description.split()) >= 60
+
+
 def job_terms(description, saved):
-    # Use the same canonical label for recognised aliases in both documents.
-    found = _mentions(description, _TERMS)
     if not description.strip():
         return {s for s in saved if s}
-    return found | _mentions(description, {s for s in saved if s and s not in _TERMS})
+    description = re.sub(r"https?://\S+", "", description, flags=re.I)
+    description = re.sub(r"\bAWS\s+(?=stakeholders|teams|employees|colleagues)", "", description, flags=re.I)
+    # Keep exposure and day-to-day work. Do not grade future training as prior skills.
+    description = "\n".join(
+        line for line in re.split(r"[\n;]|(?<=[.!?])\s+", description)
+        if not re.search(r"\b(?:you(?:'ll| will) (?:be trained|learn)|(?:full )?training will be provided)\b", line, re.I)
+    )
+    # Use the same canonical label for recognised aliases in both documents.
+    found = _mentions(description, _TERMS)
+    found |= _mentions(description, {s for s in saved if s and s not in _TERMS})
+    if any(term.endswith(" Troubleshooting") for term in found):
+        found.discard("Troubleshooting")
+    return found
 
 
 def profile_change(original, terms, description=""):

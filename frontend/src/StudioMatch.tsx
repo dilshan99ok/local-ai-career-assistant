@@ -11,9 +11,9 @@ export function StudioMatch({data: {before, after, answers}, busy, answer}: Prop
   return <aside className="studio-match" aria-label="Job alignment">
     <div className="studio-score" aria-live="polite">
       <p>Keyword alignment</p>
-      <strong>{after.score === null ? "—" : after.score + "%"}</strong>
-      <span>{before.score === null ? "No recognised job terms" : `Original ${before.score}%`}</span>
-      <progress aria-label="Keyword alignment" max="100" value={after.score ?? 0}/>
+      <strong>{after.score === null ? (after.total ? `${after.matched} of ${after.total}` : "—") : after.score + "%"}</strong>
+      <span>{before.score === null ? (before.total ? "Too few terms for a reliable percentage" : "No recognised job terms") : `Original ${before.score}%`}</span>
+      {after.score !== null && <progress aria-label="Keyword alignment" max="100" value={after.score}/>}
     </div>
     <details><summary>How it works</summary>
       One point per recognised concept and one for matching the employer’s wording.
@@ -24,7 +24,7 @@ export function StudioMatch({data: {before, after, answers}, busy, answer}: Prop
         <div className="chips">{(terms as string[]).map(term => <span key={term} className={label === "Missing" ? "chip chip--missing" : "chip chip--matched"}>{term}</span>)}</div>
       </section>)}
     {before.missing.length > 0 && <section><h3>Where have you used these?</h3>
-      <p>Answers are remembered locally for this base CV. Review proposed skills before accepting. Without a Skills section, add them manually.</p>
+      <p>Answers are remembered locally for this base CV. Review proposed skills before accepting. Only related Skills lines get suggestions. Add other confirmed skills manually.</p>
       {before.missing.map(term => <fieldset key={term} disabled={busy}><legend>{term}</legend>
         {Object.entries(choices).map(([id,label]) => <button key={id} aria-pressed={answers[term] === id}
           onClick={() => answer(term,id)}>{label}</button>)}

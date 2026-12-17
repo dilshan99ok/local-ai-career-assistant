@@ -415,6 +415,8 @@ class TailoringRepository:
             name = section["name"]
             if name not in {"Profile", "Skills", "Experience", "Projects & Labs"}:
                 continue
+            if name == "Skills":
+                additions = _skill_additions(section["items"], alignment(context.terms, context.resume_text)["missing"], context.answers)
             for index, item in enumerate(section["items"]):
                 original = item["text"]
                 if item["type"] == "Entry" or (name, index) in used_ready_targets:
@@ -424,12 +426,8 @@ class TailoringRepository:
                 if not change and name == "Profile" and index == 0 and source and len(original) >= 80:
                     setting, term, evidence = source
                     change = (original.rstrip(".") + f". {setting} includes {term}.", term)
-                if name == "Skills" and index == 0:
-                    missing = alignment(context.terms, context.resume_text)["missing"]
-                    additions = [f"{term} ({'lab practice' if context.answers[term] == 'lab' else 'workplace use'})"
-                                 for term in missing if context.answers.get(term) in {"work", "lab"}]
-                    if additions:
-                        change = (original + "; " + "; ".join(additions), "Confirmed skills")
+                if name == "Skills" and index in additions:
+                    change = (original.rstrip(".; ") + "; " + "; ".join(additions[index]) + ".", "Confirmed skills")
                 if not change:
                     continue
                 proposed, term = change
@@ -905,3 +903,28 @@ class TailoringRepository:
                 (job_id, context.profile_id, context.source_hash),
             )
             connection.commit()
+
+
+# Restrict automatic insertions to a compatible skills group. Unplaced
+# confirmations remain available for manual editing.
+def _skill_additions(items, missing, answers):
+    groups = (
+        (r"network|dns|dhcp|vpn|tcp/ip", r"network\w*|dns|dhcp|vpn|tcp/ip"),
+        (r"technical support|customer service|desktop support|it support|ticketing|sla", r"end.user support|service desk|help desk|service management|desktop support"),
+        (r"hardware|servers", r"hardware|servers?|infrastructure"),
+        (r"aws|azure", r"cloud|aws|azure"),
+    )
+    additions = {}
+    for term in missing:
+        if answers.get(term) not in {"lab", "work"}:
+            continue
+        anchor = next((anchor for prefix, anchor in groups if re.match(prefix, term, re.I)), None)
+        if not anchor:
+            continue
+        for i, item in enumerate(items):
+            heading = item["text"].split(":", 1)[0]
+            if item["type"] != "Entry" and re.search(r"\b(?:" + anchor + r")\b", heading, re.I):
+                setting = "lab practice" if answers[term] == "lab" else "workplace experience"
+                additions.setdefault(i, []).append(f"{term} ({setting})")
+                break
+    return additions

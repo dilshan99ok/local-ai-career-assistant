@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .models import CvLibraryItem, CvSection, JobSummary, KeywordTerm, Measure, RecommendedCv, ResearchFinding, ResearchWorkspace, StudioSnapshot
-from .studio_terms import compare_terms, requested_terms
+from .studio_terms import compare_terms, requested_terms, sparse
 from .v1_compat import parse_sections, term_coverage, term_details
 
 
@@ -136,6 +136,8 @@ class V1SnapshotRepository:
         ).fetchall()]
         description = connection.execute("SELECT raw_description FROM jobs WHERE id=?", (job["id"],)).fetchone()[0]
         terms, keywords = compare_terms(requested_terms(skills, description or ""), profile["resume_text"], profile["skills_json"])
+        if sparse(len(terms), description or ""):
+            keywords["value"] = None
         keyword_terms = [KeywordTerm.model_validate(item) for item in terms]
         from .job_analysis import JobAnalysisRepository
         checklist = JobAnalysisRepository(self.database_path).get(int(job["id"]))
