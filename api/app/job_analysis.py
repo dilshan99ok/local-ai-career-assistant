@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import checklist_provider
+from . import checklist_provider, ai_usage
 from .models import (
     Criterion,
     JobAnalysis,
@@ -449,7 +449,7 @@ class JobAnalysisRepository:
             logging.getLogger(__name__).info(
                 "requirements description_review=available analysis_continues=true"
             )
-        model = os.getenv("AIJA_V2_CHECKLIST_MODEL", "").strip()
+        _, model = ai_usage.credentials("analysis")
         logging.getLogger(__name__).info("requirements method=%s model=%s", "ai" if model else "deterministic", model or "none")
         if model:
             try:

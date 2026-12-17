@@ -7,6 +7,7 @@ from pathlib import Path
 from threading import Lock
 
 import httpx
+from . import ai_usage
 from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
@@ -42,6 +43,27 @@ class StudioSettings:
     def __init__(self, path):
         self.path = path
 
+    def routes(self):
+        if self.path.is_file():
+            try:
+                data = json.loads(protect(self.path.read_bytes(), False))
+                if "routes" in data:
+                    return data["routes"]
+            except (OSError, ValueError, TypeError, AttributeError):
+                return {}
+        checklist = os.getenv("AIJA_V2_CHECKLIST_MODEL") or ""
+        return {"analysis": checklist, "field": os.getenv("AIJA_V2_DETAILS_MODEL") or checklist}
+
+    def for_task(self, task):
+        model = self.routes().get(task)
+        if not model:
+            return "", None
+        if self.path.is_file():
+            data = json.loads(protect(self.path.read_bytes(), False))
+            if "routes" in data:
+                return data["key"], model
+        return os.getenv("OPENAI_API_KEY", ""), model
+
     def read(self):
         if self.path.is_file():
             try:
@@ -63,12 +85,12 @@ class StudioSettings:
     def public(self):
         key, model, source = self.read()
         return dict(has_key=bool(key), source=source, model=model or DEFAULT, models=MODELS,
-                    enabled=bool(key and model))
+                    enabled=bool(key and model), routes=self.routes(), usage=ai_usage.summary(self))
 
-    def save(self, key, model):
+    def save(self, key, model, routes=None):
         temp = None
         try:
-            encrypted = protect(json.dumps(dict(key=key, model=model)).encode(), True)
+            encrypted = protect(json.dumps(dict(key=key, model=model, routes=self.routes() if routes is None else routes)).encode(), True)
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False) as out:
                 temp = Path(out.name)
@@ -83,7 +105,7 @@ class StudioSettings:
 
 def probe(key, model):
     try:
-        response = httpx.post(ENDPOINT, headers={"Authorization": "Bearer " + key},
+        response = ai_usage.post("test", ENDPOINT, headers={"Authorization": "Bearer " + key},
             timeout=15, follow_redirects=False, json={
                 "model": model, "store": False, "input": "Return ok as true.",
                 "max_output_tokens": 512,
@@ -103,6 +125,8 @@ def probe(key, model):
             for p in item.get("content", []) if p.get("type") == "output_text"
         ):
             return {"ok": True}
+    except ai_usage.BudgetError as error:
+        raise HTTPException(409, str(error)) from None
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
         pass
     raise HTTPException(502, "Connection test failed. Check your connection and try again.")
@@ -125,11 +149,21 @@ def status(request: Request):
 @router.post("/api/ai-settings/{action}")
 async def update(action: str, request: Request):
     store = local(request)
-    if action not in {"save", "test", "remove"}:
+    if action not in {"save", "test", "remove", "budget"}:
         raise HTTPException(404)
     try:
         body = await request.json()
-        if not isinstance(body, dict) or set(body) - {"key", "model"}:
+        if not isinstance(body, dict) or set(body) - {"key", "model", "routes", "cents"}:
+            raise ValueError
+        if action == "budget":
+            cents = body.get("cents")
+            if type(cents) is not int or not 0 <= cents <= 100000:
+                raise ValueError
+            ai_usage.set_limit(store, cents)
+            return store.public()
+        routes = body.get("routes")
+        if routes is not None and (not isinstance(routes, dict) or set(routes) != {"field","analysis"} or
+                                   any(v != "" and v not in MODELS for v in routes.values())):
             raise ValueError
         model = body.get("model")
         key = body.get("key", "")
@@ -149,6 +183,7 @@ async def update(action: str, request: Request):
         if not key:
             raise HTTPException(400, "Enter an API key.")
         if action == "save":
-            store.save(key, model)
+            store.save(key, model, routes)
             return store.public()
-    return await run_in_threadpool(probe, key, model)
+    result = await run_in_threadpool(probe, key, model)
+    return {**result, "usage": ai_usage.summary(store)}

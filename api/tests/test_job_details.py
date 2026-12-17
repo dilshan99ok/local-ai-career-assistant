@@ -455,10 +455,16 @@ class JobDetailDetectionTests(unittest.TestCase):
                 self.assertEqual(detail["work_mode"], "Remote")
 
     def test_provider_timeout_retries_once_and_rules_result_is_returned(self):
+        from app import ai_usage
+        from app.ai_settings import StudioSettings
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        token = ai_usage.current.set(StudioSettings(Path(tmp.name) / "studio.dpapi"))
+        self.addCleanup(ai_usage.current.reset, token)
         FIELD_CACHE.clear()
         old = os.environ.get("AIJA_V2_CHECKLIST_MODEL")
         old_key = os.environ.get("OPENAI_API_KEY")
-        os.environ["AIJA_V2_CHECKLIST_MODEL"] = "synthetic"
+        os.environ["AIJA_V2_CHECKLIST_MODEL"] = "gpt-6-luna"
         os.environ["OPENAI_API_KEY"] = "test-key"
         try:
             with patch("app.job_details.httpx.post", side_effect=TimeoutError("timeout")) as request:

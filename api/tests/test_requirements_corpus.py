@@ -31,16 +31,23 @@ class RequirementsCorpusTests(unittest.TestCase):
                     self.assertEqual(item.strength, "unclear")
                     self.assertNotIn(item.requirement_type, {"responsibility", "requirement", "preference"})
 
-    @patch.dict("os.environ", {"OPENAI_API_KEY": "fixture"})
+    @patch.dict("os.environ", {"OPENAI_API_KEY": "fixture", "AIJA_V2_CHECKLIST_MODEL":"gpt-6-luna"})
     @patch("app.checklist_provider.httpx.post")
     def test_model_contract_reconstructs_source_and_rejects_skips(self, post):
+        import tempfile
+        from app import ai_usage
+        from app.ai_settings import StudioSettings
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        token = ai_usage.current.set(StudioSettings(Path(tmp.name) / "studio.dpapi"))
+        self.addCleanup(ai_usage.current.reset, token)
         post.return_value = Mock(json=lambda: {"status": "completed", "model": "fixture", "id": "r1", "output": [{"content": [{"type": "output_text", "text": json.dumps({"items": [{"block_id": "block-1", "type": "requirement", "strength": "required", "summary": "Operate systems"}, {"block_id": "block-2", "type": "company", "strength": "unclear", "summary": "Employer context"}]})}]}]})
-        result, provenance = checklist_provider.extract("Must operate systems\nAbout the employer", "fixture")
+        result, provenance = checklist_provider.extract("Must operate systems\nAbout the employer", "gpt-6-luna")
         self.assertEqual([item.source_quote for item in result], ["Must operate systems", "About the employer"])
         self.assertEqual(provenance["method"], "model")
         post.return_value = Mock(json=lambda: {"status": "completed", "model": "fixture", "id": "r2", "output": [{"content": [{"type": "output_text", "text": '{"items": []}'}]}]})
         with self.assertRaises(ValueError):
-            checklist_provider.extract("Must operate systems", "fixture")
+            checklist_provider.extract("Must operate systems", "gpt-6-luna")
 
 
 if __name__ == "__main__":

@@ -250,3 +250,10 @@ Synthetic verification passed 268 API and 218 frontend tests and production buil
 Open /ai-settings on the local V2 server (port 8765). Test connection submits a fixed structured-output sample to OpenAI with the selected model and may incur an API charge. Save separately. The studio reads the encrypted Windows user record from LocalAppData under AI Job Assistant v2/studio.dpapi. A blank key keeps the current credential. Removing the record restores environment fallback. No change to job analysis or detection configuration. The API never returns saved key material. Protect the Windows account and use a trusted local browser. Other processes under that account can decrypt the record.
 
 Verified with synthetic credentials and mocked provider calls. API 273 passed, frontend 221 passed, production build passed. Browser checks at 390, 1280 and 1600 px.
+
+### AI budget and task models
+AI settings now support separate models for profile refinement, job requirements (job description) and field fallback (title and filtered excerpt). The latter two default to local rules unless previously configured by environment. The test selector uses the chosen task model. CV ranking, keywords, skill edits and export remain local.
+
+The app-only monthly limit defaults to USD 5. Zero blocks paid requests. Usage resets at the configured local month boundary, retaining history and limit in ai-usage.sqlite beside protected settings. Removing credentials leaves usage intact. No prompts or credentials in the ledger. Calls reserve a conservative estimate before sending, then use reported input, cached and output tokens. Ambiguous failures hold funds until month end. The tracker excludes earlier activity and other apps. Rates are static standard USD short-context estimates from https://developers.openai.com/api/docs/pricing and require manual updates. Verify actual charges in provider billing.
+
+Tests passed with simulated provider calls (278 API, 223 frontend). Production build passed. Browser checks at 390, 1280 and 1600 pixels.

@@ -94,7 +94,7 @@ class StudioFlow(unittest.TestCase):
         self.assertEqual(score["score"], 38)
         self.assertEqual(alignment({"Technical Support"}, "No IT support")["matched"], 0)
 
-    @patch.dict(os.environ, OPENAI_API_KEY="dummy", AIJA_V2_STUDIO_MODEL="test")
+    @patch.dict(os.environ, OPENAI_API_KEY="dummy", AIJA_V2_STUDIO_MODEL="gpt-6.2-sol")
     @patch("app.studio_rewrite.httpx.post")
     def test_refine_validates_choice_and_exports_only_after_approval(self, post):
         self.start("Profile", "I practise DNS. Seeking a position in operations.")

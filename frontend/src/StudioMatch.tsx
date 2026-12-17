@@ -9,7 +9,7 @@ type Props = {
   answer: (term: string, context: string) => void;
 };
 
-export function StudioMatch({data: {before, after, answers, training, ai_available}, busy, answer, refine, refining}: Props) {
+export function StudioMatch({data: {before, after, answers, training, ai_available, reserve_usd}, busy, answer, refine, refining}: Props) {
   return <aside className="studio-match" aria-label="Job alignment">
     <div className="studio-score" aria-live="polite">
       <p>Keyword alignment</p>
@@ -23,6 +23,7 @@ export function StudioMatch({data: {before, after, answers, training, ai_availab
       Repetition adds nothing. This measures wording, not experience or hiring chances.
     </details>
     {ai_available && <section>
+      {reserve_usd != null && <p>Estimated budget hold · US${reserve_usd.toFixed(5)}</p>}
       <button className="button button--primary" disabled={busy} onClick={refine}>
         {refining ? "Choosing focus…" : "Refine profile with AI"}
       </button>

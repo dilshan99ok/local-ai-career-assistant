@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib, json, os
 from typing import Literal
 import httpx
+from . import ai_usage
 from pydantic import BaseModel, ConfigDict
 from .models import Criterion
 
@@ -24,12 +25,12 @@ class Checklist(Output):
     items: list[Item]
 
 def extract(description: str, model: str) -> tuple[list[Criterion], dict]:
-    key = os.environ.get("OPENAI_API_KEY")
+    key, _ = ai_usage.credentials("analysis")
     if not key:
         raise ValueError("Missing provider configuration")
     lines = [line.strip() for line in description.splitlines() if line.strip()]
     blocks = {f"block-{index}": line for index, line in enumerate(lines, 1)}
-    response = httpx.post(ENDPOINT, headers={"Authorization": f"Bearer {key}"}, timeout=45, json={
+    response = ai_usage.post("analysis", ENDPOINT, headers={"Authorization": f"Bearer {key}"}, timeout=45, json={
         "model": model, "instructions": POLICY, "store": False,
         "input": json.dumps([{"block_id": k, "source": v} for k, v in blocks.items()], ensure_ascii=False),
         "max_output_tokens": OUTPUT_LIMIT,

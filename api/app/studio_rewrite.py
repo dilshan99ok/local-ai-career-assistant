@@ -4,6 +4,7 @@ import os
 import re
 
 import httpx
+from . import ai_usage
 
 from .checklist_provider import ENDPOINT
 from .studio_terms import _TERMS, alignment, priorities
@@ -59,15 +60,8 @@ def choose(choices, levels, settings=None):
     key, selected = settings.active() if settings else (os.getenv("OPENAI_API_KEY"), model())
     if not key or not selected:
         raise ValueError
-    payload = [{"id": i, "goal": goal, "skill": skill, "importance": levels.get(skill)}
-               for i, (goal, skill, _) in enumerate(choices)]
-    response = httpx.post(ENDPOINT, timeout=20, headers={"Authorization": "Bearer " + key},
-        json={"model": selected, "store": False,
-              "instructions": "Choose the most coherent career goal and relevant skill for this role. Prefer specific goals and complementary required skills. Return one allowed integer ID.",
-              "input": json.dumps({"role_terms": {k:v for k,v in levels.items() if k in _TERMS}, "options": payload}),
-              "text": {"format": {"type":"json_schema", "name":"focus", "strict":True,
-                        "schema":{"type":"object","additionalProperties":False,"required":["id"],
-                                  "properties":{"id":{"type":"integer","enum":list(range(len(payload)))}}}}}})
+    response = ai_usage.post("profile", ENDPOINT, timeout=20, headers={"Authorization": "Bearer " + key},
+        json=request_body(choices, levels, selected))
     response.raise_for_status()
     data = response.json()
     if data.get("status") != "completed":
@@ -78,3 +72,30 @@ def choose(choices, levels, settings=None):
     if set(result) != {"id"} or type(index) is not int or not 0 <= index < len(choices):
         raise ValueError
     return choices[index]
+
+
+def request_body(choices, levels, selected):
+    payload = [{"id": i, "goal": goal, "skill": skill, "importance": levels.get(skill)}
+               for i, (goal, skill, _) in enumerate(choices)]
+    return {"max_output_tokens": 512, "service_tier": "default", "model": selected, "store": False,
+              "instructions": "Choose the most coherent career goal and relevant skill for this role. Prefer specific goals and complementary required skills. Return one allowed integer ID.",
+              "input": json.dumps({"role_terms": {k:v for k,v in levels.items() if k in _TERMS}, "options": payload}),
+              "text": {"format": {"type":"json_schema", "name":"focus", "strict":True,
+                        "schema":{"type":"object","additionalProperties":False,"required":["id"],
+                                  "properties":{"id":{"type":"integer","enum":list(range(len(payload)))}}}}}}
+
+
+def estimate(context, settings):
+    if not settings:
+        return None
+    _, selected = settings.active()
+    if selected not in ai_usage.RATES:
+        return None
+    original = next((item["text"] for section in context.sections if section["name"] == "Profile"
+                     for item in section["items"][:1]), "")
+    description = context.generation.job_description
+    candidates = options(original, context.terms, description, context.resume_text)
+    if not candidates:
+        return None
+    body = request_body(candidates, priorities(description, context.terms), selected)
+    return ai_usage.reservation(body) / ai_usage.UNITS

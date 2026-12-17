@@ -156,20 +156,26 @@ class StructuredChecklistTests(unittest.TestCase):
             "output": [{"content": [{"type": "output_text", "text": json.dumps({"criteria": criteria})}]}]}
         return response
 
-    @patch.dict("os.environ", {"OPENAI_API_KEY": "fixture"})
+    @patch.dict("os.environ", {"OPENAI_API_KEY": "fixture", "AIJA_V2_CHECKLIST_MODEL":"gpt-6-luna"})
     @patch("app.checklist_provider.httpx.post")
     def test_grouped_sources_and_invalid_references(self, post):
+        from app import ai_usage
+        from app.ai_settings import StudioSettings
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        token = ai_usage.current.set(StudioSettings(Path(tmp.name) / "studio.dpapi"))
+        self.addCleanup(ai_usage.current.reset, token)
         jd = "Around 2 years glazing or equivalent.\nRepair one of lead or copper joints."
         group = {"title": "Glazing and joint repair", "details": jd.splitlines(), "priority": "expected",
                  "basis": "Stated experience", "lines": [1, 2]}
         post.return_value = self.response([group])
-        criteria, provenance = checklist_provider.extract(jd, "fixture-model")
+        criteria, provenance = checklist_provider.extract(jd, "gpt-6-luna")
         self.assertEqual(criteria[0].passages, jd.splitlines())
         self.assertEqual(provenance["model"], "fixture-model")
         for invalid in ([dict(group, lines=[3])], [{}], [group, group]):
             post.return_value = self.response(invalid)
             with self.assertRaises(ValueError):
-                checklist_provider.extract(jd, "fixture-model")
+                checklist_provider.extract(jd, "gpt-6-luna")
 
 
 def database(path: Path, description: str) -> None:

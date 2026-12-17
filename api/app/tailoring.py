@@ -9,7 +9,7 @@ from collections import Counter
 from contextlib import closing
 from dataclasses import dataclass, replace
 import httpx
-from . import studio_rewrite
+from . import studio_rewrite, ai_usage
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -750,7 +750,8 @@ class TailoringRepository:
         for edit in accepted:
             current = current.replace(edit.original_text, edit.current_text, 1)
         return TailoringDraft(
-            optimisation={"ai_available": all(self.studio_settings.active()) if self.studio_settings else studio_rewrite.configured(),
+            optimisation={"reserve_usd": studio_rewrite.estimate(context, self.studio_settings),
+                          "ai_available": all(self.studio_settings.active()) if self.studio_settings else studio_rewrite.configured(),
                           "training": studio_rewrite.training(context.generation.job_description, context.terms), "before": alignment(context.terms, context.resume_text, context.generation.job_description),
                           "after": alignment(context.terms, current, context.generation.job_description),
                           "answers": {t: v for t, v in context.answers.items() if t in context.terms}},
@@ -844,6 +845,8 @@ class TailoringRepository:
                 raise UnsafeEdit("No safe career objective to refine. Keep the current profile.")
         try:
             _, _, text = studio_rewrite.choose(choices, studio_rewrite.priorities(description, context.terms), self.studio_settings)
+        except ai_usage.BudgetError as error:
+            raise UnsafeEdit(str(error)) from None
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
             raise UnsafeEdit("AI selection unavailable. Your local suggestions are still available.") from None
         with closing(self._connect()) as db:

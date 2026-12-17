@@ -8,6 +8,7 @@ import hashlib
 import logging
 from dataclasses import dataclass
 import httpx
+from . import ai_usage
 
 WORK_ARRANGEMENTS = ("On-site", "Hybrid", "Remote", "Unknown")
 from .categories import BUILTIN_CATEGORIES as JOB_FIELDS
@@ -117,8 +118,7 @@ def _safe_model_input(title: str | None, description: str | None) -> str:
     return f"Title: {(title or '').strip()}\nDescription:\n{_sanitized_description(description)}"
 
 def _hosted_field_provider(title: str | None, description: str | None) -> dict:
-    model = (os.getenv("AIJA_V2_DETAILS_MODEL") or os.getenv("AIJA_V2_CHECKLIST_MODEL") or "").strip()
-    key = os.getenv("OPENAI_API_KEY", "").strip()
+    key, model = ai_usage.credentials("field")
     if not model or not key:
         raise ValueError("Field model provider is not configured")
     schema = {"type": "object", "additionalProperties": False, "properties": {"field": {"type": ["string", "null"], "enum": [*JOB_FIELDS, None]}, "confidence": {"type": "string", "enum": ["high", "medium", "low"]}}, "required": ["field", "confidence"]}
@@ -126,7 +126,7 @@ def _hosted_field_provider(title: str | None, description: str | None) -> dict:
     last_error = None
     for _ in range(2):
         try:
-            response = httpx.post("https://api.openai.com/v1/responses", headers={"Authorization": f"Bearer {key}"}, timeout=10, json=payload)
+            response = ai_usage.post("field", "https://api.openai.com/v1/responses", headers={"Authorization": f"Bearer {key}"}, timeout=10, json=payload)
             response.raise_for_status()
             data = response.json()
             content = [part["text"] for item in data.get("output", []) for part in item.get("content", []) if part.get("type") == "output_text"]
@@ -156,11 +156,11 @@ def detect_field(title: str | None, description: str | None, model_requester=Non
         result = rules_result
         logger.info("job_detail_detection field job_id=%s method=%s result=%s", job_id, result.method, result.value)
         return result
-    model_name = os.getenv("AIJA_V2_DETAILS_MODEL") or os.getenv("AIJA_V2_CHECKLIST_MODEL")
+    _, model_name = ai_usage.credentials("field")
     if (model_requester or model_name) and rules_result.confidence != "high":
         try:
             safe_description = _sanitized_description(description)
-            cache_key = hashlib.sha256(f"{title or ''}\n{safe_description}".encode()).hexdigest()
+            cache_key = hashlib.sha256(f"{model_name}:{title or ''}\n{safe_description}".encode()).hexdigest()
             if cache_key in FIELD_CACHE:
                 result = FIELD_CACHE[cache_key]
             else:

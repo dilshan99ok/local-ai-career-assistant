@@ -64,6 +64,7 @@ class CategoryUpdate(BaseModel):
 logger = logging.getLogger(__name__)
 
 
+from . import ai_usage
 from .ai_settings import StudioSettings, router as settings_router
 
 
@@ -124,7 +125,14 @@ def create_app(
         return JSONResponse(status_code=error.status_code, content={"code": error.code, "message": str(error)})
     @app.middleware("http")
     async def cache_policy(request: Request, call_next):
-        response = await call_next(request)
+        token = ai_usage.current.set(getattr(request.app.state, "studio_settings", None))
+        parts = request.url.path.split("/")
+        job_token = ai_usage.job.set(int(parts[3]) if len(parts)>3 and parts[1:3] == ["api","jobs"] and parts[3].isascii() and parts[3].isdigit() and len(parts[3]) < 19 else None)
+        try:
+            response = await call_next(request)
+        finally:
+            ai_usage.current.reset(token)
+            ai_usage.job.reset(job_token)
         path = request.url.path
         if path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"

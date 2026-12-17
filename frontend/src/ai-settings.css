@@ -16,3 +16,13 @@
   .ai-settings.dashboard-page {grid-template-columns:minmax(0,1fr)}
 }
 #root .app-nav nav {flex-wrap:wrap}
+
+.ai-settings .usage-card {
+  & progress {width:100%;accent-color:var(--accent);margin-top:10px}
+  & details {border-top:1px solid var(--border);padding:12px 0;font-size:14px}
+  & summary {cursor:pointer;font-weight:600}
+  & p {font-size:14px;line-height:1.5}
+  & .plain-link {margin:0}
+  & .detail-card__heading {flex-wrap:wrap;gap:8px}
+}
+.ai-settings > aside {grid-column:1/-1}

@@ -44,3 +44,26 @@ it("requires confirmation before removing a saved key",async()=>{
   fireEvent.click(screen.getByText("Confirm removal"));
   expect(await screen.findByText("Local only")).toBeVisible();
 });
+
+const usage = {month:"2026-01",cents:500,rates:{one:[2,10],two:[8,40]},rows:[
+  {task:"profile",job:7,model:"one",input:100,output:10,cost:0.0003,held:0,calls:1}
+]};
+it("shows cost per job and token counts and pauses requests at zero",async()=>{
+  const data = {...config,usage};
+  setup(response(data),response({...data,usage:{...usage,cents:0}}));
+  fireEvent.click(await screen.findByText(/Profile refinement ·/));
+  expect(screen.getByText(/100 in/)).toBeVisible();
+  fireEvent.click(screen.getByText("Tailoring cost per job"));
+  expect(screen.getByText("Job #7")).toHaveAttribute("href","/jobs/7");
+  fireEvent.change(screen.getByLabelText("Monthly limit (USD)"),{target:{value:"0"}});
+  fireEvent.click(screen.getByText("Update limit"));
+  expect(await screen.findByText("Paid requests paused")).toBeVisible();
+});
+it("saves separate models while leaving field detection local",async()=>{
+  const routes={analysis:"one",field:""};
+  const calls=setup(response({...saved,usage}),response({...saved,usage,routes}));
+  fireEvent.change(await screen.findByLabelText("Job requirements"),{target:{value:"one"}});
+  fireEvent.click(screen.getByText("Save settings"));
+  expect(await screen.findByText("Settings saved.")).toBeVisible();
+  expect(calls).toHaveBeenLastCalledWith("/api/ai-settings/save",expect.objectContaining({body:JSON.stringify({model:"two",key:"",routes})}));
+});
