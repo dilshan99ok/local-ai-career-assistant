@@ -544,7 +544,7 @@ The app-only monthly limit defaults to USD 5. Zero blocks paid requests. Usage r
 
 Tests passed with simulated provider calls (278 API, 223 frontend). Production build passed. Browser checks at 390, 1280 and 1600 pixels.
 
-### Evidence review for AI optimisation
-The opt-in optimiser can rephrase a profile, skills line or experience bullet. A second metered request checks free-form edits against the same filtered passage and confirmations. Only career goals are supplied as job context for that check. The displayed estimate includes both requests. Local validation also checks numbers, selected scope qualifiers, known terms and confirmation wording. A verified rewrite is tied to the passage, confirmations, job description and exact proposed wording. Reload and export require no further AI calls.
+### Single-request AI optimisation
+Optimise CV sends one metered request with filtered job requirements, relevant passages and confirmations. The estimate covers that request. The model can restructure the profile, skills and experience. Local checks compare each proposal with its own passage and confirmations, including vocabulary, numbers, technical terms and scope qualifiers. Career objectives remain separate from experience. Previously audited edits retain their original validation rules. Reload and export require no AI calls.
 
-Review each change before accepting. Model review can miss subtle factual changes. Manual edits outside the local rules require fresh verification. Existing accepted and rejected suggestions stay locked until reopened. Regression coverage uses synthetic documents and mocked AI responses.
+Review each change before accepting. Local checks can reject valid synonyms or miss changes in meaning that reuse the same words. Existing accepted and rejected suggestions stay locked until reopened. Regression coverage uses synthetic documents and mocked AI responses.

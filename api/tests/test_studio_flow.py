@@ -191,7 +191,7 @@ class StudioFlow(unittest.TestCase):
 
     @patch.dict(os.environ, OPENAI_API_KEY="dummy", AIJA_V2_STUDIO_MODEL="gpt-6.2-sol")
     @patch("app.ai_usage.httpx.post")
-    def test_independent_review_export_and_reload(self, post):
+    def test_single_request_export_and_reload(self, post):
         import json
         from unittest.mock import Mock
         def reply(data):
@@ -206,19 +206,19 @@ class StudioFlow(unittest.TestCase):
             with self.subTest(section=section):
                 self.start(section,source)
                 post.reset_mock()
-                post.side_effect = [reply({"edits":[{"id":0,"text":rewrite}]}),reply({"approved":[0]})]
+                post.side_effect = [reply({"edits":[{"id":0,"text":rewrite}]})]
                 result = self.client.post("/api/jobs/1/draft/optimise")
                 self.assertEqual(result.status_code,200)
-                self.assertNotIn("requirements",json.loads(post.call_args.kwargs["json"]["input"]))
+                self.assertIn("requirements",json.loads(post.call_args.kwargs["json"]["input"]))
                 row = self.client.get("/api/jobs/1/draft").json()["suggestions"][0]
                 self.assertTrue(row["current_text"]==rewrite)
                 self.assertTrue(self.accept(row)["download_available"])
                 self.assertEqual(self.client.get("/api/jobs/1/draft/download").status_code,200)
-                self.assertEqual(post.call_count,2)
+                post.assert_called_once()
 
     @patch.dict(os.environ, OPENAI_API_KEY="dummy", AIJA_V2_STUDIO_MODEL="gpt-6.2-sol")
     @patch("app.ai_usage.httpx.post")
-    def test_audit_rejection_keeps_draft(self,post):
+    def test_invented_task_rejected_locally(self,post):
         from unittest.mock import Mock
         before = self.start("Experience","Resolved DNS tickets.")
         def reply(raw):
@@ -226,11 +226,25 @@ class StudioFlow(unittest.TestCase):
             response.json.return_value = {"status":"completed","output":[{"content":[
                 {"type":"output_text","text":raw}]}]}
             return response
-        post.side_effect = [reply('{"edits":[{"id":0,"text":"Designed DNS architecture."}]}'),
-                            reply('{"approved":[]}')]
+        post.return_value = reply('{"edits":[{"id":0,"text":"Designed DNS architecture."}]}')
         self.assertTrue(400 <= self.client.post("/api/jobs/1/draft/optimise").status_code < 500)
-        self.assertEqual(post.call_count,2)
+        post.assert_called_once()
         self.assertTrue(before["suggestions"]==self.client.get("/api/jobs/1/draft").json()["suggestions"])
+
+    def test_one_call_cost_and_mixed_rewrites(self):
+        from app import optimise, ai_usage
+        from types import SimpleNamespace
+        ctx = SimpleNamespace(terms={"DNS"}, generation=SimpleNamespace(job_description="DNS required."))
+        items = [("Experience",0,"Resolved user tickets involving DNS.",[]),
+                 ("Experience",1,"Supported DNS in a lab.",[])]
+        model = "gpt-6.2-sol"
+        self.assertEqual(optimise.estimate(ctx,items,model),ai_usage.reservation(optimise.body(ctx,items,model)))
+        with patch("app.optimise.request",return_value={"edits":[
+                {"id":0,"text":"Resolved DNS tickets for users."},
+                {"id":1,"text":"Built DNS infrastructure in a lab."}]}) as send:
+            changes = optimise.generate(ctx,items,SimpleNamespace(active=lambda:("dummy",model)))
+        send.assert_called_once()
+        self.assertEqual(list(changes),[("Experience",0)])
 
     def test_audit_binding_and_scope(self):
         from app.optimise import verified, reviewed_id, eligible
@@ -252,6 +266,25 @@ class StudioFlow(unittest.TestCase):
         self.assertTrue(eligible(target,"Linux systems, workplace experience in DNS and lab practice in hardware."))
         self.assertFalse(eligible(target,"Linux systems, workplace experience in hardware and lab practice in DNS."))
         self.assertFalse(eligible(target,"Linux and AWS systems, workplace experience in DNS and lab practice in hardware."))
+
+    def test_legacy_review_survives_without_new_request(self):
+        from app.optimise import reviewed_id, verified
+        from types import SimpleNamespace
+        ctx = SimpleNamespace(generation=SimpleNamespace(job_description="DNS"))
+        target = ("Experience",0,"Resolved DNS tickets.",[])
+        text = "Resolved DNS support tickets."
+        key = reviewed_id(ctx,target,text,"audit1")
+        self.assertTrue(verified(ctx,target,text,key))
+        self.assertFalse(verified(ctx,target,text+" Added claims.",key))
+
+    def test_profile_keeps_aspirations_separate(self):
+        from app.optimise import grounded
+        from types import SimpleNamespace
+        ctx = SimpleNamespace(terms={"Networking"})
+        target = ("Profile",0,"Learning DNS. Seeking a role in networking.",[])
+        self.assertFalse(grounded(ctx,target,"Networking and DNS experience."))
+        self.assertFalse(grounded(ctx,target,"DNS skills. Seeking a role in networking."))
+        self.assertTrue(grounded(ctx,target,"Learning DNS skills. Seeking a role in networking."))
 
     def test_trainee_core_terms(self):
         text = ("Maintain servers and network equipment. Exposure to IT hardware or technical support. "
