@@ -1,4 +1,12 @@
 # Current state
+
+### Tailoring review polish
+Confirmed skills use one local sentence after the existing skills line, with workplace and lab contexts kept separate. Previously reviewed suggestions retain their wording. New pending suggestions skip punctuation changes and simple word rearrangements. This is a wording filter and cannot assess every change in meaning. Optimisation still uses one metered call.
+
+Expandable cards show removed and added words with strike-through and underline. Very long comparisons fall back to plain text to bound memory use. The editor and DOCX export use plain wording. Restart V2 for backend changes and refresh the dashboard for the new cards.
+
+Synthetic verification passed with 293 API tests, 227 frontend tests and a production build. Offline Chrome checks covered card expansion, highlights and overflow at 390, 1188 and 1600 pixels.
+
 ### Expandable tailoring suggestions
 The first pending change opens by default. Each header toggles independently and preserves in-progress edits while collapsed. Frontend verification passed with 224 tests and a production build. Offline Chrome checks used synthetic data at a 390px content width and two desktop widths.
 

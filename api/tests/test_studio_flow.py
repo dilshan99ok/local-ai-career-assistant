@@ -59,7 +59,7 @@ class StudioFlow(unittest.TestCase):
         draft = self.client.put(url, json={"term":"DNS", "context":"lab"}).json()
         self.assertFalse(draft["download_available"])
         row = draft["suggestions"][0]
-        self.assertTrue("Lab practice in DNS" in row["current_text"])
+        self.assertTrue("I have experience with DNS in a lab." in row["current_text"])
         self.assertTrue(self.accept(row)["download_available"])
         self.assertEqual(self.client.get("/api/jobs/1/draft").json()["optimisation"]["answers"]["DNS"], "lab")
 
@@ -89,8 +89,8 @@ class StudioFlow(unittest.TestCase):
         for term, setting in [("Hardware","lab"), ("Data Centre Operations","lab"), ("IT Infrastructure","work")]:
             draft = self.client.put("/api/jobs/1/draft/experience", json={"term":term,"context":setting}).json()
         row = next(r for r in draft["suggestions"] if r["job_target"] == "Highlight Confirmed skills")
-        self.assertIn("Lab practice in data centre operations, hardware.", row["current_text"])
-        self.assertIn("Workplace experience with IT infrastructure.", row["current_text"])
+        self.assertTrue(row["current_text"].endswith(
+            "My workplace experience with IT infrastructure is complemented by lab practice in data centre operations and hardware."))
         self.assertEqual(draft["optimisation"]["after"]["score"], 0)
         self.assertEqual(self.accept(row)["optimisation"]["after"]["score"], 100)
 
@@ -163,7 +163,7 @@ class StudioFlow(unittest.TestCase):
                          "I study networking. Seeking a role in networking.")
         target = ("Skills",0,"Systems: Linux.",["Lab practice in hardware, servers.","Workplace experience with IT infrastructure."])
         self.assertEqual(checked_edit(ctx,target,"Managed 500 servers."),
-                         "Systems: Linux, with workplace experience in IT infrastructure and lab practice in hardware and servers.")
+                         "Systems: Linux. My workplace experience with IT infrastructure is complemented by lab practice in hardware and servers.")
 
     @patch.dict(os.environ, OPENAI_API_KEY="dummy", AIJA_V2_STUDIO_MODEL="gpt-6.2-sol")
     @patch("app.ai_usage.httpx.post")
@@ -176,7 +176,7 @@ class StudioFlow(unittest.TestCase):
         self.assertEqual(result.status_code,200)
         row = result.json()["suggestions"][0]
         self.assertEqual(row["job_target"],"Integrate confirmed skills")
-        self.assertEqual(row["current_text"],"Networking: TCP/IP, with lab practice in DNS.")
+        self.assertTrue(row["current_text"]=="Networking: TCP/IP. I have experience with DNS in a lab.")
         self.assertTrue(self.accept(row)["download_available"])
         post.assert_called_once()
 
@@ -202,7 +202,7 @@ class StudioFlow(unittest.TestCase):
         for section,source,rewrite in [
             ("Profile","I support users and troubleshoot DNS issues.","DNS troubleshooting and user support are my focus."),
             ("Experience","Resolved user tickets involving DNS.","Resolved DNS tickets for users."),
-            ("Skills","Systems: Linux and DNS.","DNS and Linux systems.")]:
+            ("Skills","Systems: Linux and DNS in order to support users.","Systems: Linux and DNS to support users.")]:
             with self.subTest(section=section):
                 self.start(section,source)
                 post.reset_mock()
@@ -285,6 +285,58 @@ class StudioFlow(unittest.TestCase):
         self.assertFalse(grounded(ctx,target,"Networking and DNS experience."))
         self.assertFalse(grounded(ctx,target,"DNS skills. Seeking a role in networking."))
         self.assertTrue(grounded(ctx,target,"Learning DNS skills. Seeking a role in networking."))
+
+    def test_skips_list_shuffling_and_punctuation_in_one_request(self):
+        from app import optimise
+        from types import SimpleNamespace
+        ctx = SimpleNamespace(terms={"DNS","Networking"}, generation=SimpleNamespace(job_description="Networking and DNS."))
+        items = [("Experience",0,"Supported DNS, networking and servers.",[]),
+                 ("Skills",0,"Networking: DNS and VPN.",[]),
+                 ("Experience",1,"Provided support for DNS.",[])]
+        with patch("app.optimise.request",return_value={"edits":[
+                {"id":0,"text":"Supported servers, DNS and networking."},
+                {"id":1,"text":"NETWORKING: VPN, DNS."},
+                {"id":2,"text":"Supported DNS."}]}) as send:
+            result = optimise.generate(ctx,items,SimpleNamespace(active=lambda:("dummy","test")))
+        send.assert_called_once()
+        self.assertEqual(list(result),[("Experience",1)])
+
+    def test_confirmation_context_across_job_categories(self):
+        from app import optimise
+        from app.tailoring import _skill_additions
+        from types import SimpleNamespace
+        for heading,term,setting in [
+            ("Service desk","Technical Support","work"), ("Networking","DNS","lab"),
+            ("Systems","IT Infrastructure","work"), ("Systems","Data Centre Operations","lab")]:
+            with self.subTest(term=term):
+                jd = f"{term} required."
+                original = heading + ": ticket documentation."
+                terms = job_terms(jd, [term])
+                groups = _skill_additions([dict(type="Bullet",text=original)],terms,{term:setting})[0]
+                target = ("Skills",0,original,groups)
+                ctx = SimpleNamespace(terms=terms,generation=SimpleNamespace(job_description=jd))
+                with patch("app.optimise.request",return_value={"edits":[{"id":0,"text":"Led production deployments."}]}) as send:
+                    result = optimise.generate(ctx,[target],SimpleNamespace(active=lambda:("dummy","test")))
+                send.assert_called_once()
+                text = result["Skills",0]
+                self.assertTrue(text.startswith(original + " I have "))
+                self.assertTrue(term.casefold() in text.casefold())
+                self.assertEqual("in a lab" in text, setting=="lab")
+                self.assertEqual("workplace experience" in text, setting=="work")
+                self.assertTrue(optimise.valid(ctx,target,text))
+                self.assertNotIn("deployments",text)
+
+    def test_previous_accepted_confirmation_survives_reload_and_export(self):
+        self.start("Skills","Networking: TCP/IP.")
+        old = "Networking: TCP/IP. Lab practice in DNS."
+        with patch("app.optimise.integrated",return_value=old):
+            response = self.client.put("/api/jobs/1/draft/experience",json={"term":"DNS","context":"lab"})
+            self.accept(response.json()["suggestions"][0])
+        saved = self.client.get("/api/jobs/1/draft").json()
+        self.assertEqual(len(saved["suggestions"]),1)
+        self.assertTrue(saved["suggestions"][0]["current_text"]==old)
+        self.assertEqual(saved["suggestions"][0]["action_state"],"accepted")
+        self.assertEqual(self.client.get("/api/jobs/1/draft/download").status_code,200)
 
     def test_trainee_core_terms(self):
         text = ("Maintain servers and network equipment. Exposure to IT hardware or technical support. "

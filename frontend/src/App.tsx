@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isCosmetic, SuggestionDiff } from "./SuggestionDiff";
 import { createDraft, discardDraft, downloadDraft, loadApplication, loadDraft, loadStudio, StudioApiError, updateSuggestion } from "./api";
 import { AppShell, useUnsavedChanges, JobHeader, ApplicationsPage, OverviewPage, CvLibraryPage, CvDetailPage, CvReviewPage, JobDetailPage, JobsPage, ResearchPage, ReviewJobPage } from "./Dashboard";
 import type { CvSection, Measure, StudioSnapshot, TailoringDraft, TailoringSuggestion } from "./types";
@@ -84,10 +85,9 @@ function SuggestionCard({ suggestion, initiallyOpen, busy, onUpdate }: { suggest
       <div className="status-chips"><span className={`status-chip status-chip--${suggestion.support_state}`}>{supported ? "Ready to review" : suggestion.support_state === "ambiguous" ? "Target ambiguous" : suggestion.review_required ? "Review required" : "Could be stronger with your input"}</span><span className={`status-chip status-chip--${suggestion.action_state}`}>{suggestion.action_state}</span></div>
     </div>
     <div id={`change-${suggestion.id}`} hidden={!expanded}>
-    {supported ? <div className="comparison" aria-label="Original and proposed wording">
-      <div><span>Original</span><p>{suggestion.original_text}</p></div>
-      <div className="comparison__proposed"><span>Proposed</span>{editing ? <textarea aria-label="Edit proposed wording" value={text} onChange={(event) => setText(event.target.value)} rows={4} /> : <p>{suggestion.current_text}</p>}</div>
-    </div> : <div className="needs-input"><strong>{suggestion.review_required ? "Review required before this wording can be used." : "No wording change has been drafted."}</strong>{suggestion.review_required && <p>{suggestion.review_note}</p>}{suggestion.clarification && <p><strong>{suggestion.review_required ? "What to confirm" : "Optional follow-up"}:</strong> {suggestion.clarification}</p>}{!suggestion.review_required && !suggestion.clarification && <p>The source passage could not be targeted safely.</p>}</div>}
+    {supported ? expanded && <SuggestionDiff original={suggestion.original_text} proposed={suggestion.current_text}
+      editor={editing && <textarea aria-label="Edit proposed wording" value={text} onChange={(event) => setText(event.target.value)} rows={4} />}
+    /> : <div className="needs-input"><strong>{suggestion.review_required ? "Review required before this wording can be used." : "No wording change has been drafted."}</strong>{suggestion.review_required && <p>{suggestion.review_note}</p>}{suggestion.clarification && <p><strong>{suggestion.review_required ? "What to confirm" : "Optional follow-up"}:</strong> {suggestion.clarification}</p>}{!suggestion.review_required && !suggestion.clarification && <p>The source passage could not be targeted safely.</p>}</div>}
     <details className="evidence-details"><summary>Why this suggestion</summary><p>{suggestion.reason}</p><dl><div><dt>Source evidence</dt><dd>{suggestion.evidence_text}</dd></div><div><dt>Location</dt><dd>{suggestion.evidence_location}</dd></div></dl><p className={`export-note export-note--${suggestion.export_state}`}>{suggestion.export_reason}</p></details>
     <div className="card-actions">
       {supported && suggestion.action_state !== "accepted" && !editing && <button className="button button--primary" disabled={busy} onClick={() => onUpdate("accepted", suggestion.current_text)}>Accept</button>}
@@ -120,9 +120,7 @@ function StudioView({ snapshot, initialDraft }: { snapshot: StudioSnapshot; init
   const [compare, setCompare] = useState(false);
   const suggestions = draft?.suggestions.filter(item => {
     if (item.action_state !== "pending" || item.support_state !== "supported") return true;
-    const clean = (text:string) => text.toLowerCase().replace(/\b(including|involving)\b/g, "").replace(/[^a-z0-9]/g, "");
-    if (item.original_text.replace(/to simulate real-world/i, "for") === item.current_text) return false;
-    return clean(item.original_text) !== clean(item.current_text);
+    return !isCosmetic(item.original_text, item.current_text);
   }) ?? [];
   const accepted = draft?.suggestions.filter((item) => item.action_state === "accepted").length ?? 0;
   const pending = suggestions.filter((item) => item.action_state === "pending").length;

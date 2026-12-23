@@ -10,6 +10,10 @@
   & .preview-scroll {max-height:68vh;background:#f1f3fa;padding:14px}
   & .preview-paper {background:white;padding:clamp(16px,2vw,36px);box-shadow:0 3px 12px #21336510;min-height:480px}
   & .comparison {grid-template-columns:minmax(0,1fr)}
+  & .comparison > div {background:white}
+  & .comparison del {background:#ffe4e6;color:#912238;text-decoration:line-through}
+  & .comparison ins {background:#d4f8e7;color:#075940;text-decoration:underline;text-underline-offset:3px}
+  & .comparison :is(del,ins) {border-radius:3px}
   & .suggestion-list {grid-template-columns:minmax(0,1fr)}
   & .suggestion-card {border-radius:12px}
   & .suggestion-card__top {

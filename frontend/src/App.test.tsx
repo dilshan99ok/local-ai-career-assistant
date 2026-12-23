@@ -44,6 +44,57 @@ afterEach(() => {
 });
 
 describe("job-specific tailoring studio", () => {
+  it("omits a pending list shuffle but keeps the reviewed card available", async () => {
+    const shuffled = {...suggestion,original_text:"DNS, DHCP and VPN.",current_text:"VPN, DNS and DHCP."};
+    const data = {...draft(), suggestions:[
+      {...shuffled,id:"pending",job_target:"Reordered list"},
+      {...shuffled,id:"saved",job_target:"Saved choice",action_state:"accepted"}
+    ]};
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      return new Response(JSON.stringify(url.endsWith("/studio") ? snapshot : url.endsWith("/draft") ? data : snapshot.job));
+    }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button",{name:/Saved choice/}));
+    expect(screen.getByRole("button",{name:"Reopen"})).toBeVisible();
+    expect(screen.queryByText("Reordered list")).toBeNull();
+    expect(screen.getByText("0 pending · 1 accepted")).toBeVisible();
+  });
+  it("highlights only changed words when expanding a suggestion and preserves technical names", async () => {
+    const change = {...suggestion, job_target:"Technical revision",
+      original_text:"Used C++ and TCP/IP in a lab.",
+      current_text:"Tested C++ and TCP/IP in a lab."};
+    const data = {...draft(), suggestions:[suggestion, {...change,id:"tech"}]};
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      return new Response(JSON.stringify(url.endsWith("/studio") ? snapshot : url.endsWith("/draft") ? data : snapshot.job));
+    }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button",{name:/Technical revision/}));
+    const removed = screen.getByText("Used",{selector:"del"});
+    const added = screen.getByText("Tested",{selector:"ins"});
+    expect(removed).toBeVisible();
+    expect(added).toBeVisible();
+    expect(removed.parentElement?.textContent).toBe(change.original_text);
+    expect(added.parentElement?.textContent).toBe(change.current_text);
+    expect(added.parentElement?.querySelectorAll("ins")).toHaveLength(1);
+    expect(removed.parentElement?.querySelectorAll("del")).toHaveLength(1);
+  });
+
+  it("opens plain editable wording and restores the highlights on cancel", async () => {
+    const data = {...draft(), suggestions:[{...suggestion,original_text:"Supported users.",current_text:"Supported DNS users."}]};
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      return new Response(JSON.stringify(url.endsWith("/studio") ? snapshot : url.endsWith("/draft") ? data : snapshot.job));
+    }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button",{name:"Edit"}));
+    expect(screen.getByRole("textbox")).toHaveValue("Supported DNS users.");
+    fireEvent.change(screen.getByRole("textbox"),{target:{value:"New draft"}});
+    fireEvent.click(screen.getByRole("button",{name:/Cancel/}));
+    expect(screen.getByText("DNS",{selector:"ins"})).toBeVisible();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
   it("opens the first pending change and preserves edits across independent disclosures", async () => {
     const data = {...draft(), suggestions:[
       {...suggestion, id:"done", job_target:"Earlier change", action_state:"accepted"},

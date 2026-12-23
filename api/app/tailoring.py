@@ -61,6 +61,7 @@ class SourceContext:
     answers: dict[str, str]
     ai_choice: str = ""
     optimised: tuple = ()
+    reviewed_keys: frozenset[str] = frozenset()
 
 
 FUNCTION_WORDS = {
@@ -274,6 +275,11 @@ class TailoringRepository:
         answers = dict(connection.execute("SELECT term, context FROM v2_experience WHERE profile_id=?", (profile_id,))) if "v2_experience" in tables else {}
         return SourceContext(
             terms=terms, answers=answers,
+            reviewed_keys=frozenset(r[0] for r in connection.execute(
+                "SELECT s.criterion_id FROM v2_tailoring_suggestions s JOIN v2_tailoring_drafts d ON s.draft_id=d.id "
+                "WHERE d.job_id=? AND d.source_profile_id=? AND d.source_text_sha256=? "
+                "AND s.action_state != 'pending' AND s.criterion_id LIKE 'focus:%'",
+                (job_id,profile_id,_sha256(resume_text)))) if "v2_tailoring_suggestions" in tables else frozenset(),
             optimised=tuple(tuple(r) for r in connection.execute(
                 "SELECT s.section_name,s.item_index,s.proposed_text,s.criterion_id FROM v2_tailoring_suggestions s "
                 "JOIN v2_tailoring_drafts d ON s.draft_id=d.id WHERE d.job_id=? AND d.source_profile_id=? "
@@ -449,11 +455,16 @@ class TailoringRepository:
                     setting, term, evidence = source
                     change = (original.rstrip(".") + f". {setting} includes {term}.", term)
                 if name == "Skills" and index in additions:
-                    change = (original.rstrip(".; ") + ". " + " ".join(additions[index]), "Confirmed skills")
+                    legacy = original.rstrip(".; ") + ". " + " ".join(additions[index])
+                    wording = (legacy if "focus:" + _sha256(legacy) in context.reviewed_keys
+                               else optimise.integrated(original, additions[index]))
+                    change = (wording, "Confirmed skills")
                 if not change:
                     continue
                 proposed, term = change
                 key = ("focus:ai:" if ai else "focus:") + _sha256(proposed)
+                if key not in context.reviewed_keys and not optimise.substantive(original, proposed):
+                    continue
                 targeted.append(self._proposal_row(
                     context, key, name, index, original, proposed, f"AI focus: {term}" if ai else f"Highlight {term}",
                     "Review the career objective. Your experience stays unchanged." if name == "Profile" and original != proposed and "Seeking a role in " in proposed else
@@ -469,6 +480,11 @@ class TailoringRepository:
                 target = items.get((name,index))
                 if not target or not optimise.verified(context,target,text,key):
                     continue
+                if key not in context.reviewed_keys:
+                    if not optimise.substantive(target[2], text):
+                        continue
+                    if target[3] and text != optimise.integrated(target[2],target[3]):
+                        continue
                 for rows in (targeted,ready,optional):
                     rows[:] = [r for r in rows if (r["section_name"],r["item_index"]) != (name,index)]
                 targeted.insert(0,self._proposal_row(context,key,name,index,target[2],text,
@@ -855,7 +871,7 @@ class TailoringRepository:
                 (timestamp, draft["id"]),
             )
             connection.commit()
-            return self._load_current(connection, context)
+            return self._load_current(connection, self._source_context(connection, job_id))
 
     def _optimisation_targets(self, ctx):
         skills = next((s["items"] for s in ctx.sections if s["name"] == "Skills"), [])

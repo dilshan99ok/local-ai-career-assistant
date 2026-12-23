@@ -21,7 +21,8 @@ Use the job to decide emphasis only. For every factual phrase check that the sam
 or its confirmations support the exact action, tool, responsibility and context.
 Profile: rewrite the opening around the most relevant existing strengths. Combine and
 reorder clauses naturally. For a new objective use "Seeking a role in <goal>." from goals.
-Skills: group related tools by relevance. Preserve each confirmation phrase with its skills.
+Skills: clarify relevant wording. Confirmations are integrated locally, so skip ids with confirmations.
+Skip changes that only rearrange a list, change punctuation or move sentences.
 Experience: lead with the relevant task and trim filler. Keep the original action verbs
 and technical vocabulary. Do not transfer evidence between jobs or sections.
 Never turn interest into experience or assistance into ownership.
@@ -84,7 +85,30 @@ def suffix(groups):
 
 
 def integrated(original, groups):
-    return original.rstrip(".; ")+", with "+suffix(groups)+"."
+    # Keep the source heading and avoid attributing its tools to either setting.
+    def skill_list(skills):
+        head, sep, last = skills.rpartition(", ")
+        if sep:
+            return head + (", and " if ", " in head else " and ") + last
+        return skills
+
+    def confirmed(prefix):
+        return next((skill_list(g[len(prefix):].rstrip(".")) for g in groups if g.startswith(prefix)), "")
+
+    work = confirmed("Workplace experience with ")
+    lab = confirmed("Lab practice in ")
+    if work and lab:
+        detail = f"My workplace experience with {work} is complemented by lab practice in {lab}."
+    else:
+        detail = f"I have workplace experience with {work}." if work else f"I have experience with {lab} in a lab."
+    return original.rstrip(".; ") + ". " + detail
+
+
+def substantive(original, proposed):
+    def words(value):
+        tokens = re.findall(r"\w+(?:[./-]\w+)*(?:\+\+|#)?", value.casefold())
+        return sorted(word for word in tokens if word != "and")
+    return words(original) != words(proposed)
 
 
 def checked_edit(ctx, target, text):
@@ -117,6 +141,8 @@ def valid(ctx, target, proposed):
     if original.casefold().rstrip(".") == proposed.casefold().rstrip("."):
         return False
     if groups:
+        if proposed == integrated(original, groups):
+            return True
         legacy = " and ".join(g[0].lower()+g[1:].rstrip(".").replace("experience with ", "experience in ") for g in groups)
         ending = next((s for s in (", with "+suffix(groups)+".", ", with "+legacy+".")
                        if proposed.casefold().endswith(s.casefold())), None)
@@ -178,21 +204,26 @@ def generate(ctx, items, settings):
     if not key or not model or not items:
         raise ValueError
     result = {}
+    cosmetic_only = True
     edits = request(key, body(ctx,items,model))["edits"]
     for edit in edits:
         i = edit["id"]
         if type(i) is not int or not 0 <= i < len(items):
             continue
         target, proposed = items[i], edit["text"]
-        if grounded(ctx,target,proposed):
-            result[target[:2]] = proposed
-        elif fallback := checked_edit(ctx,target,proposed):
-            result[target[:2]] = fallback
+        if target[3] or not isinstance(proposed,str):
+            continue
+        if not substantive(target[2], proposed):
+            continue
+        cosmetic_only = False
+        text = proposed if grounded(ctx,target,proposed) else checked_edit(ctx,target,proposed)
+        if text and substantive(target[2],text):
+            result[target[:2]] = text
     for name,index,original,groups in items:
         if name == "Skills" and groups:
             result.setdefault((name,index),integrated(original,groups))
-    if not result and not edits:
-        raise NoChanges("The model suggested no changes. Your current suggestions are still available.")
+    if not result and cosmetic_only:
+        raise NoChanges("No meaningful changes found. Your current suggestions are still available.")
     return dict(list(result.items())[:6])
 
 
