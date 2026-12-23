@@ -44,6 +44,30 @@ afterEach(() => {
 });
 
 describe("job-specific tailoring studio", () => {
+  it("opens the first pending change and preserves edits across independent disclosures", async () => {
+    const data = {...draft(), suggestions:[
+      {...suggestion, id:"done", job_target:"Earlier change", action_state:"accepted"},
+      {...suggestion, id:"next", job_target:"Next change"},
+    ]};
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      return new Response(JSON.stringify(url.endsWith("/studio") ? snapshot : url.endsWith("/draft") ? data : snapshot.job));
+    }));
+    render(<App />);
+    const earlier = await screen.findByRole("button", {name:/Earlier change/});
+    const next = screen.getByRole("button", {name:/Next change/});
+    expect(earlier).toHaveAttribute("aria-expanded","false");
+    expect(next).toHaveAttribute("aria-expanded","true");
+    fireEvent.click(screen.getByRole("button",{name:"Edit"}));
+    fireEvent.change(screen.getByRole("textbox"),{target:{value:"Draft revision"}});
+    fireEvent.click(next);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.click(earlier);
+    expect(screen.getByRole("button",{name:"Reopen"})).toBeVisible();
+    fireEvent.click(next);
+    expect(screen.getByRole("textbox")).toHaveValue("Draft revision");
+    expect(screen.getByRole("button",{name:"Reopen"})).toBeVisible();
+  });
   beforeEach(() => window.history.replaceState({}, "", "/?job=1"));
   it("requests AI focus only on click and keeps training out of the missing list", async () => {
     const score = {score:50, matched:1, total:1, exact:0, present:[], related:["Technical Support"], missing:[]};

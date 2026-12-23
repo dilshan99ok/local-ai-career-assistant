@@ -1,4 +1,7 @@
 # Current state
+### Expandable tailoring suggestions
+The first pending change opens by default. Each header toggles independently and preserves in-progress edits while collapsed. Frontend verification passed with 224 tests and a production build. Offline Chrome checks used synthetic data at a 390px content width and two desktop widths.
+
 
 Optimisation preserves the original profile body when only the proposed objective passes validation. Skills integration is reconstructed locally from scoped confirmations, even when the model returns an empty list.
 

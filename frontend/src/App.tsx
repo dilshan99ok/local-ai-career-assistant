@@ -63,14 +63,27 @@ function KeywordOverview({ snapshot }: { snapshot: StudioSnapshot }) {
   </section>;
 }
 
-function SuggestionCard({ suggestion, busy, onUpdate }: { suggestion: TailoringSuggestion; busy: boolean; onUpdate: (state: "pending" | "accepted" | "rejected", edited?: string) => Promise<void> }) {
+function SuggestionCard({ suggestion, initiallyOpen, busy, onUpdate }: { suggestion: TailoringSuggestion; initiallyOpen: boolean; busy: boolean; onUpdate: (state: "pending" | "accepted" | "rejected", edited?: string) => Promise<void> }) {
+  const [expanded, setExpanded] = useState(initiallyOpen);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(suggestion.current_text);
   useUnsavedChanges(editing && text !== suggestion.current_text);
   const supported = suggestion.support_state === "supported";
   useEffect(() => setText(suggestion.current_text), [suggestion.current_text]);
   return <article className={`suggestion-card suggestion-card--${suggestion.action_state}`}>
-    <div className="suggestion-card__top"><div><p className="suggestion-location">{suggestion.section_name}</p><h3>{suggestion.job_target}</h3></div><div className="status-chips"><span className={`status-chip status-chip--${suggestion.support_state}`}>{supported ? "Ready to review" : suggestion.support_state === "ambiguous" ? "Target ambiguous" : suggestion.review_required ? "Review required" : "Could be stronger with your input"}</span><span className={`status-chip status-chip--${suggestion.action_state}`}>{suggestion.action_state}</span></div></div>
+    <div className="suggestion-card__top">
+      <h3><button type="button" className="suggestion-toggle" aria-expanded={expanded}
+        aria-controls={`change-${suggestion.id}`} onClick={() => setExpanded(value => !value)}>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none">
+          <path d="m7 5 5 5-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+        <span>{!suggestion.job_target.includes(suggestion.section_name) &&
+          <span className="suggestion-location">{suggestion.section_name}</span>}
+          {suggestion.job_target}</span>
+      </button></h3>
+      <div className="status-chips"><span className={`status-chip status-chip--${suggestion.support_state}`}>{supported ? "Ready to review" : suggestion.support_state === "ambiguous" ? "Target ambiguous" : suggestion.review_required ? "Review required" : "Could be stronger with your input"}</span><span className={`status-chip status-chip--${suggestion.action_state}`}>{suggestion.action_state}</span></div>
+    </div>
+    <div id={`change-${suggestion.id}`} hidden={!expanded}>
     {supported ? <div className="comparison" aria-label="Original and proposed wording">
       <div><span>Original</span><p>{suggestion.original_text}</p></div>
       <div className="comparison__proposed"><span>Proposed</span>{editing ? <textarea aria-label="Edit proposed wording" value={text} onChange={(event) => setText(event.target.value)} rows={4} /> : <p>{suggestion.current_text}</p>}</div>
@@ -82,6 +95,7 @@ function SuggestionCard({ suggestion, busy, onUpdate }: { suggestion: TailoringS
       {editing && <><button className="button button--primary" disabled={busy} onClick={async () => { await onUpdate("pending", text); setEditing(false); }}>Save edit</button><button className="button button--quiet" disabled={busy} onClick={() => { setText(suggestion.current_text); setEditing(false); }}>Cancel</button></>}
       {suggestion.action_state !== "rejected" && !editing && <button className="button button--quiet" disabled={busy} onClick={() => onUpdate("rejected")}>Reject</button>}
       {suggestion.action_state !== "pending" && !editing && <button className="button" disabled={busy} onClick={() => onUpdate("pending", suggestion.current_text)}>Reopen</button>}
+    </div>
     </div>
   </article>;
 }
@@ -112,6 +126,7 @@ function StudioView({ snapshot, initialDraft }: { snapshot: StudioSnapshot; init
   }) ?? [];
   const accepted = draft?.suggestions.filter((item) => item.action_state === "accepted").length ?? 0;
   const pending = suggestions.filter((item) => item.action_state === "pending").length;
+  const firstPending = suggestions.findIndex(item => item.action_state === "pending");
   const previewSections = useMemo(() => showingSource || !draft ? snapshot.sections : draft.preview_sections, [showingSource, draft, snapshot.sections]);
   useEffect(() => () => exportController.current?.abort(), []);
 
@@ -179,7 +194,7 @@ function StudioView({ snapshot, initialDraft }: { snapshot: StudioSnapshot; init
       {draft?.optimisation ? <StudioMatch data={draft.optimisation} busy={!!busy} answer={answer} refine={refine} refining={busy === "refine"} /> : <><section className="measure-grid" aria-label="Saved fit measures"><MeasureCard measure={snapshot.evidence_measure} tone="evidence" /><MeasureCard measure={snapshot.keyword_measure} tone="terms" /></section>
       <KeywordOverview snapshot={snapshot} /></>}
       {!draft ? <section className="start-panel"><div>{actionError && <div role="alert" className="inline-error">{actionError}</div>}<p className="eyebrow">Protected working copy</p><h2>Start a job-specific draft</h2><p>The source CV remains unchanged. Only exact, verified passages can receive proposals.</p></div><button className="button button--primary" disabled={busy === "create"} onClick={startDraft}>{busy === "create" ? "Preparing…" : "Start tailoring"}</button></section> :
-        <section className="workspace" aria-label="CV tailoring workspace"><div className="suggestions-pane"><div className="workspace-heading"><div><p className="eyebrow">Prioritized review</p><h2>Suggested changes</h2><p>{pending} pending · {accepted} accepted</p></div><button className="button button--danger" disabled={!!busy} onClick={removeDraft}>Discard draft</button></div>{actionError && <div className="inline-error" role="alert">{actionError}</div>}<div className="suggestion-list">{suggestions?.length ? suggestions.map((suggestion) => <SuggestionCard key={suggestion.id} suggestion={suggestion} busy={!!busy} onUpdate={(state, edited) => changeSuggestion(suggestion, state, edited)} />) : <div className="empty-state"><h3>No targeted edit yet</h3><p>Check the missing terms or keep your current wording.</p></div>}</div></div><div className="preview-pane"><div className="preview-toolbar"><div><p className="eyebrow">Simplified content preview</p><h2>{showingSource ? "Original source CV" : "Working copy"}</h2><p id="download-status">This preview does not reproduce the source DOCX typography or page layout.</p></div><div className="preview-actions"><button className="button" onClick={() => {setCompare(false); setShowingSource(value => !value);}}>{showingSource ? "Show working copy" : "Show source"}</button><button className="button" aria-pressed={compare} onClick={() => {setShowingSource(false);setCompare(!compare);}}>Compare</button><button className={`button button--primary button--download${busy === "download" ? " button--busy" : ""}`} aria-busy={busy === "download"} aria-describedby="download-status" title={draft.download_message} disabled={!draft.download_available || !!busy} onClick={downloadWorkingCopy}>{busy === "download" ? "Preparing DOCX…" : "Download tailored DOCX"}</button></div></div><p className={`download-message ${draft.download_available ? "download-message--ready" : ""}`}>{draft.download_message}</p>{saved && <p role="status">Saved with this job. <a href={`/jobs/${snapshot.job.id}`}>View versions</a></p>}
+        <section className="workspace" aria-label="CV tailoring workspace"><div className="suggestions-pane"><div className="workspace-heading"><div><p className="eyebrow">Prioritized review</p><h2>Suggested changes</h2><p>{pending} pending · {accepted} accepted</p></div><button className="button button--danger" disabled={!!busy} onClick={removeDraft}>Discard draft</button></div>{actionError && <div className="inline-error" role="alert">{actionError}</div>}<div className="suggestion-list">{suggestions?.length ? suggestions.map((suggestion, index) => <SuggestionCard initiallyOpen={index === firstPending} key={suggestion.id} suggestion={suggestion} busy={!!busy} onUpdate={(state, edited) => changeSuggestion(suggestion, state, edited)} />) : <div className="empty-state"><h3>No targeted edit yet</h3><p>Check the missing terms or keep your current wording.</p></div>}</div></div><div className="preview-pane"><div className="preview-toolbar"><div><p className="eyebrow">Simplified content preview</p><h2>{showingSource ? "Original source CV" : "Working copy"}</h2><p id="download-status">This preview does not reproduce the source DOCX typography or page layout.</p></div><div className="preview-actions"><button className="button" onClick={() => {setCompare(false); setShowingSource(value => !value);}}>{showingSource ? "Show working copy" : "Show source"}</button><button className="button" aria-pressed={compare} onClick={() => {setShowingSource(false);setCompare(!compare);}}>Compare</button><button className={`button button--primary button--download${busy === "download" ? " button--busy" : ""}`} aria-busy={busy === "download"} aria-describedby="download-status" title={draft.download_message} disabled={!draft.download_available || !!busy} onClick={downloadWorkingCopy}>{busy === "download" ? "Preparing DOCX…" : "Download tailored DOCX"}</button></div></div><p className={`download-message ${draft.download_available ? "download-message--ready" : ""}`}>{draft.download_message}</p>{saved && <p role="status">Saved with this job. <a href={`/jobs/${snapshot.job.id}`}>View versions</a></p>}
         {compare && <div className="studio-diff">{accepted ? draft.suggestions.filter(s => s.action_state === "accepted").map(s => <div key={s.id}><strong>{s.section_name}</strong><del>{s.original_text}</del><ins>{s.current_text}</ins></div>) : "Accept a change to compare it with the original."}</div>}
         <div className="preview-scroll"><DocumentPreview sections={previewSections} showingSource={showingSource} /></div></div></section>}
       <details className="recommendation-detail"><summary>Why this CV was recommended</summary><p>{snapshot.recommended_cv.explanation}</p></details>

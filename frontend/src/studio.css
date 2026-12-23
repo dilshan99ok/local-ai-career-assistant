@@ -12,6 +12,21 @@
   & .comparison {grid-template-columns:minmax(0,1fr)}
   & .suggestion-list {grid-template-columns:minmax(0,1fr)}
   & .suggestion-card {border-radius:12px}
+  & .suggestion-card__top {
+    position:relative;align-items:center;flex-direction:row;padding:13px 14px;cursor:pointer;
+    &:hover {background:#f6f6ff}
+    &:has(:focus-visible) {outline:2px solid var(--accent);outline-offset:-3px;border-radius:10px}
+    & h3 {margin:0;min-width:0}
+    & .suggestion-location {display:block;margin-bottom:2px}
+    & .status-chips {margin-left:auto}
+  }
+  & .suggestion-toggle {
+    display:flex;align-items:center;gap:8px;padding:0;background:none;border:0;
+    font:inherit;color:inherit;text-align:left;cursor:pointer;overflow-wrap:anywhere;
+    &::after {content:"";position:absolute;inset:0}
+    & svg {flex:none;color:var(--accent)}
+    &[aria-expanded=true] svg {transform:rotate(90deg)}
+  }
   & .preview-item--accepted {background:#dff8ee}
   & .preview-pane {position:static}
   & .studio-match {background:white;border:1px solid var(--border);border-radius:16px;padding:16px;min-width:0}
