@@ -107,7 +107,7 @@ def category_check_tables(connection):
     return [(name, sql) for name, sql in rows if any(all("'" + field.casefold() + "'" in check.casefold() for field in BUILTIN_CATEGORIES) for check in re.findall(r'\bCHECK\s*\([^;]*?(?=,\s*CHECK|\)\s*$)', sql, re.I | re.S))]
 
 
-def _backup_database(path: Path):
+def _backup_database(path: Path, prefix="premigration_categories_"):
     path = path.resolve(strict=True)
     folder = path.parent / 'backups'
     if folder.is_symlink() or folder.resolve() != path.parent / 'backups':
@@ -115,9 +115,10 @@ def _backup_database(path: Path):
     folder.mkdir(exist_ok=True)
     if folder.resolve(strict=True).parent != path.parent:
         raise RuntimeError('Invalid backup folder')
-    target = folder / ('premigration_categories_' + datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S') + '.db')
+    target = folder / (prefix + datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S') + '.db')
     if target.exists() or target.is_symlink():
         raise RuntimeError('Backup already exists')
+    target.touch(exist_ok=False)
     source = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)
     try:
         with closing(sqlite3.connect(target)) as destination:

@@ -1,13 +1,18 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
-from .categories import BUILTIN_CATEGORIES, rebuild_category_check, seed_categories
+from .categories import BUILTIN_CATEGORIES, rebuild_category_check, seed_categories, _backup_database
 
 
-MIGRATION_VERSION = 15
+MIGRATION_VERSION = 16
 
 EXPECTED_COLUMNS = {
+    "v2_employers": ("id", "name", "identity", "site", "refreshed"),
+    "v2_research_jobs": ("job_id", "employer_id", "listed_company", "kind"),
+    "v2_facts": ("id", "employer_id", "category", "summary", "url", "passage", "published", "retrieved", "origin", "active"),
+    "v2_fact_choices": ("job_id", "fact_id", "selected"),
     "v2_job_documents": ("id", "job_id", "digest", "document", "created_at"),
     "v2_experience": ("profile_id", "term", "context"),
     "v2_categories": ("id", "name", "sort_order", "is_builtin", "status", "created_at", "updated_at"),
@@ -18,6 +23,13 @@ EXPECTED_COLUMNS = {
 
 def ensure_v2_schema(database_path: Path) -> None:
     """Create only v2-owned tables inside the disposable v2 database."""
+    if database_path.is_file() and database_path.stat().st_size:
+        with closing(sqlite3.connect(database_path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            current = "v2_schema_migrations" in tables and db.execute(
+                "SELECT 1 FROM v2_schema_migrations WHERE version=?", (MIGRATION_VERSION,)).fetchone()
+        if tables and not current:
+            _backup_database(database_path, "premigration_research_")
     rebuild_category_check(database_path)
     connection = sqlite3.connect(database_path)
     try:
@@ -215,6 +227,23 @@ def ensure_v2_schema(database_path: Path) -> None:
             );
             """
         )
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute("""CREATE TABLE IF NOT EXISTS v2_employers (
+            id INTEGER PRIMARY KEY, name TEXT NOT NULL, identity TEXT NOT NULL UNIQUE,
+            site TEXT NOT NULL, refreshed TEXT)""")
+        connection.execute("""CREATE TABLE IF NOT EXISTS v2_research_jobs (
+            job_id INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+            employer_id INTEGER REFERENCES v2_employers(id), listed_company TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK(kind IN ('direct','agency','unknown')))""")
+        connection.execute("""CREATE TABLE IF NOT EXISTS v2_facts (
+            id INTEGER PRIMARY KEY, employer_id INTEGER NOT NULL REFERENCES v2_employers(id),
+            category TEXT NOT NULL, summary TEXT NOT NULL, url TEXT NOT NULL, passage TEXT NOT NULL,
+            published TEXT, retrieved TEXT NOT NULL, origin TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1)""")
+        connection.execute("CREATE INDEX IF NOT EXISTS v2_facts_by_employer ON v2_facts(employer_id,active)")
+        connection.execute("""CREATE TABLE IF NOT EXISTS v2_fact_choices (
+            job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+            fact_id INTEGER NOT NULL REFERENCES v2_facts(id), selected INTEGER NOT NULL,
+            PRIMARY KEY(job_id,fact_id))""")
         seed_categories(connection)
         columns = {
             row[1] for row in connection.execute("PRAGMA table_info(v2_tailoring_suggestions)")

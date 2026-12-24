@@ -31,6 +31,8 @@ class CategoryTests(unittest.TestCase):
             CREATE TABLE job_skills(job_id INTEGER,raw_skill TEXT,specific_skill TEXT);
             INSERT INTO jobs VALUES(1,'Support','Acme','City','2026-01-01',NULL,'Synthetic');''')
         ensure_v2_schema(self.path)
+        # Isolate category rebuild tests from the initial research migration backup.
+        (self.root / "backups").rename(self.root / "initial_backups")
         self.repo = CategoryRepository(self.path)
         self.storage = patch('app.cv_library._storage_root', return_value=self.root / 'files')
         self.storage.start()
