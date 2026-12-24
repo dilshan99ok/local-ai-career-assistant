@@ -80,7 +80,8 @@ class Companies:
                 raise ResearchError("Job no longer available.")
             employer = None
             if kind != "unknown":
-                db.execute("INSERT OR IGNORE INTO v2_employers(name,identity,site) VALUES(?,?,?)",
+                db.execute("""INSERT INTO v2_employers(name,identity,site) VALUES(?,?,?)
+                    ON CONFLICT(identity) DO UPDATE SET site=excluded.site""",
                            (name,identity,site))
                 employer = db.execute("SELECT id FROM v2_employers WHERE identity=?", (identity,)).fetchone()[0]
             db.execute("INSERT OR REPLACE INTO v2_research_jobs VALUES(?,?,?,?)", (job_id,employer,job[0],kind))

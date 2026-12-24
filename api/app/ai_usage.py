@@ -13,6 +13,9 @@ from .tracking import _today_in_configured_timezone
 # Standard input, output and cached input rates, USD per million multiplied by ten.
 RATES = {"gpt-6.3-astra": (80, 400, 4), "gpt-6.2-sol": (20, 100, 1), "gpt-6-luna": (1, 5, 0.05)}
 UNITS = 10_000_000
+# Standard web search cost per call plus a conservative allowance for search content.
+SEARCH_FEE = UNITS // 100
+SEARCH_TOKENS = 128_000
 current = ContextVar("ai_settings", default=None)
 job = ContextVar("usage_job", default=None)
 
@@ -58,7 +61,8 @@ def reservation(payload):
     size = len(json.dumps(payload).encode()) + 1024
     if size > 250000:
         raise BudgetError("Request too large for short-context pricing.")
-    return size*a + payload["max_output_tokens"]*b
+    searches = payload.get("max_tool_calls",0) if any(t["type"]=="web_search" for t in payload.get("tools",[])) else 0
+    return size*a + payload["max_output_tokens"]*b + searches*(SEARCH_FEE + SEARCH_TOKENS*a)
 
 
 def post(task, url, **kwargs):
@@ -89,12 +93,15 @@ def post(task, url, **kwargs):
         tokens_in = tokens_out = cost = 0
     else:
         try:
-            usage = response.json()["usage"]
+            data = response.json()
+            usage = data["usage"]
             tokens_in, tokens_out = usage["input_tokens"], usage["output_tokens"]
             cached = (usage.get("input_tokens_details") or {}).get("cached_tokens", 0)
             if any(type(x) is not int or x < 0 for x in (tokens_in,tokens_out,cached)) or cached > tokens_in:
                 return response
             cost = math.ceil((tokens_in-cached)*a + cached*cached_rate + tokens_out*b)
+            if task == "research":
+                cost += SEARCH_FEE * sum(item.get("type") == "web_search_call" for item in data["output"])
         except (KeyError, TypeError, ValueError, AttributeError):
             return response
     with closing(connect(store)) as db, db:

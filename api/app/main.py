@@ -65,6 +65,8 @@ logger = logging.getLogger(__name__)
 
 
 from . import ai_usage
+from .company import ResearchError
+from .research_routes import router as research_router
 from .ai_settings import StudioSettings, router as settings_router
 
 
@@ -99,6 +101,12 @@ def create_app(
         lifespan=lifespan,
     )
     app.include_router(settings_router)
+    app.include_router(research_router)
+
+    @app.exception_handler(ResearchError)
+    @app.exception_handler(ai_usage.BudgetError)
+    async def research_error(_request: Request, error: ValueError):
+        return JSONResponse(status_code=409,content={"message":str(error)})
 
     @app.exception_handler(CategoryError)
     async def category_error(_request: Request, error: CategoryError):

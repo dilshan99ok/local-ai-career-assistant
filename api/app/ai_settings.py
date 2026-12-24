@@ -162,7 +162,7 @@ async def update(action: str, request: Request):
             ai_usage.set_limit(store, cents)
             return store.public()
         routes = body.get("routes")
-        if routes is not None and (not isinstance(routes, dict) or set(routes) != {"field","analysis"} or
+        if routes is not None and (not isinstance(routes, dict) or set(routes) not in ({"field","analysis"},{"field","analysis","research"}) or
                                    any(v != "" and v not in MODELS for v in routes.values())):
             raise ValueError
         model = body.get("model")
