@@ -70,3 +70,11 @@ it("saves separate models while leaving field detection local",async()=>{
   expect(await screen.findByText("Settings saved.")).toBeVisible();
   expect(calls).toHaveBeenLastCalledWith("/api/ai-settings/save",expect.objectContaining({body:JSON.stringify({model:"two",key:"",routes})}));
 });
+it("enables a separate company research model without changing other tasks",async()=>{
+  const routes={analysis:"",field:"",research:"one"};
+  const calls=setup(response({...saved,usage}),response({...saved,usage,routes}));
+  fireEvent.change(await screen.findByLabelText("Company research"),{target:{value:"one"}});
+  fireEvent.click(screen.getByText("Save settings"));
+  expect(await screen.findByText("Settings saved.")).toBeVisible();
+  expect(calls).toHaveBeenLastCalledWith("/api/ai-settings/save",expect.objectContaining({body:JSON.stringify({model:"two",key:"",routes})}));
+});

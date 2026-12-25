@@ -1,0 +1,41 @@
+#root .company-research {
+  max-width:min(1200px,var(--content-max));overflow-wrap:anywhere;
+  & .page-heading {margin-bottom:20px}
+  & .page-heading h2 {font-size:clamp(24px,2.3vw,34px);letter-spacing:-.04em;margin:0}
+  & .research-grid {display:grid;grid-template-columns:minmax(0,1.9fr) minmax(290px,1fr);gap:22px;align-items:start;border:0;padding:0;margin:0;min-width:0}
+  & .research-stack, & .research-form {display:grid;gap:16px;min-width:0}
+  & .detail-card {margin:0;padding:clamp(16px,2vw,26px);min-width:0}
+  & .employer-panel {display:grid;gap:16px}
+  & .employer-panel > .research-actions:first-child button {margin-left:auto}
+  & h3 {font-size:18px;margin:0;letter-spacing:-.02em}
+  & .research-actions {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+  & a {display:inline-flex;align-items:center;gap:4px;color:var(--accent);font-weight:600}
+  & a svg {width:14px;height:14px}
+  & small {display:block;font-size:13px;line-height:1.55;color:var(--muted)}
+  & .research-form label {display:grid;gap:7px;font-weight:600}
+  & textarea.form-control {min-height:90px;resize:vertical}
+  & .research-fact {margin-top:18px;padding:20px 0 6px;border-top:1px solid var(--border)}
+  & .research-fact p {font-size:16px;line-height:1.55;margin:10px 0}
+  & .research-fact details {margin:14px 0}
+  & .research-fact .status-chip {background:#eef0ff;color:#4536ae}
+  & summary {cursor:pointer;font-weight:600}
+  & blockquote {margin:12px 0;padding:14px;background:#f6f8ff;border-left:3px solid #958ce7;line-height:1.6}
+  & .research-choice {display:inline-flex;align-items:center;gap:9px;cursor:pointer;font-weight:600}
+  & input[type=checkbox] {width:18px;height:18px;margin:0;accent-color:var(--accent)}
+  & .letter-brief {background:linear-gradient(150deg,#eeedff,#fff 75%);border-color:#dcdafa;line-height:1.55}
+  & .letter-brief ul {padding-left:20px}
+  & .letter-brief li {margin-bottom:12px}
+  & .letter-brief .eyebrow {color:#5241bb;margin:0 0 8px}
+  & .research-stale {color:#8c4f00;font-weight:600;margin:0}
+  & [role=status] {color:#096457}
+  @media(max-width:820px) {
+    & .research-grid {grid-template-columns:minmax(0,1fr)}
+    & .employer-panel > .research-actions:first-child button {margin-left:0}
+  }
+}
+#root .job-detail .role-banner nav {flex-wrap:wrap}
+@media(max-width:540px) {
+  #root .job-detail .role-banner nav {gap:8px;padding:0 8px;font-size:13px}
+  #root .job-detail .role-banner nav svg {display:none}
+  #root .job-header .context-nav a {padding:9px 6px;font-size:13px}
+}

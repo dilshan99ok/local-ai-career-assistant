@@ -252,7 +252,7 @@ export default function App() {
   const legacyStudio = route === "/" && new URLSearchParams(window.location.search).has("job");
   const scopedApplication = route.match(/^\/jobs\/(\d+)\/application$/);
   const workspace = tailorMatch || cvMatch || researchMatch;
-  const legacyJobDetail = cvMatch || researchMatch;
+  const legacyJobDetail = cvMatch;
   if (scopedApplication) return <AppShell><LegacyJobApplicationRedirect jobId={Number(scopedApplication[1])} /></AppShell>;
   if (legacyJobDetail) return <AppShell><JobDetailPage jobId={Number(legacyJobDetail[1])} /></AppShell>;
   if (workspace || legacyStudio) {

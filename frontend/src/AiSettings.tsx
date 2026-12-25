@@ -87,10 +87,18 @@ export function AiSettings() {
             <small>{task==="analysis"?"Sends the job description for analysis.":"Sends the title and a filtered excerpt when rules are uncertain."}
               {routes[task] && (task==="analysis"?" Example (2,000 in / 1,000 out) · ":" Example (600 in / 100 out) · ")+estimate(config.usage,routes[task],task==="analysis"?2000:600,task==="analysis"?1000:100)}</small>
           </div>)}
+          <label>Company research
+            <select className="form-control" value={routes.research ?? ""} onChange={e=>{reset();setProbe("profile");setRoutes({...routes,research:e.target.value});}}>
+              <option value="">Manual sources only</option>
+              {Object.entries(config.models).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
+          <small>Search uses the confirmed public employer name and domain. Web search and token charges apply only when you start or refresh research.</small>
           <label>Test connection for<select className="form-control" value={probe} onChange={e=>{reset();setProbe(e.target.value);}}>
             <option value="profile">CV optimisation</option>
             {routes.analysis && <option value="analysis">Job requirements</option>}
             {routes.field && <option value="field">Field detection</option>}
+            {routes.research && <option value="research">Company research (model only)</option>}
           </select></label>
         </>}
         <small>Testing sends a short sample to OpenAI and may incur a small API charge. It saves nothing.</small>

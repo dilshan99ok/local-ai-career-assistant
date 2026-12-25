@@ -1,0 +1,90 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, it, expect, vi } from "vitest";
+import App from "./App";
+
+const company={id:1,name:"Example",kind:"direct",site:"https://example.org",refreshed:null,stale:false};
+const fact={id:1,category:"Services",summary:"Supports regional networks.",passage:"Networks for schools and libraries.",
+  url:"https://example.org/about",retrieved:"2026-02-01",origin:"Web",selected:0};
+const saved={listed:"Example",company,facts:[fact],reserve:0.31};
+afterEach(()=>{cleanup();vi.unstubAllGlobals();});
+
+function open(initial:object=saved,next:object=saved,fail=false){
+  window.history.replaceState({},"","/jobs/1/research");
+  const writes:object[]=[];
+  vi.stubGlobal("fetch",vi.fn(async (input:RequestInfo|URL,init?:RequestInit)=>{
+    const url=String(input);
+    if(init?.body){
+      writes.push(JSON.parse(String(init.body)));
+      return Response.json(fail?{message:"Research unavailable"}:next,{status:fail?409:200});
+    }
+    if(url.endsWith("/company"))return Response.json(initial);
+    if(url.endsWith("/research"))return Response.json({findings:[]});
+    return Response.json({title:"Technician",company:"Example",id:1});
+  }));
+  render(<App/>);
+  return writes;
+}
+
+it("confirms a known agency client without starting a paid search",async()=>{
+  const writes=open({...saved,company:null,facts:[]});
+  fireEvent.change(await screen.findByLabelText("Listing type"),{target:{value:"agency"}});
+  expect(screen.getByLabelText("Client name")).toHaveValue("");
+  fireEvent.change(screen.getByLabelText("Client name"),{target:{value:"Example"}});
+  fireEvent.change(screen.getByLabelText("Official website"),{target:{value:company.site}});
+  fireEvent.click(screen.getByText("Confirm employer"));
+  expect(await screen.findByText("Research company")).toBeVisible();
+  expect(writes).toEqual([{name:"Example",kind:"agency",site:company.site}]);
+});
+
+it("allows skipping an undisclosed client",async()=>{
+  open({...saved,company:null},{...saved,company:{kind:"unknown",id:null},facts:[]});
+  fireEvent.change(await screen.findByLabelText("Listing type"),{target:{value:"unknown"}});
+  fireEvent.click(screen.getByText("Skip research"));
+  expect(await screen.findByText("Change employer")).toBeVisible();
+  expect(screen.queryByText("Research company")).toBeNull();
+});
+
+it("searches only after a click and exposes the source passage",async()=>{
+  const writes=open({...saved,facts:[]});
+  const start=await screen.findByText("Research company");
+  expect(writes).toHaveLength(0);
+  fireEvent.click(start);
+  fireEvent.click(await screen.findByText("Why this fact?"));
+  expect(screen.getByText(fact.passage)).toBeVisible();
+  expect(writes).toEqual([{employer:1,refresh:false}]);
+});
+
+it("keeps stale findings usable if a refresh fails",async()=>{
+  open({...saved,company:{...company,refreshed:"2025-01-01",stale:true}},saved,true);
+  expect(await screen.findByText(/Over 30 days/)).toBeVisible();
+  fireEvent.click(screen.getByText("Refresh research"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Research unavailable");
+  expect(screen.getByText(fact.summary)).toBeVisible();
+});
+
+it("adds a manual source without a research model",async()=>{
+  const writes=open({...saved,facts:[],reserve:null});
+  fireEvent.click(await screen.findByText("Add source"));
+  for(const [label,value] of [["Source URL",fact.url],["Exact source passage",fact.passage],["Finding",fact.summary]])
+    fireEvent.change(screen.getByLabelText(label),{target:{value}});
+  fireEvent.click(screen.getByText("Save source"));
+  expect(await screen.findByText(fact.summary)).toBeVisible();
+  expect(writes).toHaveLength(1);
+});
+
+it("edits the summary while retaining the original evidence",async()=>{
+  open(saved,{...saved,facts:[{...fact,summary:"Regional services."}]});
+  fireEvent.click(await screen.findByText("Why this fact?"));
+  fireEvent.click(screen.getByText("Edit finding"));
+  fireEvent.change(screen.getByLabelText("Edit finding"),{target:{value:"Regional services."}});
+  fireEvent.click(screen.getByText("Save changes"));
+  expect(await screen.findByText("Regional services.",{selector:"p"})).toBeVisible();
+  expect(screen.getByText(fact.passage)).toBeVisible();
+});
+
+it("includes a selected finding in this job's letter notes",async()=>{
+  const writes=open(saved,{...saved,facts:[{...fact,selected:1}]});
+  fireEvent.click(await screen.findByLabelText("Include in cover letter"));
+  await waitFor(()=>expect(screen.getByText("Cover letter notes · 1")).toBeVisible());
+  expect(writes).toEqual([{employer:1,selected:true}]);
+});

@@ -21,7 +21,6 @@ import {
   acceptDescriptionCorrection,
   loadJobs,
   loadCvLibrary, loadCvPool, loadCvDetail, loadCvPreview, createCv, replaceCv, updateCv, deleteCv,
-  loadResearch,
   loadStudio,
   loadApplications,
   loadDashboardSummary,
@@ -37,7 +36,7 @@ import {
   updateJobAnalysis,
   formatApiError,
 } from "./api";
-import type { Application, Criterion, CvLibraryItem, CvPoolItem, CvDetail, DashboardAttention, DashboardSummary, DescriptionCorrection, JobAnalysis, JobDetail, JobIntake, JobListItem, ResearchWorkspace, StudioSnapshot, WorkRightsFinding } from "./types";
+import type { Application, Criterion, CvLibraryItem, CvPoolItem, CvDetail, DashboardAttention, DashboardSummary, DescriptionCorrection, JobAnalysis, JobDetail, JobIntake, JobListItem, StudioSnapshot, WorkRightsFinding } from "./types";
 import { VersionBanner } from "./VersionBanner";
 import { CvLibraryPage } from "./CvLibraryPage";
 export { CvLibraryPage };
@@ -106,13 +105,14 @@ export function JobHeader({ jobId, tab, job }: { jobId: number; tab: string; job
     </div>
     <nav aria-label="Job navigation">
       <a href={base} aria-current="page"><Icon name="Overview"/>Overview</a>
+      <a href={base + "/research"}><Icon name="External"/>Company research</a>
       <a href={base + "/tailor"}><Icon name="Document"/>Tailor CV</a>
     </nav>
   </header>;
   return <header className="job-header"><a className="back-link" href="/jobs">← Back to jobs</a>
     <h1>{details?.title || `Saved job #${jobId}`}</h1>
     {details && <><p>{details.company}</p><div className="metadata">{[formatJobLocation(details).label, details.work_mode && details.work_mode !== "Unknown" ? details.work_mode : null, details.application_status || "Not started"].filter(Boolean).map((item, i) => <span key={i}>{item}</span>)}{details.state_conflict && <span className="state-conflict-chip">Check state</span>}</div></>}
-    <nav className="context-nav" aria-label="Job navigation">{[["", "Overview"], ["tailor", "Tailor CV"]].map(([suffix,label]) => <a key={label} href={base + (suffix ? "/" + suffix : "")} aria-current={tab === suffix ? "page" : undefined}>{label}</a>)}</nav>
+    <nav className="context-nav" aria-label="Job navigation">{[["", "Overview"], ["research", "Company research"], ["tailor", "Tailor CV"]].map(([suffix,label]) => <a key={label} href={base + (suffix ? "/" + suffix : "")} aria-current={tab === suffix ? "page" : undefined}>{label}</a>)}</nav>
   </header>;
 }
 
@@ -385,14 +385,7 @@ export function CvReviewPage({ jobId }: { jobId: number }) {
   </main>;
 }
 
-export function ResearchPage({ jobId }: { jobId: number }) {
-  const [research, setResearch] = useState<ResearchWorkspace | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => { loadResearch(jobId).then(setResearch).catch((reason) => setError(reason instanceof Error ? reason.message : "Research could not be loaded.")); }, [jobId]);
-  if (error) return <main className="page-shell"><PageError error={error} /></main>;
-  if (!research) return <PageStatus label="Loading research" />;
-  return <main className="page-shell dashboard-page"><section className="page-heading"><div><h2>Employer research</h2></div></section><section className="detail-card"><div className="detail-card__heading"><h2>Official website</h2>{research.official_url && <a className="button" href={research.official_url} target="_blank" rel="noreferrer">Open source</a>}</div><p>{research.official_url || "No confirmed official website is saved for this job."}</p></section>{research.findings.length ? <section className="research-list" aria-label="Research findings">{research.findings.map((finding) => <article className="detail-card research-card" key={finding.id}><div className="research-card__heading"><span className="status-chip">{finding.category}</span><span className="status-chip">{finding.status}</span></div><h2>{finding.approved_use || finding.proposed_use}</h2><details><summary>View source evidence</summary><p>{finding.source_passage}</p>{finding.source_url && <a href={finding.source_url} target="_blank" rel="noreferrer">{finding.page_title || finding.source_url}</a>}</details></article>)}</section> : <section className="empty-state"><h2>No saved research yet</h2><p>Research findings will appear here after an official source has been confirmed and reviewed.</p></section>}</main>;
-}
+export { ResearchPage } from "./ResearchPage";
 
 export function ReviewJobPage({ intakeId }: { intakeId: number }) {
   const [intake, setIntake] = useState<JobIntake | null>(null);
