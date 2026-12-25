@@ -9,6 +9,7 @@ from .categories import BUILTIN_CATEGORIES, rebuild_category_check, seed_categor
 MIGRATION_VERSION = 16
 
 EXPECTED_COLUMNS = {
+    "v2_letter_notes": ("job_id", "interest", "contribution"),
     "v2_employers": ("id", "name", "identity", "site", "refreshed"),
     "v2_research_jobs": ("job_id", "employer_id", "listed_company", "kind"),
     "v2_facts": ("id", "employer_id", "category", "summary", "url", "passage", "published", "retrieved", "origin", "active"),
@@ -228,6 +229,9 @@ def ensure_v2_schema(database_path: Path) -> None:
             """
         )
         connection.execute("BEGIN IMMEDIATE")
+        connection.execute("""CREATE TABLE IF NOT EXISTS v2_letter_notes (
+            job_id INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+            interest TEXT NOT NULL, contribution TEXT NOT NULL)""")
         connection.execute("""CREATE TABLE IF NOT EXISTS v2_employers (
             id INTEGER PRIMARY KEY, name TEXT NOT NULL, identity TEXT NOT NULL UNIQUE,
             site TEXT NOT NULL, refreshed TEXT)""")

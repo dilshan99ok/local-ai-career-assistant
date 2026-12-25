@@ -60,9 +60,21 @@ class Companies:
                 company["stale"] = bool(stamp and now() - datetime.fromisoformat(stamp) >= timedelta(days=30))
                 for row in db.execute("""SELECT f.*, coalesce(c.selected,0) AS selected FROM v2_facts f
                     LEFT JOIN v2_fact_choices c ON c.fact_id=f.id AND c.job_id=?
-                    WHERE f.employer_id=? AND f.active=1 ORDER BY selected DESC,f.id""", (job_id,company["id"])):
+                    WHERE f.employer_id=? AND (f.active=1 OR c.selected=1)
+                    ORDER BY selected DESC,f.id""", (job_id,company["id"])):
                     facts.append(dict(row))
-            return dict(listed=job[0], company=company, facts=facts)
+            notes = db.execute("SELECT interest,contribution FROM v2_letter_notes WHERE job_id=?", (job_id,)).fetchone()
+            return dict(listed=job[0], company=company, facts=facts,
+                        notes=dict(notes) if notes and link else dict(interest="", contribution=""))
+
+    def save_notes(self, job_id, employer, interest, contribution):
+        with closing(self.connect()) as db, db:
+            self.check(db,job_id,employer)
+            db.execute("INSERT OR REPLACE INTO v2_letter_notes VALUES(?,?,?)", (job_id,interest,contribution))
+
+    def confirmations(self, profile_id):
+        with closing(self.connect()) as db:
+            return dict(db.execute("SELECT term,context FROM v2_experience WHERE profile_id=?", (profile_id,)))
 
     def identify(self, job_id, kind, name, site):
         name = " ".join(name.split())
@@ -84,13 +96,17 @@ class Companies:
                     ON CONFLICT(identity) DO UPDATE SET site=excluded.site""",
                            (name,identity,site))
                 employer = db.execute("SELECT id FROM v2_employers WHERE identity=?", (identity,)).fetchone()[0]
+            previous = db.execute("SELECT employer_id,listed_company FROM v2_research_jobs WHERE job_id=?", (job_id,)).fetchone()
+            if previous and tuple(previous) != (employer,job[0]):
+                db.execute("DELETE FROM v2_letter_notes WHERE job_id=?", (job_id,))
+                db.execute("DELETE FROM v2_fact_choices WHERE job_id=?", (job_id,))
             db.execute("INSERT OR REPLACE INTO v2_research_jobs VALUES(?,?,?,?)", (job_id,employer,job[0],kind))
 
     @staticmethod
     def check(db, job_id, employer):
         db.execute("BEGIN IMMEDIATE")
         if not db.execute("""SELECT 1 FROM v2_research_jobs j JOIN jobs ON jobs.id=j.job_id
-                 WHERE j.job_id=? AND j.employer_id=? AND jobs.company=j.listed_company""",
+                 WHERE j.job_id=? AND j.employer_id IS ? AND jobs.company=j.listed_company""",
                  (job_id,employer)).fetchone():
             raise ResearchError("The employer changed. Reload the page.")
 
@@ -104,12 +120,15 @@ class Companies:
                 db.execute("UPDATE v2_facts SET active=0 WHERE employer_id=? AND origin='Web'", (employer,))
                 db.execute("UPDATE v2_employers SET refreshed=? WHERE id=?", (stamp,employer))
             for fact in facts:
+                if refresh and db.execute("""SELECT 1 FROM v2_facts WHERE employer_id=? AND url=?
+                        AND passage=? AND origin='Edited' AND active=1""",
+                        (employer,fact["url"],fact["passage"])).fetchone():
+                    continue
                 fields = (employer,fact["category"],fact["summary"],source_url(fact["url"]),fact["passage"],fact.get("published"))
                 existing = db.execute("""SELECT id,origin FROM v2_facts WHERE employer_id=? AND category=?
                     AND summary=? AND url=? AND passage=? AND published IS ? ORDER BY id DESC LIMIT 1""",fields).fetchone()
                 if existing:
-                    if existing["origin"] == "Web":
-                        db.execute("UPDATE v2_facts SET active=1,retrieved=? WHERE id=?", (stamp,existing["id"]))
+                    db.execute("UPDATE v2_facts SET active=1,retrieved=? WHERE id=?", (stamp,existing["id"]))
                 else:
                     db.execute("""INSERT INTO v2_facts(employer_id,category,summary,url,passage,published,retrieved,origin)
                         VALUES(?,?,?,?,?,?,?,?)""", (*fields,stamp,"Web" if refresh else "Manual"))
@@ -117,13 +136,15 @@ class Companies:
     def change(self, job_id, employer, fact_id, selected=None, summary=None):
         with closing(self.connect()) as db, db:
             self.check(db,job_id,employer)
-            if not db.execute("SELECT 1 FROM v2_facts WHERE employer_id=? AND id=? AND active=1",
-                              (employer,fact_id)).fetchone():
+            if not db.execute("""SELECT 1 FROM v2_facts WHERE employer_id=? AND id=? AND
+                    (active=1 OR EXISTS(SELECT 1 FROM v2_fact_choices WHERE job_id=? AND fact_id=? AND selected=1))""",
+                              (employer,fact_id,job_id,fact_id)).fetchone():
                 raise ResearchError("Finding unavailable. Reload the research.")
             if summary is not None:
-                db.execute("UPDATE v2_facts SET summary=?,origin='Edited' WHERE id=?", (summary,fact_id))
+                db.execute("UPDATE v2_facts SET summary=?,origin='Edited',active=1 WHERE id=?", (summary,fact_id))
                 db.execute("DELETE FROM v2_fact_choices WHERE fact_id=?", (fact_id,))
             elif selected is not None:
                 db.execute("INSERT OR REPLACE INTO v2_fact_choices VALUES(?,?,?)",(job_id,fact_id,int(selected)))
             else:
                 db.execute("UPDATE v2_facts SET active=0 WHERE id=?", (fact_id,))
+                db.execute("DELETE FROM v2_fact_choices WHERE fact_id=?", (fact_id,))

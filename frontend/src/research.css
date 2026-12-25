@@ -13,7 +13,8 @@
   & a svg {width:14px;height:14px}
   & small {display:block;font-size:13px;line-height:1.55;color:var(--muted)}
   & .research-form label {display:grid;gap:7px;font-weight:600}
-  & textarea.form-control {min-height:90px;resize:vertical}
+  & textarea.form-control {min-height:90px;resize:vertical;padding:10px 12px}
+  & .employer-panel p {margin:0}
   & .research-fact {margin-top:18px;padding:20px 0 6px;border-top:1px solid var(--border)}
   & .research-fact p {font-size:16px;line-height:1.55;margin:10px 0}
   & .research-fact details {margin:14px 0}
@@ -25,6 +26,9 @@
   & .letter-brief {background:linear-gradient(150deg,#eeedff,#fff 75%);border-color:#dcdafa;line-height:1.55}
   & .letter-brief ul {padding-left:20px}
   & .letter-brief li {margin-bottom:12px}
+  & .research-topics {padding:12px 0;border-block:1px solid #dbdeef;margin-bottom:16px}
+  & .personal-notes {margin:18px 0}
+  & .personal-notes textarea {background:white;font-weight:400;line-height:1.5}
   & .letter-brief .eyebrow {color:#5241bb;margin:0 0 8px}
   & .research-stale {color:#8c4f00;font-weight:600;margin:0}
   & [role=status] {color:#096457}

@@ -93,12 +93,13 @@ class SettingsTests(unittest.TestCase):
                 self.assertEqual(c.get(URL).json()["usage"]["rows"], [])
 
     def test_model_routing_survives_restart(self):
-        routes = {"analysis":"gpt-6-luna","field":""}
+        routes = {"analysis":"gpt-6-luna","field":"","research":"gpt-6.2-sol"}
         with self.client() as c:
             self.assertEqual(c.post(URL+"/save", json=dict(DATA,routes=routes)).json()["routes"],routes)
         with self.client() as c:
             store = c.app.state.studio_settings
             self.assertEqual(store.for_task("analysis")[1], "gpt-6-luna")
+            self.assertEqual(store.for_task("research")[1], "gpt-6.2-sol")
             self.assertFalse(store.for_task("field")[1])
             self.assertEqual(store.active()[1], DATA["model"])
 

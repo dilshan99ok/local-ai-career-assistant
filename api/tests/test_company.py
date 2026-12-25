@@ -76,6 +76,77 @@ class CompanyStorage(unittest.TestCase):
 
 
 class ResearchAPI(unittest.TestCase):
+    def test_brief_uses_only_selected_sources_and_job_specific_notes(self):
+        chosen = self.client.post(self.base+"/facts",json=dict(FACT,**self.link)).json()["facts"][0]
+        self.client.post(self.base+"/facts",json=dict(FACT,**self.link,summary="Unselected service."))
+        self.client.patch(self.base+"/facts/"+str(chosen["id"]),json=dict(self.link,selected=True))
+        values = dict(interest="I like helping local schools.", contribution="I could help explain fixes clearly.")
+        with patch("app.ai_usage.httpx.post") as post:
+            response = self.client.post(self.base+"/notes",json=dict(values,**self.link))
+            self.assertEqual(response.status_code,200)
+            brief = self.client.get(self.base).json()["brief"]
+            post.assert_not_called()
+        self.assertEqual(brief["notes"],values)
+        self.assertEqual([f["id"] for f in brief["sources"]],[chosen["id"]])
+        self.assertEqual(brief["sources"][0]["url"],FACT["url"])
+        self.assertIn("without retelling",brief["voice"])
+        changed = self.client.post(self.base+"/identify",json={"kind":"unknown"}).json()
+        self.assertFalse(changed["brief"]["sources"])
+        self.assertFalse(changed["brief"]["notes"]["interest"])
+        self.assertEqual(self.client.post(self.base+"/notes",json=dict(values,**self.link)).status_code,409)
+        self.assertEqual(self.client.post(self.base+"/notes",json=dict(values,employer=None)).status_code,200)
+
+    def test_selected_source_survives_changed_search_but_can_be_deselected(self):
+        with patch("app.company_search.search",return_value=[FACT]):
+            web = self.search().json()["facts"][0]
+        url = self.base+"/facts/"+str(web["id"])
+        self.client.patch(url,json=dict(self.link,selected=True))
+        with patch("app.company_search.search",return_value=[dict(FACT,summary="Updated finding.")]):
+            brief = self.search(True).json()["brief"]
+        self.assertTrue(brief["sources"][0]["previous"])
+        self.assertEqual(brief["sources"][0]["summary"],FACT["summary"])
+        state = self.client.patch(url,json=dict(self.link,selected=False)).json()
+        self.assertEqual(len(state["facts"]),1)
+        self.assertFalse(state["brief"]["sources"])
+
+    def test_no_recommendation_still_allows_notes(self):
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("DELETE FROM job_resume_recommendations")
+        self.assertIsNone(self.client.get(self.base).json()["brief"]["profile_id"])
+
+    def test_brief_keeps_lab_and_work_separate_and_omits_goals(self):
+        from app.letter_brief import letter_brief
+        from types import SimpleNamespace as NS
+        def section(name, text):
+            return NS(name=name,items=[NS(text=text,type="Bullet")])
+        cv = NS(state="ready",recommended_cv=NS(id=123),sections=[
+            section("Profile","Seeking Azure work."),section("Projects & Labs","Used hardware in a private lab."),
+            section("Experience","Supported Linux at Private Employer."),section("Skills","DNS")])
+        state = dict(notes={},facts=[dict(FACT,passage="Our Linux team helps local schools.",selected=1,
+                    id=1,retrieved="today",active=1,origin="Manual",published=None)])
+        jd = "Linux and hardware required. Azure and DNS. You will learn Python."
+        answers = {"Hardware":"lab","Linux":"work"}
+        brief = letter_brief(jd,state,cv,answers)
+        self.assertEqual(brief["sources"][0]["topics"],["Linux"])
+        topics = {topic["term"]:topic["references"] for topic in brief["topics"]}
+        self.assertEqual(topics,{"Hardware":["Confirmed in a lab","Projects & Labs"],
+                                "Linux":["Confirmed at work","Experience"],"DNS":["Skills"],"Azure":[]})
+        self.assertNotIn("Private Employer",json.dumps(brief))
+        cv.state = "stale"
+        self.assertFalse(any(t["references"] for t in letter_brief(jd,state,cv,answers)["topics"]))
+
+    def test_web_boilerplate_rejected(self):
+        noisy = dict(FACT,passage="Skip to main content. Apply now for new job alerts.")
+        with patch("app.company_search.page_text",return_value=noisy["passage"]):
+            self.assertFalse(company_search.verified_facts(self.reply([noisy],[FACT["url"]]),SITE))
+
+    def test_edited_source_is_not_overwritten_or_duplicated_on_refresh(self):
+        with patch("app.company_search.search",return_value=[FACT]):
+            web = self.search().json()["facts"][0]
+            self.client.patch(self.base+"/facts/"+str(web["id"]),json=dict(self.link,summary="Corrected wording."))
+            facts = self.search(True).json()["facts"]
+        self.assertEqual([fact["summary"] for fact in facts],["Corrected wording."])
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

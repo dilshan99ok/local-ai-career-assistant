@@ -2,6 +2,7 @@
 from datetime import date
 from html.parser import HTMLParser
 from http.client import HTTPException, HTTPSConnection
+from ipaddress import ip_address
 import json
 import re
 import socket
@@ -63,6 +64,8 @@ def page_text(url):
     parsed = urlsplit(source_url(url))
     addresses = socket.getaddrinfo(parsed.hostname,443,type=socket.SOCK_STREAM)
     validate_public_url(url, lambda *_: addresses)
+    if any(ip_address(record[4][0]).is_multicast for record in addresses):
+        return ""
     connection = HTTPSConnection(parsed.hostname,timeout=3)
     connection._create_connection = lambda *a, **kw: socket.create_connection((addresses[0][4][0],443),3)
     try:
@@ -97,7 +100,7 @@ def verified_facts(data, site):
             summary = " ".join(fact["summary"].split())
             if (fact["category"] not in CATEGORIES or not 40 <= len(passage) <= 400
                     or not 10 <= len(summary) <= 320 or passage in seen
-                    or re.search(r"@|ignore previous|system prompt|accept cookies|(?:\d[\s()+-]*){9}",passage+" "+summary,re.I)):
+                    or re.search(r"@|ignore previous|system prompt|accept cookies|apply now|skip to (?:main )?content|job alerts|equal opportunity employer|(?:\d[\s()+-]*){9}",passage+" "+summary,re.I)):
                 continue
             if url not in pages:
                 pages[url] = page_text(url)

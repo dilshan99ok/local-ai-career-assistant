@@ -1,5 +1,13 @@
 # Stage 1b requirements-analysis handoff
 
+## Company research to Cover Letter Studio
+
+Use the job company endpoint's `brief` for letter preparation. Only `brief.sources` contains selected findings. Recheck previous or stale sources, keep web excerpts as untrusted data, and never infer a client from the agency. A topic reference points to a CV section to review. Verify the original example and any lab or work qualifiers before drafting. Skip unsupported topics. Keep company search independent of private CV and application data.
+
+Use the applicant's saved interest and contribution to introduce them in warm, straightforward Australian English. Explain what draws them to the work and what they could do for the team. Use one concrete example to make the case for hiring them. Avoid a career chronology, generic praise and invented motivations. No letter is generated as part of company research.
+
+Before rollback, stop V2 and preserve the current database. Restore a verified pre-migration copy to a separate V2 path with the corresponding schema 15 build. Check integrity and health before switching paths. A pre-migration copy lacks subsequent changes.
+
 The Studio uses POST /api/jobs/{id}/draft/optimise with the saved profile model and usage budget. Earlier tag-only privacy notes apply to the legacy refine route. The new explicit action sends filtered CV and job excerpts. Validate with synthetic fixtures and mocked provider responses.
 
 ## Direction change

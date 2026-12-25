@@ -1,5 +1,16 @@
 # Current state
 
+### Company research and cover letter preparation
+Jobs now have a Company research tab. Confirm a public employer name and HTTPS site, identify a known agency client or skip an undisclosed client. The same confirmed name and domain share findings. Switching employers clears that job’s selections and personal notes. Previous imported research remains read-only.
+
+Web research is optional. Select a Company research model in AI settings and save. Testing the connection checks the model only. Research company and Refresh research use the app's monthly budget, including a web tool fee and an allowance for search tokens. Search sends the employer name and domain. Source verification retrieves public HTTPS pages from that domain or its subdomains. A matching passage establishes provenance but the applicant should check the summary. Redirects, dynamic content and inaccessible pages can prevent verification. Use Add source for manual excerpts.
+
+Review searches older than 30 days. Selected older findings survive refresh with a warning if absent from the new results. Shared edits clear approvals. The local brief connects selected passages to job topics, recommended CV section references and lab or work confirmations. It includes two personal notes and writing guidance. Letter generation and export are separate future work.
+
+Migration 16 adds five V2 research and letter preparation tables. Existing databases require a verified SQLite backup in the adjacent backups directory before migration. The local restart verified version 15 in the backup and 16 in the running database. Both passed integrity checks. Health and the served frontend bundle passed.
+
+Verification used 311 API tests, 237 frontend tests, a production build and synthetic Chrome checks at desktop and narrow widths. Provider responses were simulated. Live paid search and employer site availability remain unverified.
+
 ### Tailoring review polish
 Confirmed skills use one local sentence after the existing skills line, with workplace and lab contexts kept separate. Previously reviewed suggestions retain their wording. New pending suggestions skip punctuation changes and simple word rearrangements. This is a wording filter and cannot assess every change in meaning. Optimisation still uses one metered call.
 
@@ -79,7 +90,7 @@ Studio keyword alignment includes objective wording. Evidence checks still exclu
 
 ## Planned, not implemented
 
-- Alternative-CV selection and comparison controls remain incomplete. The first V2 recommendation run is now implemented for newly confirmed jobs, but it is deterministic rather than the full V1 AI evidence-review workflow. The CV Library metadata list, Research read surface, and application detail editor are implemented, but research discovery, source confirmation/editing, finding selection, and the complete V1 application profile are not yet migrated.
+- Alternative-CV selection and comparison controls remain incomplete. The first V2 recommendation run uses deterministic rules. Finding selection and source editing are available for new research. Website discovery and the complete V1 application profile remain outside this release.
 - Broader DOCX targeting across multiple runs, tables, text boxes, fields, headers, or footers.
 - Automated rendered page-count and pixel-level fidelity gating.
 - Rechecking an accepted draft against the job.

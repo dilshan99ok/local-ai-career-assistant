@@ -5,7 +5,8 @@ import App from "./App";
 const company={id:1,name:"Example",kind:"direct",site:"https://example.org",refreshed:null,stale:false};
 const fact={id:1,category:"Services",summary:"Supports regional networks.",passage:"Networks for schools and libraries.",
   url:"https://example.org/about",retrieved:"2026-02-01",origin:"Web",selected:0};
-const saved={listed:"Example",company,facts:[fact],reserve:0.31};
+const brief={notes:{interest:"",contribution:""},topics:[],sources:[]};
+const saved={listed:"Example",company,facts:[fact],reserve:0.31,brief};
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 
 function open(initial:object=saved,next:object=saved,fail=false){
@@ -83,8 +84,28 @@ it("edits the summary while retaining the original evidence",async()=>{
 });
 
 it("includes a selected finding in this job's letter notes",async()=>{
-  const writes=open(saved,{...saved,facts:[{...fact,selected:1}]});
+  const writes=open(saved,{...saved,facts:[{...fact,selected:1}],brief:{...brief,sources:[{...fact,topics:["Networking"]}]}});
   fireEvent.click(await screen.findByLabelText("Include in cover letter"));
   await waitFor(()=>expect(screen.getByText("Cover letter notes · 1")).toBeVisible());
   expect(writes).toEqual([{employer:1,selected:true}]);
+  expect(screen.getByText(/Also in the job ad/)).toHaveTextContent("Networking");
+});
+
+it("saves the applicant's words without a model or a selected finding",async()=>{
+  const notes={interest:"I enjoy helping schools.",contribution:"I can explain technical fixes."};
+  const writes=open({...saved,reserve:null},{...saved,brief:{...brief,notes}});
+  fireEvent.change(await screen.findByLabelText("What drew you to this role?"),{target:{value:notes.interest}});
+  fireEvent.change(screen.getByLabelText("How could you help the team?"),{target:{value:notes.contribution}});
+  fireEvent.click(screen.getByText("Save my notes"));
+  expect(await screen.findByText(/Your notes are saved/)).toBeVisible();
+  expect(screen.getByText("Save my notes")).toBeDisabled();
+  expect(writes).toEqual([{employer:1,...notes}]);
+});
+
+it("flags previously selected sources and keeps lab references explicit",async()=>{
+  open({...saved,brief:{...brief,sources:[{...fact,previous:true,topics:[]}],
+    topics:[{term:"Hardware",priority:"Required",references:["Confirmed in a lab"]}]}});
+  expect(await screen.findByText(/Missing from the latest search/)).toBeVisible();
+  fireEvent.click(screen.getByText("Topics from the job ad"));
+  expect(screen.getByText("Confirmed in a lab")).toBeVisible();
 });

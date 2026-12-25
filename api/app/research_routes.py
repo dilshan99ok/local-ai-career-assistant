@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import ai_usage, company_search
 from .ai_settings import local
 from .company import Companies, ResearchError, source_url
+from .letter_brief import letter_brief
+from .repository import SnapshotError
 
 router = APIRouter(prefix="/api/jobs/{job_id}/company")
 search_lock = Lock()
@@ -31,6 +33,12 @@ class Search(Linked):
     refresh: bool = False
 
 
+class Notes(Input):
+    employer: int | None
+    interest: str = Field(max_length=600)
+    contribution: str = Field(max_length=600)
+
+
 class Manual(Linked):
     category: Literal["Overview","Services","Values","Developments"]
     summary: str = Field(min_length=5,max_length=320)
@@ -51,7 +59,17 @@ def repo(request):
 
 @router.get("")
 def workspace(job_id: int, request: Request):
-    state = repo(request).read(job_id)
+    store = repo(request)
+    state = store.read(job_id)
+    job = request.app.state.job_intakes.get_job(job_id)
+    try:
+        snapshot = request.app.state.repository.load_studio_snapshot(job_id)
+    except (SnapshotError, ValueError, KeyError, TypeError, AttributeError):
+        # A missing or malformed saved CV review must not block independent research.
+        snapshot = None
+    answers = store.confirmations(snapshot.recommended_cv.id) if snapshot and snapshot.state == "ready" else {}
+    state["brief"] = letter_brief(job.raw_description or "", state, snapshot, answers)
+    del state["notes"]
     model = request.app.state.studio_settings.routes().get("research")
     company = state["company"]
     state["reserve"] = None
@@ -63,7 +81,15 @@ def workspace(job_id: int, request: Request):
 
 @router.post("/identify")
 def identify(job_id: int, request: Request, body: Identity):
+    local(request)
     repo(request).identify(job_id,body.kind,body.name,body.site)
+    return workspace(job_id,request)
+
+
+@router.post("/notes")
+def notes(job_id: int, request: Request, body: Notes):
+    local(request)
+    repo(request).save_notes(job_id,body.employer,body.interest,body.contribution)
     return workspace(job_id,request)
 
 
@@ -87,6 +113,7 @@ def research(job_id: int, request: Request, body: Search):
 
 @router.post("/facts")
 def manual(job_id: int, request: Request, body: Manual):
+    local(request)
     source_url(body.url)
     if body.published and body.published > date.today():
         raise ResearchError("Check the publication date.")
@@ -96,6 +123,7 @@ def manual(job_id: int, request: Request, body: Manual):
 
 @router.patch("/facts/{fact_id}")
 def update(job_id: int, fact_id: int, request: Request, body: Change):
+    local(request)
     if sum((body.selected is not None,body.summary is not None,body.remove)) != 1:
         raise ResearchError("Choose one change at a time.")
     repo(request).change(job_id,body.employer,fact_id,body.selected,body.summary)

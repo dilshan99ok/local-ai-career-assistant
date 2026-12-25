@@ -8,7 +8,12 @@ import "./research.css";
 type Company = { id:number|null; kind:string; name:string; site:string; stale:boolean; refreshed:string|null };
 type Fact = { id:number; category:string; summary:string; passage:string; origin:string; selected:number;
   published:string|null; retrieved:string; url:string };
-type Workspace = { listed:string; company:Company|null; facts:Fact[]; reserve:number|null };
+type Brief = {
+  notes:{interest:string; contribution:string};
+  topics:{term:string;priority:string;references:string[]}[];
+  sources:{id:number;summary:string;previous:boolean;topics:string[]}[];
+};
+type Workspace = { listed:string; company:Company|null; facts:Fact[]; reserve:number|null; brief:Brief };
 type Action = (route:string, body:object, message:string)=>Promise<boolean>;
 
 const date = (stamp:string) => new Date(stamp).toLocaleDateString("en-AU",{day:"numeric",month:"short",year:"numeric"});
@@ -25,10 +30,10 @@ function EmployerForm({state,legacy,run,cancel}:{state:Workspace;legacy?:Researc
   const company=state.company;
   const [kind,setKind]=useState(company?.kind || "direct");
   const [name,setName]=useState(company?.name || state.listed);
-  const [site,setSite]=useState(company?.site || legacy?.official_url || "");
+  const [site,setSite]=useState<string>();
   return <form className="detail-card research-form" onSubmit={e=>{
     e.preventDefault();
-    void run("/identify",{kind,name:kind==="unknown"?"":name,site:kind==="unknown"?"":site},"Employer saved.");
+    void run("/identify",{kind,name:kind==="unknown"?"":name,site:kind==="unknown"?"":site ?? company?.site ?? legacy?.official_url ?? ""},"Employer saved.");
   }}>
     <h3>Who is hiring?</h3>
     <label>Listing type<select className="form-control" value={kind} onChange={e=>{
@@ -39,9 +44,10 @@ function EmployerForm({state,legacy,run,cancel}:{state:Workspace;legacy?:Researc
     </select></label>
     {kind!=="unknown" ? <>
       <label>{kind==="agency"?"Client name":"Employer name"}<input className="form-control" maxLength={120} required value={name} onChange={e=>setName(e.target.value)}/></label>
-      <label>Official website<input type="url" className="form-control" value={site} placeholder="https://…" required onChange={e=>setSite(e.target.value)}/></label>
+      <label>Official website<input type="url" className="form-control" value={site ?? company?.site ?? legacy?.official_url ?? ""} placeholder="https://…" required onChange={e=>setSite(e.target.value)}/></label>
       <small>Confirm the employer’s public site. Jobs with the same employer name and domain share findings. Saving is free.</small>
     </> : <p>Skip company research until the employer is disclosed. You can still prepare your application.</p>}
+    {company && <small className="research-stale">Switching employers clears this job’s notes and selections.</small>}
     <div className="research-actions"><button className="button button--primary">{kind==="unknown"?"Skip research":"Confirm employer"}</button>
       {company && <button type="button" className="button" onClick={cancel}>Cancel</button>}</div>
   </form>;
@@ -98,6 +104,30 @@ function Finding({fact,run}:{fact:Fact;run:Action}) {
   </article>;
 }
 
+function PersonalNotes({brief,run}:{brief:Brief;run:Action}) {
+  const [interest,setInterest]=useState(brief.notes.interest);
+  const [contribution,setContribution]=useState(brief.notes.contribution);
+  const dirty=interest!==brief.notes.interest || contribution!==brief.notes.contribution;
+  useUnsavedChanges(dirty);
+  return <form className="research-form personal-notes" onSubmit={async e=>{
+    e.preventDefault();
+    if(await run("/notes",{interest,contribution},"Your notes are saved with this job.")){
+      setInterest(interest.trim());setContribution(contribution.trim());
+    }
+  }}>
+    <label>What drew you to this role?
+      <textarea className="form-control" maxLength={600} value={interest} onChange={e=>setInterest(e.target.value)}
+        placeholder="What caught your attention about the team or its work?"/>
+    </label>
+    <label>How could you help the team?
+      <textarea className="form-control" maxLength={600} value={contribution} onChange={e=>setContribution(e.target.value)}
+        placeholder="Give one real example and say why it would matter here."/>
+    </label>
+    <small>Write as you’d speak to a hiring manager. A couple of sentences is plenty.</small>
+    <button className="button" disabled={!dirty}>Save my notes</button>
+  </form>;
+}
+
 export function ResearchPage({jobId}:{jobId:number}) {
   const base="/api/jobs/"+jobId+"/company";
   const [data,setData]=useState<Workspace>();
@@ -131,8 +161,8 @@ export function ResearchPage({jobId}:{jobId:number}) {
     finally{setBusy("");}
   };
   if(!data) return <main className="page-shell">{error?<div role="alert">{error} <button className="button" onClick={()=>window.location.reload()}>Retry</button></div>:<p role="status">Loading research…</p>}</main>;
-  const {company,facts,reserve}=data;
-  const selected=facts.filter(f=>f.selected);
+  const {company,facts,reserve,brief}=data;
+  const selected=brief.sources;
   const refresh=!!company?.refreshed;
   return <main className="page-shell dashboard-page company-research">
     <div className="page-heading"><div><h2>Company research</h2><p className="muted">Find a specific reason to apply and connect it to what you can offer.</p></div></div>
@@ -144,7 +174,7 @@ export function ResearchPage({jobId}:{jobId:number}) {
             <div className="research-actions">
               <CompanyMark company={company.name || data.listed}/>
               <div><h3>{company.name || "Client undisclosed"}</h3>{company.site && <Source url={company.site}/>}</div>
-              <button className="button" onClick={()=>setEditing(true)}>Change employer</button>
+              <button className="button" disabled={adding} onClick={()=>setEditing(true)}>Change employer</button>
             </div>
             {company.id && <>
               {refresh && <p className={company.stale?"research-stale":"muted"}>{company.stale?"Over 30 days old · ":""}Last search {date(company.refreshed!)}</p>}
@@ -171,9 +201,18 @@ export function ResearchPage({jobId}:{jobId:number}) {
       </div>
       <aside className="detail-card letter-brief"><p className="eyebrow">For this application</p>
         <h3>Cover letter notes · {selected.length}</h3>
-        {selected.length ? <ul>{selected.map(f=><li key={f.id}>{f.summary}</li>)}</ul> :
+        {selected.length ? <ul>{selected.map(f=><li key={f.id}>{f.summary}
+          {f.topics.length>0 && <small>Also in the job ad · {f.topics.join(", ")}</small>}
+          {f.previous && <small className="research-stale">Missing from the latest search. Recheck the source.</small>}</li>)}</ul> :
           <p>Choose one or two findings that genuinely interest you. Research is optional.</p>}
-        <small>Selections stay with this job. No letter is generated here.</small>
+        {brief.topics.length>0 && <details className="research-topics">
+          <summary>Topics from the job ad</summary>
+          <ul>{brief.topics.map(t=><li key={t.term}><strong>{t.term}</strong> · {t.priority}
+            <small>{t.references.join(" · ") || "No CV reference found"}</small></li>)}</ul>
+          <small>Check the original example in your recommended CV before using it. A mention alone doesn’t establish experience.</small>
+        </details>}
+        {company && <PersonalNotes key={company.id ?? "unknown"} brief={brief} run={run}/>}
+        <small>Notes stay with this job. No letter is generated here.</small>
       </aside>
     </fieldset>
   </main>;
