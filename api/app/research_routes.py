@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import ai_usage, company_search
 from .ai_settings import local
 from .company import Companies, ResearchError, source_url
+from .company_sites import lookup_payload, public_name, suggest
 from .letter_brief import letter_brief
 from .repository import SnapshotError
 
@@ -23,6 +24,11 @@ class Identity(Input):
     kind: Literal["direct","agency","unknown"]
     name: str = Field(default="",max_length=120)
     site: str = Field(default="",max_length=500)
+
+
+class Lookup(Input):
+    name: str = Field(min_length=1,max_length=120)
+    kind: Literal["direct","agency"]
 
 
 class Linked(Input):
@@ -72,11 +78,32 @@ def workspace(job_id: int, request: Request):
     del state["notes"]
     model = request.app.state.studio_settings.routes().get("research")
     company = state["company"]
+    state["suggestion"] = None if company else suggest(
+        job.company, store.known_sites(job.company), job.source_url, job.raw_description)
+    # Bound the reservation for an edited client name of up to 120 Unicode characters.
+    state["lookup_hold"] = (ai_usage.reservation(lookup_payload("🌏"*120,model))/ai_usage.UNITS
+                            if model in ai_usage.RATES else None)
     state["reserve"] = None
     if company and company["id"] and model in ai_usage.RATES:
         body = company_search.payload(company["name"],company["site"],model)
         state["reserve"] = ai_usage.reservation(body)/ai_usage.UNITS
     return state
+
+
+@router.post("/lookup")
+def lookup(job_id: int, request: Request, body: Lookup):
+    local(request)
+    name = public_name(body.name)
+    store = repo(request)
+    listing = store.read(job_id)
+    if body.kind == "agency" and name.casefold() == listing["listed"].strip().casefold():
+        raise ResearchError("Enter the client name instead of the agency.")
+    if not search_lock.acquire(blocking=False):
+        raise HTTPException(409,"Research already running. Try again shortly.")
+    try:
+        return company_search.lookup(name)
+    finally:
+        search_lock.release()
 
 
 @router.post("/identify")

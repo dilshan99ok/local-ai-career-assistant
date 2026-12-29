@@ -13,6 +13,7 @@ import httpx
 from . import ai_usage
 from .checklist_provider import ENDPOINT
 from .company import ResearchError, domain, source_url
+from .company_sites import lookup_payload, lookup_result
 from .job_intake import FetchError, validate_public_url
 
 
@@ -122,14 +123,23 @@ def verified_facts(data, site):
 
 
 def search(company):
+    return _request(lambda model: payload(company["name"],company["site"],model),
+                    lambda data: verified_facts(data,company["site"]))
+
+
+def lookup(name):
+    return _request(lambda model: lookup_payload(name,model), lookup_result)
+
+
+def _request(build, parse):
     try:
         key, model = ai_usage.credentials("research")
         if not key or model not in ai_usage.RATES:
             raise ResearchError("Choose a company research model in AI settings or add a source manually.")
         response = ai_usage.post("research",ENDPOINT,headers={"Authorization":"Bearer "+key},
-                                 json=payload(company["name"],company["site"],model),timeout=28,follow_redirects=False)
+                                 json=build(model),timeout=28,follow_redirects=False)
         response.raise_for_status()
-        return verified_facts(response.json(),company["site"])
+        return parse(response.json())
     except (ResearchError,ai_usage.BudgetError):
         raise
     except (httpx.HTTPError, ValueError, TypeError, AttributeError, KeyError, OSError):

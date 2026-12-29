@@ -26,6 +26,34 @@ function open(initial:object=saved,next:object=saved,fail=false){
   return writes;
 }
 
+const unlinked={...saved,company:null,facts:[],lookup_hold:0.03};
+it("prefills a suggested site for confirmation without writes and clears it for a client",async()=>{
+  const writes=open({...unlinked,suggestion:{site:company.site,reason:"Job description"}});
+  expect(await screen.findByLabelText("Official website")).toHaveValue(company.site);
+  expect(screen.getByText(/Job description ·/)).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Listing type"),{target:{value:"agency"}});
+  expect(screen.getByLabelText("Official website")).toHaveValue("");
+  expect(writes).toEqual([]);
+});
+
+it("looks up only on click and leaves the suggested site editable",async()=>{
+  const writes=open(unlinked,{site:company.site,reason:"Web search"});
+  fireEvent.click(await screen.findByText("Find website"));
+  expect(await screen.findByText(/Web search ·/)).toBeVisible();
+  expect(screen.getByLabelText("Official website")).toHaveValue(company.site);
+  expect(writes).toEqual([{kind:"direct",name:"Example"}]);
+  fireEvent.change(screen.getByLabelText("Employer name"),{target:{value:"Other"}});
+  expect(screen.getByLabelText("Official website")).toHaveValue("");
+});
+
+it("preserves the typed site if lookup fails",async()=>{
+  open(unlinked,saved,true);
+  fireEvent.change(await screen.findByLabelText("Official website"),{target:{value:company.site}});
+  fireEvent.click(screen.getByText("Find website"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Research unavailable");
+  expect(screen.getByLabelText("Official website")).toHaveValue(company.site);
+});
+
 it("confirms a known agency client without starting a paid search",async()=>{
   const writes=open({...saved,company:null,facts:[]});
   fireEvent.change(await screen.findByLabelText("Listing type"),{target:{value:"agency"}});

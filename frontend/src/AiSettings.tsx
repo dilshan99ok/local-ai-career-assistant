@@ -93,7 +93,7 @@ export function AiSettings() {
               {Object.entries(config.models).map(([id,name])=><option key={id} value={id}>{name}</option>)}
             </select>
           </label>
-          <small>Search uses the confirmed public employer name and domain. Web search and token charges apply only when you start or refresh research.</small>
+          <small>Website lookup uses the employer name. Research also uses the confirmed domain. Web search and token charges apply when you click Find website, Research company or Refresh research.</small>
           <label>Test connection for<select className="form-control" value={probe} onChange={e=>{reset();setProbe(e.target.value);}}>
             <option value="profile">CV optimisation</option>
             {routes.analysis && <option value="analysis">Job requirements</option>}

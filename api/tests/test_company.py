@@ -76,6 +76,51 @@ class CompanyStorage(unittest.TestCase):
 
 
 class ResearchAPI(unittest.TestCase):
+    def test_automatic_suggestions_are_local_and_unconfirmed(self):
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("DELETE FROM v2_research_jobs")
+            db.execute("UPDATE jobs SET company='Orbit Pty Ltd',source_url='https://seek.com.au/job/1',raw_description='Visit https://orbit.com.au/jobs?id=123' WHERE id=1")
+        with patch("app.ai_usage.httpx.post") as post:
+            state = self.client.get(self.base).json()
+            self.assertEqual(state["suggestion"],dict(site="https://orbit.com.au",reason="Job description"))
+            self.assertIsNone(state["company"])
+            with closing(sqlite3.connect(self.path)) as db,db:
+                db.execute("UPDATE jobs SET company='Example',raw_description='' WHERE id=1")
+            self.assertEqual(self.client.get(self.base).json()["suggestion"]["site"],SITE)
+            post.assert_not_called()
+
+    def test_conflicting_and_third_party_domains_do_not_autofill(self):
+        from app.company_sites import suggest
+        self.assertIsNone(suggest("Orbit", [], "https://orbit.com", "See www.orbit.com.au"))
+        self.assertIsNone(suggest("Orbit", [], "https://orbit.com.other.org", "https://orbit.linkedin.com"))
+        self.assertIsNone(suggest("Orbit", [], "https://other.com/orbit", "https://orbit.com@other.com"))
+        self.assertIsNone(suggest("Unknown", [], "https://unknown.com", ""))
+        self.assertEqual(suggest("Orbit", [], "https://careers.orbit.org/jobs", "")["site"],"https://careers.orbit.org")
+
+    @patch("app.ai_usage.credentials",return_value=("dummy","gpt-6.2-sol"))
+    @patch("app.ai_usage.httpx.post")
+    def test_lookup_only_sends_name_and_requires_cited_site(self,post,credentials):
+        path = self.base+"/lookup"
+        body = dict(kind="agency",name="Orbit")
+        for bad in ["unknown","a@example.org","https://example.org"]:
+            self.assertEqual(self.client.post(path,json=dict(body,name=bad)).status_code,409)
+        self.assertEqual(self.client.post(path,json=body,headers={"Origin":"https://other.org"}).status_code,403)
+        post.assert_not_called()
+        post.return_value.status_code=200
+        for url,source,status in [("https://linkedin.com/jobs","https://linkedin.com/jobs",409),
+                                   ("https://fake.org",SITE,409),(SITE+"/about",SITE+"/about",200)]:
+            data = self.reply([], [source])
+            data["output"][1]["content"][0]["text"] = json.dumps({"url":url})
+            post.return_value.json.return_value=data
+            result=self.client.post(path,json=body)
+            self.assertEqual(result.status_code,status)
+        self.assertEqual(result.json()["site"],SITE)
+        self.assertEqual(json.loads(post.call_args.kwargs["json"]["input"]),{"employer":"Orbit"})
+        self.assertEqual(self.client.get(self.base).json()["company"]["name"],"Example")
+        ai_usage.set_limit(self.client.app.state.studio_settings,0)
+        self.assertEqual(self.client.post(path,json=body).status_code,409)
+        self.assertEqual(post.call_count,3)
+
     def test_brief_uses_only_selected_sources_and_job_specific_notes(self):
         chosen = self.client.post(self.base+"/facts",json=dict(FACT,**self.link)).json()["facts"][0]
         self.client.post(self.base+"/facts",json=dict(FACT,**self.link,summary="Unselected service."))

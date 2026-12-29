@@ -1,5 +1,12 @@
 # Current state
 
+### Employer website discovery
+Opening Company research suggests a website from previously confirmed employer names or matching job links and description URLs. Check the domain before saving. Conflicting local matches require review. The employer field remains editable and changing the name clears the suggestion.
+
+With a research model saved, Find website runs one metered web lookup using only the public employer name. The suggested domain must come from a returned source. Common job boards and social platforms are excluded. This is a suggestion, and confirmation is still required. Manual entry remains available. No schema changes.
+
+Verified with 314 backend tests, 240 frontend tests, a production build and Chrome checks at 390 and 1240 pixels. The provider was simulated. A verified backup preceded the healthy V2 restart.
+
 ### Company research and cover letter preparation
 Jobs now have a Company research tab. Confirm a public employer name and HTTPS site, identify a known agency client or skip an undisclosed client. The same confirmed name and domain share findings. Switching employers clears that job’s selections and personal notes. Previous imported research remains read-only.
 
@@ -90,7 +97,7 @@ Studio keyword alignment includes objective wording. Evidence checks still exclu
 
 ## Planned, not implemented
 
-- Alternative-CV selection and comparison controls remain incomplete. The first V2 recommendation run uses deterministic rules. Finding selection and source editing are available for new research. Website discovery and the complete V1 application profile remain outside this release.
+- Alternative-CV selection and comparison controls remain incomplete. The first V2 recommendation run uses deterministic rules. Finding selection and source editing are available for new research. The complete V1 application profile remains outside this release.
 - Broader DOCX targeting across multiple runs, tables, text boxes, fields, headers, or footers.
 - Automated rendered page-count and pixel-level fidelity gating.
 - Rechecking an accepted draft against the job.

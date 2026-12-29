@@ -13,7 +13,9 @@ type Brief = {
   topics:{term:string;priority:string;references:string[]}[];
   sources:{id:number;summary:string;previous:boolean;topics:string[]}[];
 };
-type Workspace = { listed:string; company:Company|null; facts:Fact[]; reserve:number|null; brief:Brief };
+type Website = {site:string; reason:string};
+type Workspace = { listed:string; company:Company|null; facts:Fact[]; reserve:number|null; brief:Brief;
+  suggestion:Website|null; lookup_hold:number|null };
 type Action = (route:string, body:object, message:string)=>Promise<boolean>;
 
 const date = (stamp:string) => new Date(stamp).toLocaleDateString("en-AU",{day:"numeric",month:"short",year:"numeric"});
@@ -26,29 +28,55 @@ function Source({url}:{url:string}) {
   return <span>Link unavailable</span>;
 }
 
-function EmployerForm({state,legacy,run,cancel}:{state:Workspace;legacy?:ResearchWorkspace;run:Action;cancel:()=>void}) {
+function EmployerForm({base,state,legacy,run,cancel}:{base:string;state:Workspace;legacy?:ResearchWorkspace;run:Action;cancel:()=>void}) {
   const company=state.company;
   const [kind,setKind]=useState(company?.kind || "direct");
   const [name,setName]=useState(company?.name || state.listed);
-  const [site,setSite]=useState<string>();
+  const [choice,setChoice]=useState<Website>();
+  const [finding,setFinding]=useState(false);
+  const [error,setError]=useState("");
+  const initial = company ? {site:company.site||"",reason:""} : state.suggestion ??
+    {site:legacy?.official_url||"",reason:legacy?.official_url?"Previously saved for this job":""};
+  const {site,reason}=choice ?? initial;
+  useUnsavedChanges(!!choice || finding);
+  async function findSite(){
+    setFinding(true);setError("");
+    try {
+      setChoice(await jsonRequest<Website>(base+"/lookup",{
+        method:"POST",headers:{"X-Studio-Settings":"1"},body:JSON.stringify({kind,name})
+      }));
+    } catch(e){setError(formatApiError(e));}
+    finally{setFinding(false);}
+  }
   return <form className="detail-card research-form" onSubmit={e=>{
     e.preventDefault();
-    void run("/identify",{kind,name:kind==="unknown"?"":name,site:kind==="unknown"?"":site ?? company?.site ?? legacy?.official_url ?? ""},"Employer saved.");
+    if(!finding) void run("/identify",{kind,name:kind==="unknown"?"":name,site:kind==="unknown"?"":site},"Employer saved.");
   }}>
     <h3>Who is hiring?</h3>
-    <label>Listing type<select className="form-control" value={kind} onChange={e=>{
-      const value=e.target.value; setKind(value); setSite(""); setName(value==="direct"?state.listed:"");
+    <label>Listing type<select className="form-control" disabled={finding} value={kind} onChange={e=>{
+      const value=e.target.value; setKind(value); setError("");
+      setChoice(value==="direct" && !company?undefined:{site:"",reason:""}); setName(value==="direct"?state.listed:"");
     }}>
       <option value="direct">Direct employer</option><option value="agency">Agency with a known client</option>
       <option value="unknown">Client undisclosed</option>
     </select></label>
     {kind!=="unknown" ? <>
-      <label>{kind==="agency"?"Client name":"Employer name"}<input className="form-control" maxLength={120} required value={name} onChange={e=>setName(e.target.value)}/></label>
-      <label>Official website<input type="url" className="form-control" value={site ?? company?.site ?? legacy?.official_url ?? ""} placeholder="https://…" required onChange={e=>setSite(e.target.value)}/></label>
-      <small>Confirm the employer’s public site. Jobs with the same employer name and domain share findings. Saving is free.</small>
+      <label>{kind==="agency"?"Client name":"Employer name"}<input className="form-control" maxLength={120} required disabled={finding} value={name} onChange={e=>{
+        setName(e.target.value);setChoice({site:"",reason:""});setError("");
+      }}/></label>
+      <div className="website-picker">
+        <label>Official website<input type="url" className="form-control" value={site} placeholder="https://…" required disabled={finding}
+          onChange={e=>{setChoice({site:e.target.value,reason:""});setError("");}}/></label>
+        {state.lookup_hold!=null && <button type="button" className="button" disabled={finding||!name.trim()} aria-describedby="lookup-cost"
+          onClick={findSite}>{finding?"Finding website…":"Find website"}</button>}
+      </div>
+      {error && <div role="alert" className="inline-error">{error}</div>}
+      {reason && <div role="status" className="research-actions"><Source url={site}/><small>{reason} · Check the domain before confirming.</small></div>}
+      {state.lookup_hold!=null ? <small id="lookup-cost">Find website sends only the employer name to OpenAI. Estimated hold USD ${(Math.ceil(state.lookup_hold*100)/100).toFixed(2)}.</small> :
+        !site && <small>Enter the website or <a href="/ai-settings">enable company research</a> to search by name.</small>}
     </> : <p>Skip company research until the employer is disclosed. You can still prepare your application.</p>}
     {company && <small className="research-stale">Switching employers clears this job’s notes and selections.</small>}
-    <div className="research-actions"><button className="button button--primary">{kind==="unknown"?"Skip research":"Confirm employer"}</button>
+    <div className="research-actions"><button disabled={finding} className="button button--primary">{kind==="unknown"?"Skip research":"Confirm employer"}</button>
       {company && <button type="button" className="button" onClick={cancel}>Cancel</button>}</div>
   </form>;
 }
@@ -169,7 +197,7 @@ export function ResearchPage({jobId}:{jobId:number}) {
     {error?<div className="inline-error" role="alert">{error}</div>:notice && <p role="status">{notice}</p>}
     <fieldset disabled={!!busy} className="research-grid">
       <div className="research-stack">
-        {(!company || editing) ? <EmployerForm state={data} legacy={legacy} run={run} cancel={()=>setEditing(false)}/> :
+        {(!company || editing) ? <EmployerForm base={base} state={data} legacy={legacy} run={run} cancel={()=>setEditing(false)}/> :
           <section className="detail-card employer-panel">
             <div className="research-actions">
               <CompanyMark company={company.name || data.listed}/>

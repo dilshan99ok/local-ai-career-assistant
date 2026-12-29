@@ -67,6 +67,12 @@ class Companies:
             return dict(listed=job[0], company=company, facts=facts,
                         notes=dict(notes) if notes and link else dict(interest="", contribution=""))
 
+    def known_sites(self, name):
+        key = " ".join((name or "").split()).casefold()
+        with closing(self.connect()) as db:
+            return [row["site"] for row in db.execute("SELECT name,site FROM v2_employers")
+                    if row["name"].casefold() == key]
+
     def save_notes(self, job_id, employer, interest, contribution):
         with closing(self.connect()) as db, db:
             self.check(db,job_id,employer)
