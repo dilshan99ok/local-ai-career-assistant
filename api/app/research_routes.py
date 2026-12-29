@@ -78,13 +78,14 @@ def workspace(job_id: int, request: Request):
     del state["notes"]
     model = request.app.state.studio_settings.routes().get("research")
     company = state["company"]
-    state["suggestion"] = None if company else suggest(
-        job.company, store.known_sites(job.company), job.source_url, job.raw_description)
+    state["suggestion"] = None if company and (company["site"] or company["kind"]!="direct" or
+        company["name"].casefold()!=job.company.casefold()) else suggest(
+        job.company, store.known_sites(job.company), job.source_url, job.raw_description, job.contact_email)
     # Bound the reservation for an edited client name of up to 120 Unicode characters.
     state["lookup_hold"] = (ai_usage.reservation(lookup_payload("🌏"*120,model))/ai_usage.UNITS
                             if model in ai_usage.RATES else None)
     state["reserve"] = None
-    if company and company["id"] and model in ai_usage.RATES:
+    if company and company["id"] and company["site"] and model in ai_usage.RATES:
         body = company_search.payload(company["name"],company["site"],model)
         state["reserve"] = ai_usage.reservation(body)/ai_usage.UNITS
     return state
@@ -128,7 +129,7 @@ def research(job_id: int, request: Request, body: Search):
     try:
         data = repo(request)
         company = data.read(job_id)["company"]
-        if not company or company["id"] != body.employer:
+        if not company or not company["site"] or company["id"] != body.employer:
             raise ResearchError("Confirm the employer before starting research.")
         if body.refresh or not company["refreshed"]:
             facts = company_search.search(company)

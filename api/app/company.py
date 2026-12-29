@@ -71,7 +71,7 @@ class Companies:
         key = " ".join((name or "").split()).casefold()
         with closing(self.connect()) as db:
             return [row["site"] for row in db.execute("SELECT name,site FROM v2_employers")
-                    if row["name"].casefold() == key]
+                    if row["site"] and row["name"].casefold() == key]
 
     def save_notes(self, job_id, employer, interest, contribution):
         with closing(self.connect()) as db, db:
@@ -87,7 +87,8 @@ class Companies:
         if kind != "unknown":
             if not name or re.search(r"@|https?:|(?:\d[\s()+-]*){7}", name, re.I):
                 raise ResearchError("Enter the public employer name only.")
-            host = domain(site)
+            # Without a confirmed domain, keep sources isolated to this job.
+            host = domain(site) if site else f"job:{job_id}"
             if urlsplit(site).query or urlsplit(site).fragment:
                 raise ResearchError("Use the company website without tracking parameters.")
             identity = name.casefold() + "|" + host
@@ -96,14 +97,22 @@ class Companies:
             job = db.execute("SELECT company FROM jobs WHERE id=?", (job_id,)).fetchone()
             if not job:
                 raise ResearchError("Job no longer available.")
+            previous = db.execute("""SELECT j.employer_id,j.listed_company,e.name,e.site
+                FROM v2_research_jobs j LEFT JOIN v2_employers e ON e.id=j.employer_id
+                WHERE j.job_id=?""", (job_id,)).fetchone()
             employer = None
             if kind != "unknown":
                 db.execute("""INSERT INTO v2_employers(name,identity,site) VALUES(?,?,?)
                     ON CONFLICT(identity) DO UPDATE SET site=excluded.site""",
                            (name,identity,site))
                 employer = db.execute("SELECT id FROM v2_employers WHERE identity=?", (identity,)).fetchone()[0]
-            previous = db.execute("SELECT employer_id,listed_company FROM v2_research_jobs WHERE job_id=?", (job_id,)).fetchone()
-            if previous and tuple(previous) != (employer,job[0]):
+            adding_site = (previous and previous["site"] == "" and site and kind != "unknown"
+                           and previous["name"].casefold() == name.casefold() and previous["listed_company"] == job[0])
+            if adding_site:
+                # Manual findings follow the employer when its domain is confirmed.
+                db.execute("UPDATE v2_facts SET employer_id=? WHERE employer_id=?",
+                           (employer,previous["employer_id"]))
+            elif previous and tuple(previous)[:2] != (employer,job[0]):
                 db.execute("DELETE FROM v2_letter_notes WHERE job_id=?", (job_id,))
                 db.execute("DELETE FROM v2_fact_choices WHERE job_id=?", (job_id,))
             db.execute("INSERT OR REPLACE INTO v2_research_jobs VALUES(?,?,?,?)", (job_id,employer,job[0],kind))

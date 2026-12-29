@@ -30,7 +30,7 @@ def homepage(url):
     return "https://" + urlsplit(url).hostname
 
 
-def suggest(name, saved, source, description):
+def suggest(name, saved, source, description, contact=None):
     try:
         name = public_name(name)
     except ResearchError:
@@ -41,7 +41,12 @@ def suggest(name, saved, source, description):
     brand = re.sub("[^a-z0-9]", "", brand)
     if len(brand) >= 3:
         links = re.findall(r"(?<![\w@/])(?:https?://|www\.)[^\s<>()]+", description or "", re.I)
-        for link, reason in [(source or "", "Job link"), *((link, "Job description") for link in links[:40])]:
+        hints = [(source or "", "Job link"), *((link, "Job description") for link in links[:40])]
+        # Only the domain is used. A recruiter may represent a different employer.
+        for text, label in [(contact or "", "Contact email"), (description or "", "Job ad email")]:
+            for host in re.findall(r"@([a-z0-9.-]+\.[a-z]{2,63})(?![\w-])", text, re.I)[:20]:
+                hints.append(("https://" + host, label))
+        for link, reason in hints:
             try:
                 url = homepage(re.sub("^http://", "https://", link, flags=re.I)
                                if "://" in link else "https://" + link.rstrip(".,;"))
@@ -49,7 +54,13 @@ def suggest(name, saved, source, description):
                 continue
             host = domain(url)
             match = re.fullmatch(r"(?:(?:jobs|careers|au)\.)?([a-z0-9-]+)\.(?:com|org|net|edu|gov|io|jobs|ai|au|(?:com|org|net|edu|gov|asn)\.au|co\.nz)", host)
-            if match and match[1].replace("-", "") == brand:
+            if not match:
+                continue
+            slug = match[1].replace("-", "")
+            if reason.endswith("email") and host in {"gmail.com","icloud.com","outlook.com","hotmail.com","yahoo.com","live.com","proton.me"}:
+                continue
+            suffix_match = len(brand) >= 6 and slug.startswith(brand) and re.fullmatch("[a-z]{1,3}",slug[len(brand):])
+            if slug == brand or (reason.endswith("email") and suffix_match):
                 candidates.setdefault(host, (url, reason))
     if len(candidates) == 1:
         site, reason = next(iter(candidates.values()))

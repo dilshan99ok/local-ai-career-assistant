@@ -27,6 +27,22 @@ function open(initial:object=saved,next:object=saved,fail=false){
 }
 
 const unlinked={...saved,company:null,facts:[],lookup_hold:0.03};
+it("shows the contact domain with a recruiter warning even with paid lookup off",async()=>{
+  const writes=open({...unlinked,lookup_hold:null,suggestion:{site:company.site,reason:"Contact email"}});
+  expect(await screen.findByLabelText("Official website")).toHaveValue(company.site);
+  expect(screen.getByText(/employer or a recruiter/)).toBeVisible();
+  expect(screen.queryByText("Find website")).toBeNull();
+  expect(writes).toEqual([]);
+});
+
+it("continues to notes without a site or paid search",async()=>{
+  const writes=open({...unlinked,lookup_hold:null},{...saved,company:{...company,site:""},reserve:null,facts:[]});
+  fireEvent.click(await screen.findByText("Continue without website"));
+  expect(await screen.findByText("Add website or change employer")).toBeVisible();
+  expect(screen.getByLabelText("What drew you to this role?")).toBeVisible();
+  expect(screen.queryByText("Research company")).toBeNull();
+  expect(writes).toEqual([{kind:"direct",name:"Example",site:""}]);
+});
 it("keeps the same banner and tab links mounted across all job views",async()=>{
   open();
   const title=await screen.findByRole("heading",{name:"Technician"});

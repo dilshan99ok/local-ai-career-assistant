@@ -6,6 +6,10 @@ Overview, Company research and Tailor CV share one persistent job banner and a c
 All 242 frontend tests and the production build passed. Synthetic Chrome checks at 390, 1224 and 1884 pixels showed unchanged tab positions through all three views and browser Back. All three local routes served the updated build. No API or database change was required.
 
 ### Employer website discovery
+Matching email domains from the saved contact or job description can supply an editable website suggestion without a paid lookup. Confirm that the site belongs to the intended employer. A recruiter may represent another organisation. Continuing without a site keeps manual findings local to the job until a domain is confirmed. Confirming a domain for the same employer keeps notes and shares its manual findings with linked jobs.
+
+Verified 317 API tests, 244 frontend tests, production build and narrow and desktop Chrome layouts. A verified backup preceded restart. A read-only check of the reported listing confirmed the live endpoint returned the matching domain without the contact address. No paid lookup was run.
+
 Opening Company research suggests a website from previously confirmed employer names or matching job links and description URLs. Check the domain before saving. Conflicting local matches require review. The employer field remains editable and changing the name clears the suggestion.
 
 With a research model saved, Find website runs one metered web lookup using only the public employer name. The suggested domain must come from a returned source. Common job boards and social platforms are excluded. This is a suggestion, and confirmation is still required. Manual entry remains available. No schema changes.

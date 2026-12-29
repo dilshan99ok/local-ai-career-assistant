@@ -76,6 +76,42 @@ class CompanyStorage(unittest.TestCase):
 
 
 class ResearchAPI(unittest.TestCase):
+    def test_contact_suggests_only_matching_domain_without_search(self):
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("DELETE FROM v2_research_jobs")
+            db.execute("UPDATE jobs SET company='Exampleton',source_url=NULL,raw_description='' WHERE id=1")
+            db.execute("""INSERT INTO v2_applications(job_id,company,job_title,contact_email,current_status,created_at,updated_at)
+                VALUES(1,'Exampleton','Support','person@exampletonxy.com.au.','Applied',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)""")
+        with patch("app.ai_usage.httpx.post") as post:
+            result = self.client.get(self.base).json()
+            post.assert_not_called()
+        self.assertEqual(result["suggestion"],dict(site="https://exampletonxy.com.au",reason="Contact email"))
+        self.assertNotIn("person@",json.dumps(result))
+        self.assertIsNone(result["company"])
+
+    def test_contact_domain_guardrails(self):
+        from app.company_sites import suggest
+        self.assertIsNone(suggest("Example", [], "", "", "person@agency.com"))
+        self.assertIsNone(suggest("Example", [], "", "", "person@example.com.fake.org"))
+        self.assertIsNone(suggest("Example", [], "", "", "person@exampleunrelated.org"))
+        self.assertIsNone(suggest("Example", [], "", "a@example.org", "person@example.com"))
+        self.assertEqual(suggest("Orbit", [], "", "Contact a@orbit.org.")["site"], "https://orbit.org")
+
+    def test_missing_site_allows_notes_and_later_confirmation(self):
+        identity=dict(kind="direct",name="Orbit")
+        state=self.client.post(self.base+"/identify",json=identity).json()
+        employer=state["company"]["id"]
+        self.assertFalse(state["company"]["site"])
+        self.assertFalse(Companies(self.path).known_sites("Orbit"))
+        with patch("app.company_search.search") as search:
+            self.assertEqual(self.client.post(self.base+"/search",json=dict(employer=employer)).status_code,409)
+            search.assert_not_called()
+        self.client.post(self.base+"/notes",json=dict(employer=employer,interest="Schools",contribution="Support"))
+        self.client.post(self.base+"/facts",json=dict(FACT,employer=employer))
+        linked=self.client.post(self.base+"/identify",json=dict(identity,site=SITE)).json()
+        self.assertEqual(linked["brief"]["notes"]["interest"],"Schools")
+        self.assertEqual(linked["facts"][0]["summary"],FACT["summary"])
+
     def test_automatic_suggestions_are_local_and_unconfirmed(self):
         with closing(sqlite3.connect(self.path)) as db,db:
             db.execute("DELETE FROM v2_research_jobs")

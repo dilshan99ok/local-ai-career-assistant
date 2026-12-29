@@ -35,8 +35,8 @@ function EmployerForm({base,state,legacy,run,cancel}:{base:string;state:Workspac
   const [choice,setChoice]=useState<Website>();
   const [finding,setFinding]=useState(false);
   const [error,setError]=useState("");
-  const initial = company ? {site:company.site||"",reason:""} : state.suggestion ??
-    {site:legacy?.official_url||"",reason:legacy?.official_url?"Previously saved for this job":""};
+  const initial = company?.site ? {site:company.site,reason:""} : state.suggestion ??
+    {site:!company && legacy?.official_url || "",reason:!company && legacy?.official_url?"Previously saved for this job":""};
   const {site,reason}=choice ?? initial;
   useUnsavedChanges(!!choice || finding);
   async function findSite(){
@@ -65,18 +65,19 @@ function EmployerForm({base,state,legacy,run,cancel}:{base:string;state:Workspac
         setName(e.target.value);setChoice({site:"",reason:""});setError("");
       }}/></label>
       <div className="website-picker">
-        <label>Official website<input type="url" className="form-control" value={site} placeholder="https://…" required disabled={finding}
+        <label>Official website<input type="url" className="form-control" value={site} placeholder="Optional" disabled={finding}
           onChange={e=>{setChoice({site:e.target.value,reason:""});setError("");}}/></label>
         {state.lookup_hold!=null && <button type="button" className="button" disabled={finding||!name.trim()} aria-describedby="lookup-cost"
           onClick={findSite}>{finding?"Finding website…":"Find website"}</button>}
       </div>
       {error && <div role="alert" className="inline-error">{error}</div>}
-      {reason && <div role="status" className="research-actions"><Source url={site}/><small>{reason} · Check the domain before confirming.</small></div>}
+      {reason && <div role="status" className="research-actions"><Source url={site}/><small>{reason} · {reason.endsWith("email")?"Check whether this belongs to the employer or a recruiter.":"Check the domain before confirming."}</small></div>}
       {state.lookup_hold!=null ? <small id="lookup-cost">Find website sends only the employer name to OpenAI. Estimated hold USD ${(Math.ceil(state.lookup_hold*100)/100).toFixed(2)}.</small> :
-        !site && <small>Enter the website or <a href="/ai-settings">enable company research</a> to search by name.</small>}
+        !site && <small>You can save notes without a website or <a href="/ai-settings">enable company research</a> to search by name.</small>}
     </> : <p>Skip company research until the employer is disclosed. You can still prepare your application.</p>}
     {company && <small className="research-stale">Switching employers clears this job’s notes and selections.</small>}
-    <div className="research-actions"><button disabled={finding} className="button button--primary">{kind==="unknown"?"Skip research":"Confirm employer"}</button>
+    {company?.id && !company.site && site && state.facts.length>0 && <small>Confirming a website shares this employer’s manual findings across linked jobs.</small>}
+    <div className="research-actions"><button disabled={finding} className="button button--primary">{kind==="unknown"?"Skip research":site?"Confirm employer":"Continue without website"}</button>
       {company && <button type="button" className="button" onClick={cancel}>Cancel</button>}</div>
   </form>;
 }
@@ -202,13 +203,14 @@ export function ResearchPage({jobId}:{jobId:number}) {
             <div className="research-actions">
               <CompanyMark company={company.name || data.listed}/>
               <div><h3>{company.name || "Client undisclosed"}</h3>{company.site && <Source url={company.site}/>}</div>
-              <button className="button" disabled={adding} onClick={()=>setEditing(true)}>Change employer</button>
+              <button className="button" disabled={adding} onClick={()=>setEditing(true)}>{company.id && !company.site?"Add website or change employer":"Change employer"}</button>
             </div>
             {company.id && <>
               {refresh && <p className={company.stale?"research-stale":"muted"}>{company.stale?"Over 30 days old · ":""}Last search {date(company.refreshed!)}</p>}
               <div className="research-actions">
                 {reserve!=null ? <button className="button button--primary" onClick={()=>void run("/search",{refresh},"Research updated.")}>
                   {busy==="/search"?"Checking sources…":refresh?"Refresh research":"Research company"}</button> :
+                  !company.site ? <small>Confirm a website for web research. Notes and manual sources are available now.</small> :
                   <a href="/ai-settings">Enable web research in AI settings</a>}
                 <button className="button" onClick={()=>setAdding(true)} disabled={adding}>Add source</button>
               </div>
@@ -217,7 +219,7 @@ export function ResearchPage({jobId}:{jobId:number}) {
           </section>}
         {adding && !editing && <ManualForm run={run} close={()=>setAdding(false)}/>}
         {company?.id && <section className="detail-card"><h3>Findings · {facts.length}</h3>
-          {!facts.length && <p className="muted">No findings yet. Add a source or run a search.</p>}
+          {!facts.length && <p className="muted">No findings yet. {reserve!=null?"Add a source or run a search.":"Add a source to get started."}</p>}
           {facts.slice(0,all?facts.length:3).map(f=><Finding key={f.id} fact={f} run={run}/>)}
           {facts.length>3 && <button className="button" onClick={()=>setAll(!all)}>{all?"Show fewer":"Show all findings"}</button>}
         </section>}
