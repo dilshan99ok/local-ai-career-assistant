@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isCosmetic, SuggestionDiff } from "./SuggestionDiff";
 import { createDraft, discardDraft, downloadDraft, loadApplication, loadDraft, loadStudio, StudioApiError, updateSuggestion } from "./api";
-import { AppShell, useUnsavedChanges, JobHeader, ApplicationsPage, OverviewPage, CvLibraryPage, CvDetailPage, CvReviewPage, JobDetailPage, JobsPage, ResearchPage, ReviewJobPage } from "./Dashboard";
+import { AppShell, useUnsavedChanges, JobWorkspace, ApplicationsPage, OverviewPage, CvLibraryPage, CvDetailPage, JobsPage, ResearchPage, ReviewJobPage } from "./Dashboard";
 import type { CvSection, Measure, StudioSnapshot, TailoringDraft, TailoringSuggestion } from "./types";
 import "./styles.css";
 import "./studio.css";
@@ -237,7 +237,15 @@ function LegacyJobApplicationRedirect({ jobId }: { jobId: number }) {
 export default function App() {
   const [route, setRoute] = useState(currentRoute);
   useEffect(() => {
-    const updateRoute = () => setRoute(currentRoute());
+    let previous = window.location.href;
+    const updateRoute = (event:PopStateEvent) => {
+      if (event.isTrusted && !window.dispatchEvent(new Event("workspace-leave",{cancelable:true}))) {
+        window.history.pushState({}, "", previous);
+        return;
+      }
+      previous = window.location.href;
+      setRoute(currentRoute());
+    };
     window.addEventListener("popstate", updateRoute);
     return () => window.removeEventListener("popstate", updateRoute);
   }, []);
@@ -251,16 +259,14 @@ export default function App() {
   const applicationMatch = route.match(/^\/applications\/(\d+)$/);
   const legacyStudio = route === "/" && new URLSearchParams(window.location.search).has("job");
   const scopedApplication = route.match(/^\/jobs\/(\d+)\/application$/);
-  const workspace = tailorMatch || cvMatch || researchMatch;
-  const legacyJobDetail = cvMatch;
+  const workspace = detailMatch || tailorMatch || cvMatch || researchMatch;
   if (scopedApplication) return <AppShell><LegacyJobApplicationRedirect jobId={Number(scopedApplication[1])} /></AppShell>;
-  if (legacyJobDetail) return <AppShell><JobDetailPage jobId={Number(legacyJobDetail[1])} /></AppShell>;
   if (workspace || legacyStudio) {
     const id = workspace ? Number(workspace[1]) : currentJobId();
-    const tab = cvMatch ? "cv" : researchMatch ? "research" : "tailor";
-    return <AppShell><JobHeader key={id} jobId={id} tab={tab} />
-      {tab === "cv" ? <CvReviewPage key={id} jobId={id} /> : tab === "research" ? <ResearchPage key={id} jobId={id} /> : <StudioLoader key={id} routeJobId={id} />}
-    </AppShell>;
+    const tab = detailMatch || cvMatch ? "" : researchMatch ? "research" : "tailor";
+    return <AppShell><JobWorkspace key={id} jobId={id} tab={tab}>
+      {tab === "research" ? <ResearchPage jobId={id} /> : tab === "tailor" ? <StudioLoader routeJobId={id} /> : null}
+    </JobWorkspace></AppShell>;
   }
   if (applicationMatch) return <AppShell><LegacyApplicationRedirect applicationId={Number(applicationMatch[1])} /></AppShell>;
   let page: React.ReactNode;
@@ -272,7 +278,6 @@ export default function App() {
   else if (cvDetailMatch) page = <CvDetailPage cvId={Number(cvDetailMatch[1])} />;
   else if (route === "/jobs/new") page = <JobsPage />;
   else if (reviewMatch) page = <ReviewJobPage intakeId={Number(reviewMatch[1])} />;
-  else if (detailMatch) page = <JobDetailPage jobId={Number(detailMatch[1])} />;
   else page = <main className="page-shell"><section className="error-card"><h1>Page not found</h1><p>This v2 page is not available.</p></section></main>;
   return <AppShell>{page}</AppShell>;
 }

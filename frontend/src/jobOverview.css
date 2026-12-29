@@ -1,3 +1,17 @@
+html:has(.job-workspace) {scrollbar-gutter:stable}
+#root .job-workspace {
+  width:min(92%,1680px);
+  margin-inline:auto;
+  padding-top:32px;
+  & > .page-shell {width:100%;max-width:none;padding-top:20px}
+  & .role-banner nav {flex-wrap:wrap}
+  & .role-banner nav a:focus-visible {outline:2px solid var(--violet);outline-offset:-3px}
+  @media(max-width:800px) {padding-top:18px}
+  @media(max-width:540px) {
+    & .role-banner nav {gap:8px;padding:0 8px;font-size:13px}
+    & .role-banner nav svg {display:none}
+  }
+}
 #root .job-detail {
   --violet:#5045c6;
   & .role-banner {
@@ -17,7 +31,7 @@
     border:1px solid #dadfec; text-decoration:none; font-size:13px; font-weight:600;
     &:hover { background:#eeeefe; color:var(--violet); border-color:#c1bdf7; }
   }
-  & .role-identity { display:flex; align-items:center; gap:20px; padding:23px 28px 26px; }
+  & .role-identity { display:flex; align-items:center; gap:20px; padding:23px 28px 26px; min-height:120px; }
   & .role-identity > div { min-width:0; }
   & .role-identity .company-mark { margin:0; flex:none; width:68px; height:68px; border-radius:19px; font-size:24px; }
   & .role-identity h1 { margin:0 0 10px; font-size:clamp(23px,2vw,32px); letter-spacing:-.035em; line-height:1.2; }

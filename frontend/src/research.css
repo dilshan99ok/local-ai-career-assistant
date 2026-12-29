@@ -40,9 +40,3 @@
     & .employer-panel > .research-actions:first-child button {margin-left:0}
   }
 }
-#root .job-detail .role-banner nav {flex-wrap:wrap}
-@media(max-width:540px) {
-  #root .job-detail .role-banner nav {gap:8px;padding:0 8px;font-size:13px}
-  #root .job-detail .role-banner nav svg {display:none}
-  #root .job-header .context-nav a {padding:9px 6px;font-size:13px}
-}

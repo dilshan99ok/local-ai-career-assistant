@@ -67,11 +67,6 @@
 .saved-versions .button {margin:10px 8px 0 0}
 
 #root .studio-shell .recommendation-detail {grid-column:1/-1;margin:0}
-#root:has(.studio-shell,.company-research) .job-header .back-link {
-  display:inline-flex;align-items:center;text-decoration:none;color:var(--accent);
-  background:white;border:1px solid var(--border);padding:8px 12px;border-radius:10px;
-}
-#root:has(.studio-shell,.company-research) .job-header .back-link:hover {background:var(--accent-soft)}
 #root .studio-shell .studio-match fieldset button:disabled {opacity:.65;cursor:wait}
 #root .studio-shell .studio-match fieldset button:hover {border-color:var(--accent)}
 #root .studio-shell .studio-match fieldset button:focus-visible {outline:2px solid var(--accent)}

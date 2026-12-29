@@ -2,7 +2,7 @@ import { Icon } from "./DashboardArt";
 import { FormEvent, useEffect, useState } from "react";
 import { deleteApplication, formatApiError, updateApplication } from "./api";
 import type { Application } from "./types";
-import { todayInConfiguredTimezone, dueLabel, ReminderControls, ReminderNotice, type ReminderNoticeState } from "./Dashboard";
+import { todayInConfiguredTimezone, dueLabel, ReminderControls, ReminderNotice, type ReminderNoticeState, useUnsavedChanges } from "./Dashboard";
 
 export const APPLICATION_STATUSES = ["Applied", "In progress", "Interview", "Offer", "Rejected", "Withdrawn"];
 
@@ -12,9 +12,10 @@ export function ApplicationCard({ application, onSaved, onDeleted, onNotice }: {
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState(false);
   useEffect(() => { setForm({ current_status: application?.current_status || "Applied", notes: application?.notes || "" }); }, [application?.id, application?.current_status, application?.notes]);
+  const changed = !!application && (form.current_status !== application.current_status || form.notes !== (application.notes || ""));
+  useUnsavedChanges(changed);
   if (!application) return <section className="detail-card application-card"><div className="detail-card__heading"><h2><Icon name="Applications"/>Application</h2></div><p className="muted">Not applied yet</p></section>;
   const currentApplication = application;
-  const changed = form.current_status !== currentApplication.current_status || form.notes !== (currentApplication.notes || "");
   function set(key: keyof typeof form, value: string) { setForm((current) => ({ ...current, [key]: value })); }
   async function save(event: FormEvent) { event.preventDefault(); if (!changed || busy) return; setBusy(true); setError(""); try { onSaved(await updateApplication(currentApplication.id, { current_status: form.current_status, notes: form.notes })); } catch (reason) { setError(formatApiError(reason, "The application could not be saved.")); } finally { setBusy(false); } }
   async function remove() { setBusy(true); setError(""); try { await deleteApplication(currentApplication.id); setDeleting(false); onDeleted(); } catch (reason) { setError(formatApiError(reason, "The application could not be deleted.")); setBusy(false); } }

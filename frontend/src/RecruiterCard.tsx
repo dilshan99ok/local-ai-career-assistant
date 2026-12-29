@@ -1,4 +1,5 @@
 import { Icon } from "./DashboardArt";
+import { useUnsavedChanges } from "./Dashboard";
 import { FormEvent, useEffect, useState } from "react";
 import { formatApiError, updateApplication } from "./api";
 import type { Application } from "./types";
@@ -13,6 +14,9 @@ export function RecruiterCard({ application, onSaved, startEditing = false }: { 
 
 
   useEffect(() => { if (startEditing && application) { setEditing(true); window.setTimeout(() => document.querySelector<HTMLInputElement>(".recruiter-card input")?.focus(), 0); document.querySelector(".recruiter-card")?.scrollIntoView({ behavior: "smooth", block: "center" }); } }, [startEditing, application?.id]);
+  useUnsavedChanges(editing && !!application && (form.name !== (application.contact_name || "") ||
+    form.role !== (application.contact_role || "") || form.email !== (application.contact_email || "") ||
+    form.phone !== (application.contact_phone || "")));
   if (!application) return <section className="detail-card recruiter-card"><div className="detail-card__heading"><h2><Icon name="Contact"/>Recruiter</h2><span className="muted">No application saved</span></div></section>;
   const currentApplication = application;
   function set(key: keyof typeof form, value: string) { setForm((current) => ({ ...current, [key]: value })); }

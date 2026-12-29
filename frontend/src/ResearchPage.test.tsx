@@ -27,6 +27,32 @@ function open(initial:object=saved,next:object=saved,fail=false){
 }
 
 const unlinked={...saved,company:null,facts:[],lookup_hold:0.03};
+it("keeps the same banner and tab links mounted across all job views",async()=>{
+  open();
+  const title=await screen.findByRole("heading",{name:"Technician"});
+  const nav=screen.getByRole("navigation",{name:"Job navigation"});
+  expect(nav.closest(".role-banner")).toContainElement(title);
+  for(const label of ["Tailor CV","Overview","Company research"]){
+    const link=nav.querySelectorAll("a")[["Overview","Company research","Tailor CV"].indexOf(label)];
+    fireEvent.click(link);
+    expect(nav).toBeInTheDocument();
+    expect(link).toHaveAttribute("aria-current","page");
+    expect(window.location.pathname).toBe(link.pathname);
+    expect(title).toBeInTheDocument();
+  }
+  expect(await screen.findByText("Research company")).toBeVisible();
+});
+
+it("keeps unsaved research notes when leaving the tab is cancelled",async()=>{
+  open();
+  const input=await screen.findByLabelText("What drew you to this role?");
+  fireEvent.change(input,{target:{value:"The school project"}});
+  vi.stubGlobal("confirm",vi.fn(()=>false));
+  fireEvent.click(screen.getByRole("link",{name:"Tailor CV"}));
+  expect(input).toHaveValue("The school project");
+  expect(window.location.pathname).toBe("/jobs/1/research");
+});
+
 it("prefills a suggested site for confirmation without writes and clears it for a client",async()=>{
   const writes=open({...unlinked,suggestion:{site:company.site,reason:"Job description"}});
   expect(await screen.findByLabelText("Official website")).toHaveValue(company.site);

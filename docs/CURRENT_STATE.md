@@ -1,5 +1,10 @@
 # Current state
 
+### Shared job navigation
+Overview, Company research and Tailor CV share one persistent job banner and a common content width. Ordinary tab clicks update the URL and switch the panel in place. Modified clicks retain native link behaviour. Application and recruiter edits now use the unsaved changes prompt too.
+
+All 242 frontend tests and the production build passed. Synthetic Chrome checks at 390, 1224 and 1884 pixels showed unchanged tab positions through all three views and browser Back. All three local routes served the updated build. No API or database change was required.
+
 ### Employer website discovery
 Opening Company research suggests a website from previously confirmed employer names or matching job links and description URLs. Check the domain before saving. Conflicting local matches require review. The employer field remains editable and changing the name clears the suggestion.
 

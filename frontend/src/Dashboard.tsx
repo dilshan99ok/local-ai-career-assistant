@@ -51,7 +51,10 @@ export function useUnsavedChanges(dirty: boolean) {
   useEffect(() => {
     if (!dirty) return;
     const unload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
-    const leave = (event: Event) => { if (!window.confirm("Discard your unsaved edits?")) event.preventDefault(); };
+    const leave = (event: Event) => {
+      event.stopImmediatePropagation();
+      if (!window.confirm("Discard your unsaved edits?")) event.preventDefault();
+    };
     window.addEventListener("beforeunload", unload);
     window.addEventListener("workspace-leave", leave);
     return () => { window.removeEventListener("beforeunload", unload); window.removeEventListener("workspace-leave", leave); };
@@ -77,21 +80,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   </>;
 }
 
-export function JobHeader({ jobId, tab, job }: { jobId: number; tab: string; job?: JobListItem }) {
-  const [saved, setSaved] = useState<JobDetail | null>(null);
+type JobTab = "" | "research" | "tailor";
+
+export function JobWorkspace({jobId,tab,children}:{jobId:number;tab:JobTab;children:React.ReactNode}) {
+  const [job,setJob] = useState<JobListItem>();
   useEffect(() => {
-    if (job) return;
+    if (!tab || job) return;
     let active = true;
-    const refresh = () => loadJob(jobId).then(value => { if (active) setSaved(value); }).catch(() => {});
-    refresh();
-    window.addEventListener("job-updated", refresh);
-    return () => { active = false; window.removeEventListener("job-updated", refresh); };
-  }, [jobId, job]);
-  const details = job ?? saved;
+    loadJob(jobId).then(value => { if (active) setJob(value); }).catch(() => {});
+    return () => { active = false; };
+  }, [jobId,job,tab]);
+  return <div className="job-workspace">
+    <div className="job-detail job-banner-wrap"><JobHeader jobId={jobId} job={job} tab={tab}/></div>
+    {tab ? children : <JobDetailPage jobId={jobId} onJob={setJob}/>}
+  </div>;
+}
+
+export function JobHeader({ jobId, tab, job }: { jobId: number; tab: JobTab; job?: JobListItem }) {
   const base = `/jobs/${jobId}`;
-  if (job && tab === "") return <header className="job-header role-banner">
+  return <header className="job-header role-banner">
     <a className="return-jobs" href="/jobs"><Icon name="Back"/>Back to jobs</a>
-    <div className="role-identity">
+    {job ? <div className="role-identity">
       <CompanyMark company={job.company}/>
       <div><h1>{job.title}</h1>
         <div className="role-meta">
@@ -102,17 +111,18 @@ export function JobHeader({ jobId, tab, job }: { jobId: number; tab: string; job
           {job.application_status && <span className="status-chip" data-status={job.application_status}>{job.application_status}</span>}
         </div>
       </div>
-    </div>
-    <nav aria-label="Job navigation">
-      <a href={base} aria-current="page"><Icon name="Overview"/>Overview</a>
-      <a href={base + "/research"}><Icon name="External"/>Company research</a>
-      <a href={base + "/tailor"}><Icon name="Document"/>Tailor CV</a>
+    </div> : <div className="role-identity"><h1>Saved job #{jobId}</h1></div>}
+    <nav aria-label="Job navigation" onClick={event=>{
+      if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = (event.target as Element).closest("a");
+      if (!link) return;
+      event.preventDefault();
+      if (!link.hasAttribute("aria-current")) navigate(link.pathname);
+    }}>
+      <a href={base} aria-current={tab===""?"page":undefined}><Icon name="Overview"/>Overview</a>
+      <a href={base + "/research"} aria-current={tab==="research"?"page":undefined}><Icon name="External"/>Company research</a>
+      <a href={base + "/tailor"} aria-current={tab==="tailor"?"page":undefined}><Icon name="Document"/>Tailor CV</a>
     </nav>
-  </header>;
-  return <header className="job-header"><a className="back-link" href="/jobs">← Back to jobs</a>
-    <h1>{details?.title || `Saved job #${jobId}`}</h1>
-    {details && <><p>{details.company}</p><div className="metadata">{[formatJobLocation(details).label, details.work_mode && details.work_mode !== "Unknown" ? details.work_mode : null, details.application_status || "Not started"].filter(Boolean).map((item, i) => <span key={i}>{item}</span>)}{details.state_conflict && <span className="state-conflict-chip">Check state</span>}</div></>}
-    <nav className="context-nav" aria-label="Job navigation">{[["", "Overview"], ["research", "Company research"], ["tailor", "Tailor CV"]].map(([suffix,label]) => <a key={label} href={base + (suffix ? "/" + suffix : "")} aria-current={tab === suffix ? "page" : undefined}>{label}</a>)}</nav>
   </header>;
 }
 
@@ -431,7 +441,7 @@ function rightsLabel(value: WorkRightsFinding["category"]) {
   return { citizenship: "Citizenship", permanent_residency: "Permanent residency", citizenship_or_permanent_residency: "Citizenship or PR", general_work_rights: "General work rights", sponsorship: "Sponsorship", security_clearance: "Security clearance", no_requirement_stated: "No requirement stated" }[value];
 }
 
-export function JobDetailPage({ jobId }: { jobId: number }) {
+function JobDetailPage({ jobId, onJob }: { jobId: number; onJob:(job:JobListItem)=>void }) {
   const [job, setJob] = useState<JobDetail | null>(null);
   const [jobApplication, setJobApplication] = useState<Application | null>(null);
   const [analysis, setAnalysis] = useState<JobAnalysis | null>(null);
@@ -470,7 +480,10 @@ export function JobDetailPage({ jobId }: { jobId: number }) {
     return () => { active = false; };
   }, [jobId]);
   useUnsavedChanges((editingAnalysis && analysisDirty) || (!!job && editing && Object.entries(form).some(([key,value]) => value !== (key === "state_territory" ? canonicalState(job.state_territory ?? "") : job[key as keyof JobDetail] ?? ""))));
-  if (loadError) return <main className="page-shell"><JobHeader jobId={jobId} job={job ?? undefined} tab="" /><PageError error={loadError} retry={() => { setLoadError(null); window.location.reload(); }} /></main>;
+  useEffect(()=>{
+    if (job) onJob({...job, application_status: jobApplication?.current_status ?? job.application_status});
+  },[job,jobApplication?.current_status,onJob]);
+  if (loadError) return <main className="page-shell"><PageError error={loadError} retry={() => { setLoadError(null); window.location.reload(); }} /></main>;
   if (!job || !analysis) return <PageStatus label="Loading job details" />;
   const currentAnalysis = analysis;
   const normaliseFormValue = (key: string, value: string | null | undefined) => key === "work_mode" ? (value === "" || value === "Unknown" || value == null ? null : value) : (value === "" || value === "Not set" || value == null ? null : value);
@@ -487,7 +500,7 @@ export function JobDetailPage({ jobId }: { jobId: number }) {
   const setCriterionStrength = (id: string, strength: Criterion["strength"]) => setAnalysis({ ...currentAnalysis, criteria: currentAnalysis.criteria.map((item) => item.id === id ? { ...item, strength } : item) });
   const setRightStatus = (index: number, status: WorkRightsFinding["status"]) => setAnalysis({ ...currentAnalysis, work_rights: currentAnalysis.work_rights.map((item, itemIndex) => itemIndex === index ? { ...item, status } : item) });
   async function acceptCorrection() { try { setDescriptionCorrection(await acceptDescriptionCorrection(jobId)); setError(null); } catch (reason) { setError(reason instanceof Error ? reason.message : "The description correction could not be accepted."); } }
-  return <main className="page-shell job-detail"><JobHeader jobId={jobId} tab="" job={{...job, application_status: jobApplication?.current_status ?? job.application_status}} />
+  return <main className="page-shell job-detail">
     {error && !detection && <div className="inline-error" role="alert">{error}{error === "Details were saved, but the page could not refresh." && <button type="button" className="button button--quiet" onClick={() => window.location.reload()}>Refresh</button>}</div>}
     <div className="role-layout"><div className="role-facts">
     <section className="detail-card"><div className="detail-card__heading"><div><h2><Icon name="Jobs"/>Job details</h2></div><div className="detail-actions">{!editing && <button className="button" onClick={() => setEditing(true)}><Icon name="Edit"/>Edit details</button>}{job.source_url && <a className="button" href={job.source_url} target="_blank" rel="noreferrer"><Icon name="External"/>Open source</a>}</div></div>{job.state_conflict && <div className="review-notice" role="status"><strong>Location and state need review.</strong><p>The saved state does not match the state named in the location. No value was changed.</p></div>}{editing ? <JobDetailsForm values={form} options={detailOptions} sources={{ state_territory: job.state_source, work_mode: job.arrangement_source, field: job.field_source }} arrangementNote={job.arrangement_note} onChange={(key, value) => setField(key, value)} onSubmit={saveDetails} onCancel={() => { setNoChangeNote(null); setEditing(false); }} onDetect={runDetection} detecting={detecting} proposal={detection} applying={applyingDetails} detectionError={error} onRetryApply={() => lastDetectionApply && applyDetection(lastDetectionApply.fields, lastDetectionApply.overwrite)} onApplyDetection={applyDetection} onCancelDetection={() => { setDetection(null); setError(null); }} noChanges={!Object.keys(changedJobFields).length && !contactChanged} noChangesNote={noChangeNote} /> : <dl className="detail-grid"><div><dt>Source</dt><dd>{job.source_url ? "Imported from URL" : "Pasted description"}</dd></div><div><dt>Field</dt><dd>{<CategoryValue value={job.field} />}{job.field_source === "auto" && <small className="auto-label">Auto</small>}</dd></div><div><dt>Arrangement</dt><dd>{job.work_mode || "Unknown"}{job.arrangement_source === "auto" && <small className="auto-label">Auto</small>}</dd></div><div><dt>State</dt><dd>{job.state_territory || "Not set"}{job.state_source === "auto" && <small className="auto-label">Auto</small>}</dd></div></dl>}</section>
