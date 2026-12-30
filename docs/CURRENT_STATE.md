@@ -2,6 +2,8 @@
 
 ### Advertiser identification
 
+After a refresh the detector also checks previous findings still selected for the same job and employer. These older selections cannot influence other jobs. Explicit listing decisions still win. Verified the regression with synthetic data, all 321 backend tests, a backup integrity check and read-only checks of both live endpoints after restart.
+
 The shared job header opens the listing type editor in Company research. Local suggestions use the ad, advertiser name, saved contact role and active research for a matching business name. Names and wording can be ambiguous. Confirm the listing type before relying on it. Migration 17 keeps explicit choices per job and flags conflicting older direct listings for review. Switching employer clears that job’s notes and selections.
 
 The Cover Letter Studio brief carries recipient, employer and writing guidance. It excludes disputed research and leaves undisclosed clients unnamed. Letter generation remains separate. No paid call is needed for classification.

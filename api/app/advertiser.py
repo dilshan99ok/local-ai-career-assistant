@@ -44,9 +44,15 @@ def advertiser(db, job):
         kind = saved["kind"]
         client = saved["name"] if kind == "agency" else None
         return dict(kind=kind, client=client, confirmed=True, review=False, reason="Confirmed for this job.")
+    # Refresh retires web findings, but selected passages remain in this job's
+    # letter brief. Review those too, without sharing old choices across jobs.
     evidence = "\n".join(row[0] for row in db.execute("""SELECT f.summary || ' ' || f.passage
         FROM v2_employers e JOIN v2_facts f ON e.id=f.employer_id
-        WHERE e.name=? COLLATE NOCASE AND f.active=1 AND e.site!='' LIMIT 50""", (listed,)))
+        LEFT JOIN v2_research_jobs j ON j.job_id=? AND j.employer_id=e.id AND j.listed_company=?
+        LEFT JOIN v2_fact_choices c ON c.job_id=j.job_id AND c.fact_id=f.id
+        WHERE (j.kind='direct' AND (f.active=1 OR c.selected=1))
+           OR (e.name=? COLLATE NOCASE AND f.active=1 AND e.site!='')
+        ORDER BY f.id DESC""", (job["id"], listed, listed)))
     kind, client, reason = detect(listed, job.get("raw_description"), job.get("contact_role"), evidence)
     return dict(kind=kind, client=client, confirmed=False, reason=reason,
                 review=bool(saved and saved["kind"] != kind))

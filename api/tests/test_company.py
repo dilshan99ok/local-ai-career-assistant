@@ -76,6 +76,31 @@ class CompanyStorage(unittest.TestCase):
 
 
 class ResearchAPI(unittest.TestCase):
+    def test_refresh_keeps_selected_recruiter_signal_local_to_this_job(self):
+        repo = Companies(self.path)
+        employer = self.link["employer"]
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE jobs SET company='Example', raw_description='' WHERE id=1")
+            db.execute("UPDATE v2_research_jobs SET listed_company='Example',confirmed=0 WHERE job_id=1")
+        repo.save(1, employer, [dict(FACT, summary="Its recruitment services cover temporary roles.")], refresh=True)
+        fact = repo.read(1)["facts"][0]
+        repo.change(1, employer, fact["id"], selected=True)
+        repo.save(1, employer, [FACT], refresh=True)
+        state = self.client.get(self.base).json()
+        self.assertTrue(state["advertiser"]["review"])
+        self.assertEqual(state["advertiser"]["kind"], "unknown")
+        self.assertFalse(state["brief"]["sources"])
+        self.assertIsNone(state["brief"]["audience"]["employer"])
+        from app.advertiser import advertiser
+        with closing(repo.connect()) as db:
+            other = advertiser(db, dict(id=912,company="Example"))
+            self.assertEqual(other["kind"], "direct")
+        repo.identify(1,"direct","Example",SITE)
+        confirmed = self.client.get(self.base).json()
+        self.assertTrue(confirmed["advertiser"]["confirmed"])
+        self.assertEqual(confirmed["advertiser"]["kind"],"direct")
+        self.assertTrue(confirmed["brief"]["sources"][0]["previous"])
+
     def test_listing_signals(self):
         from app.advertiser import detect
         self.assertEqual(detect("Orbit Recruitment","Join our internal team")[0],"direct")
