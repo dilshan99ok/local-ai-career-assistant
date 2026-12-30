@@ -80,7 +80,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   </>;
 }
 
-type JobTab = "" | "research" | "tailor" | "letter";
+type JobTab = "review" | "" | "research" | "tailor" | "letter";
 export const AdvertiserContext = createContext<{
   edit:number; update:(value:JobListItem["advertiser"])=>void;
 }>({edit:0,update:()=>{}});
@@ -142,6 +142,7 @@ export function JobHeader({ jobId, tab, job, editAdvertiser }: { jobId: number; 
       <a href={base + "/research"} aria-current={tab==="research"?"page":undefined}><Icon name="External"/>Company research</a>
       <a href={base + "/tailor"} aria-current={tab==="tailor"?"page":undefined}><Icon name="Document"/>Tailor CV</a>
       <a href={base + "/letter"} aria-current={tab==="letter"?"page":undefined}><Icon name="Mail"/>Cover letter</a>
+      <a href={base + "/review"} aria-current={tab==="review"?"page":undefined}><Icon name="Check"/>Final review</a>
     </nav>
   </header>;
 }
@@ -168,6 +169,7 @@ export function JobsPage() {
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState(initial.get("search") || "");
   const [state, setState] = useState(initial.get("state") || "");
+  const [eligibility, setEligibility] = useState(initial.get("eligibility") || "");
   const [workMode, setWorkMode] = useState(initial.get("work_mode") || "");
   const { categories: jobCategories, error: categoryError, refresh: refreshCategories } = useCategories();
   const [field, setField] = useState(initial.get("field") || "");
@@ -188,7 +190,7 @@ export function JobsPage() {
   useEffect(() => {
     const sync = () => {
       const query = readQuery();
-      setSearch(query.get("search") || ""); setState(query.get("state") || ""); setWorkMode(query.get("work_mode") || "");
+      setSearch(query.get("search") || ""); setState(query.get("state") || ""); setEligibility(query.get("eligibility") || ""); setWorkMode(query.get("work_mode") || "");
       const nextSort = allowedSorts.includes(query.get("sort") || "") ? query.get("sort")! : "date";
       const nextPage = Number(query.get("page"));
       setField(query.get("field") || ""); setStatus(query.get("status") || ""); setSort(nextSort); setOrder(query.get("order") === "asc" || query.get("order") === "desc" ? query.get("order") as "asc" | "desc" : naturalOrder(nextSort)); setPage(Number.isInteger(nextPage) && nextPage > 0 ? nextPage : 1);
@@ -207,13 +209,13 @@ export function JobsPage() {
     requestRef.current?.abort();
     const controller = new AbortController();
     requestRef.current = controller; setJobs(null); setError(null);
-    loadJobs({ search, state, work_mode: workMode, field, status, sort, order, page, page_size: pageSize }, controller.signal)
+    loadJobs({ search, state, eligibility, work_mode: workMode, field, status, sort, order, page, page_size: pageSize }, controller.signal)
       .then((result) => { if (!controller.signal.aborted) { setJobs(result.items); setTotal(result.total); } })
       .catch((reason: unknown) => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Jobs could not be loaded."); });
     return () => { controller.abort(); };
-  }, [search, state, workMode, field, status, sort, order, page, jobRefresh]);
+  }, [search, state, eligibility, workMode, field, status, sort, order, page, jobRefresh]);
   useEffect(() => { const refresh = () => setJobRefresh((value) => value + 1); window.addEventListener("job-saved", refresh); return () => window.removeEventListener("job-saved", refresh); }, []);
-  const active = !!(search || state || workMode || field || status || sort !== "date");
+  const active = !!(search || state || eligibility || workMode || field || status || sort !== "date");
   const clear = () => { window.history.pushState({}, "", "/jobs"); window.dispatchEvent(new PopStateEvent("popstate")); };
   const changeFilter = (key: string, value: string) => writeQuery({ [key]: value }, true);
   const changeSort = (key: string) => {
@@ -224,8 +226,11 @@ export function JobsPage() {
   if (!jobs) return <PageStatus label="Loading jobs" />;
   return <main className="page-shell dashboard-page">
     <section className="page-heading"><div><h1>Jobs</h1></div><button className="button button--primary" onClick={requestAddJob}><Icon name="Plus"/>Add job</button></section>
-    <div className="list-controls"><input aria-label="Search jobs" placeholder="Search title, company or location" value={search} onChange={(event) => setSearch(event.target.value)} /><select aria-label="Filter state" value={state} onChange={(event) => changeFilter("state", event.target.value)}><option value="">All states</option>{["ACT", "NSW", "NT", "QLD", "SA", "TAS", "VIC", "WA", "Unknown"].map((item) => <option key={item}>{item}</option>)}</select><select className="jobs-filter--arrangement" aria-label="Filter work arrangement" value={workMode} onChange={(event) => changeFilter("work_mode", event.target.value)}><option value="">All arrangements</option>{["On-site", "Hybrid", "Remote", "Unclear", "Unknown"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter field" value={field} onChange={(event) => changeFilter("field", event.target.value)}><option value="">All fields</option>{jobCategories.filter(c => c.status === "active" || c.job_count > 0).map(c => <option key={c.id} value={c.name}>{categoryLabel(c)}</option>)}</select><select aria-label="Filter application status" value={status} onChange={(event) => changeFilter("status", event.target.value)}><option value="">All statuses</option>{["Saved", "Applied", "In progress", "Interview", "Offer", "Rejected", "Withdrawn", "Archived", "Not started"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Sort jobs" value={sort} onChange={(event) => changeSort(event.target.value)}><option value="date">Newest</option><option value="title">Title</option><option value="follow_up">Follow-up</option></select>{active && <button className="button button--quiet" onClick={clear}>Clear filters</button>}</div>{Boolean(categoryError) && <p role="alert">Categories could not be loaded. <button onClick={() => void refreshCategories()}>Retry</button></p>}
-    <p className="muted result-count">{total} matching job{total === 1 ? "" : "s"}</p>
+    <div className="list-controls"><input aria-label="Search jobs" placeholder="Search title, company or location" value={search} onChange={(event) => setSearch(event.target.value)} /><select aria-label="Filter state" value={state} onChange={(event) => changeFilter("state", event.target.value)}><option value="">All states</option>{["ACT", "NSW", "NT", "QLD", "SA", "TAS", "VIC", "WA", "Unknown"].map((item) => <option key={item}>{item}</option>)}</select><select className="jobs-filter--arrangement" aria-label="Filter work arrangement" value={workMode} onChange={(event) => changeFilter("work_mode", event.target.value)}><option value="">All arrangements</option>{["On-site", "Hybrid", "Remote", "Unclear", "Unknown"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter field" value={field} onChange={(event) => changeFilter("field", event.target.value)}><option value="">All fields</option>{jobCategories.filter(c => c.status === "active" || c.job_count > 0).map(c => <option key={c.id} value={c.name}>{categoryLabel(c)}</option>)}</select><select aria-label="Filter application status" value={status} onChange={(event) => changeFilter("status", event.target.value)}><option value="">All statuses</option>{["Saved", "Applied", "In progress", "Interview", "Offer", "Rejected", "Withdrawn", "Archived", "Not started"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter work-rights mentions" value={eligibility} onChange={e=>changeFilter("eligibility",e.target.value)}>
+      <option value="">Work rights</option>
+      {(["citizenship","permanent_residency","citizenship_or_permanent_residency","general_work_rights","sponsorship","security_clearance","no_requirement_stated"] as const).map(k=><option key={k} value={k}>{rightsLabel(k)}</option>)}
+    </select><select aria-label="Sort jobs" value={sort} onChange={(event) => changeSort(event.target.value)}><option value="date">Newest</option><option value="title">Title</option><option value="follow_up">Follow-up</option></select>{active && <button className="button button--quiet" onClick={clear}>Clear filters</button>}</div>{Boolean(categoryError) && <p role="alert">Categories could not be loaded. <button onClick={() => void refreshCategories()}>Retry</button></p>}
+    <p className="muted result-count">{total} matching job{total === 1 ? "" : "s"}{eligibility && " · Filtered by wording in the ad. Check the full conditions."}</p>
     {jobs.length === 0 ? active ? <section className="empty-state jobs-empty"><h2>No jobs match these filters</h2><button className="button button--quiet" onClick={clear}>Clear filters</button></section> : <section className="empty-state jobs-empty"><h2>No jobs yet</h2><p>Add a job URL or paste a description to get started.</p><button className="button button--primary" onClick={requestAddJob}>Add your first job</button></section> : <JobsTable jobs={jobs} sort={sort} direction={order} onSort={changeSort} />}
     {total > pageSize && <nav className="jobs-pager" aria-label="Jobs pages"><button className="button" disabled={page <= 1} onClick={() => writeQuery({ page: String(page - 1) })}>Previous</button><span>Showing {Math.min((page - 1) * pageSize + 1, total)} to {Math.min(page * pageSize, total)} of {total}</span><button className="button" disabled={page * pageSize >= total} onClick={() => writeQuery({ page: String(page + 1) })}>Next</button></nav>}
   </main>;

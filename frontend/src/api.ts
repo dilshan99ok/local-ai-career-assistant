@@ -39,7 +39,7 @@ async function fetchWithTimeout(url: string, init?: RequestInit): Promise<Respon
   const forwardAbort = () => controller.abort(externalSignal?.reason);
   if (externalSignal?.aborted) forwardAbort();
   else externalSignal?.addEventListener("abort", forwardAbort, { once: true });
-  const analysisRequest = init?.method === "POST" && /\/(analysis|confirm|optimise|letter\/generate|company\/(search|lookup|passages))$/.test(url);
+  const analysisRequest = init?.method === "POST" && /\/(analysis|confirm|optimise|layout|letter\/generate|company\/(search|lookup|passages))$/.test(url);
   const timeout = globalThis.setTimeout(() => controller.abort("timeout"), analysisRequest ? 60_000 : API_REQUEST_TIMEOUT_MS);
   try {
     return await fetch(url, { ...init, signal: controller.signal });
@@ -106,7 +106,7 @@ export async function jsonRequest<T>(
   return (await response.json()) as T;
 }
 
-export function loadJobs(params: { search?: string; state?: string; work_mode?: string; status?: string; sort?: string; order?: "asc" | "desc"; field?: string; page?: number; page_size?: number } = {}, signal?: AbortSignal): Promise<JobListResponse> {
+export function loadJobs(params: { eligibility?: string; search?: string; state?: string; work_mode?: string; status?: string; sort?: string; order?: "asc" | "desc"; field?: string; page?: number; page_size?: number } = {}, signal?: AbortSignal): Promise<JobListResponse> {
   const query = new URLSearchParams(); Object.entries(params).forEach(([key, value]) => { if (value) query.set(key, String(value)); });
   return jsonRequest<JobListResponse>(`/api/jobs${query.size ? `?${query.toString()}` : ""}`, { signal });
 }

@@ -3,3 +3,6 @@ httpx==0.28.1
 pydantic==2.10.4
 python-multipart==0.0.32
 uvicorn==0.34.0
+lxml==5.4.0
+PyMuPDF==1.26.5
+pywin32==311; sys_platform == "win32"

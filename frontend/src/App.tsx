@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FinalReview } from "./FinalReview";
 import { LetterStudio } from "./LetterStudio";
 import { isCosmetic, SuggestionDiff } from "./SuggestionDiff";
 import { createDraft, discardDraft, downloadDraft, loadApplication, loadDraft, loadStudio, StudioApiError, updateSuggestion } from "./api";
@@ -167,6 +168,15 @@ function StudioView({ snapshot, initialDraft }: { snapshot: StudioSnapshot; init
     catch (error) { setActionError(error instanceof Error ? error.message : "The draft could not be discarded."); }
     finally { setBusy(null); }
   }
+  async function checkLayout() {
+    setBusy("layout"); setActionError(null);
+    try {
+      setDraft(await jsonRequest<TailoringDraft>("/api/jobs/"+snapshot.job.id+"/draft/layout",
+        {method:"POST",headers:{"X-Studio-Settings":"1"}}));
+    } catch(error) {
+      setActionError(error instanceof Error ? error.message : "Word could not check the layout.");
+    } finally { setBusy(null); }
+  }
   async function downloadWorkingCopy() {
     const controller = new AbortController();
     exportController.current?.abort();
@@ -189,11 +199,11 @@ function StudioView({ snapshot, initialDraft }: { snapshot: StudioSnapshot; init
   return <>
     <main className="page-shell studio-shell dashboard-page">
       {snapshot.state === "stale" && snapshot.warnings.length > 0 && <aside className="warning-panel" role="status"><strong>{snapshot.state === "stale" ? "Review may be stale" : "Review the recommendation"}</strong><ul>{snapshot.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></aside>}
-      <section className="workspace-heading"><h2>Tailor CV</h2><span>Source CV · {snapshot.recommended_cv.name}</span></section>
+      <section className="workspace-heading"><h2>Tailor CV</h2><span>Source CV · {snapshot.recommended_cv.name} · <a href={`/jobs/${snapshot.job.id}/review`}>Compare CVs</a></span></section>
       {draft?.optimisation ? <StudioMatch data={draft.optimisation} busy={!!busy} answer={answer} refine={refine} refining={busy === "refine"} /> : <><section className="measure-grid" aria-label="Saved fit measures"><MeasureCard measure={snapshot.evidence_measure} tone="evidence" /><MeasureCard measure={snapshot.keyword_measure} tone="terms" /></section>
       <KeywordOverview snapshot={snapshot} /></>}
       {!draft ? <section className="start-panel"><div>{actionError && <div role="alert" className="inline-error">{actionError}</div>}<p className="eyebrow">Protected working copy</p><h2>Start a job-specific draft</h2><p>The source CV remains unchanged. Only exact, verified passages can receive proposals.</p></div><button className="button button--primary" disabled={busy === "create"} onClick={startDraft}>{busy === "create" ? "Preparing…" : "Start tailoring"}</button></section> :
-        <section className="workspace" aria-label="CV tailoring workspace"><div className="suggestions-pane"><div className="workspace-heading"><div><p className="eyebrow">Prioritized review</p><h2>Suggested changes</h2><p>{pending} pending · {accepted} accepted</p></div><button className="button button--danger" disabled={!!busy} onClick={removeDraft}>Discard draft</button></div>{actionError && <div className="inline-error" role="alert">{actionError}</div>}<div className="suggestion-list">{suggestions?.length ? suggestions.map((suggestion, index) => <SuggestionCard initiallyOpen={index === firstPending} key={suggestion.id} suggestion={suggestion} busy={!!busy} onUpdate={(state, edited) => changeSuggestion(suggestion, state, edited)} />) : <div className="empty-state"><h3>No targeted edit yet</h3><p>Check the missing terms or keep your current wording.</p></div>}</div></div><div className="preview-pane"><div className="preview-toolbar"><div><p className="eyebrow">Simplified content preview</p><h2>{showingSource ? "Original source CV" : "Working copy"}</h2><p id="download-status">This preview does not reproduce the source DOCX typography or page layout.</p></div><div className="preview-actions"><button className="button" onClick={() => {setCompare(false); setShowingSource(value => !value);}}>{showingSource ? "Show working copy" : "Show source"}</button><button className="button" aria-pressed={compare} onClick={() => {setShowingSource(false);setCompare(!compare);}}>Compare</button><button className={`button button--primary button--download${busy === "download" ? " button--busy" : ""}`} aria-busy={busy === "download"} aria-describedby="download-status" title={draft.download_message} disabled={!draft.download_available || !!busy} onClick={downloadWorkingCopy}>{busy === "download" ? "Preparing DOCX…" : "Download tailored DOCX"}</button></div></div><p className={`download-message ${draft.download_available ? "download-message--ready" : ""}`}>{draft.download_message}</p>{saved && <p role="status">Saved with this job. <a href={`/jobs/${snapshot.job.id}`}>View versions</a></p>}
+        <section className="workspace" aria-label="CV tailoring workspace"><div className="suggestions-pane"><div className="workspace-heading"><div><p className="eyebrow">Prioritized review</p><h2>Suggested changes</h2><p>{pending} pending · {accepted} accepted</p></div><button className="button button--danger" disabled={!!busy} onClick={removeDraft}>Discard draft</button></div>{actionError && <div className="inline-error" role="alert">{actionError}</div>}<div className="suggestion-list">{suggestions?.length ? suggestions.map((suggestion, index) => <SuggestionCard initiallyOpen={index === firstPending} key={suggestion.id} suggestion={suggestion} busy={!!busy} onUpdate={(state, edited) => changeSuggestion(suggestion, state, edited)} />) : <div className="empty-state"><h3>No targeted edit yet</h3><p>Check the missing terms or keep your current wording.</p></div>}</div></div><div className="preview-pane"><div className="preview-toolbar"><div><p className="eyebrow">Simplified content preview</p><h2>{showingSource ? "Original source CV" : "Working copy"}</h2><p id="download-status">This preview does not reproduce the source DOCX typography or page layout.</p></div><div className="preview-actions"><button className="button" onClick={() => {setCompare(false); setShowingSource(value => !value);}}>{showingSource ? "Show working copy" : "Show source"}</button><button className="button" aria-pressed={compare} onClick={() => {setShowingSource(false);setCompare(!compare);}}>Compare</button><button className={`button button--primary button--download${busy === "download" ? " button--busy" : ""}`} aria-busy={busy === "download"} aria-describedby="download-status" title={draft.download_message} disabled={!draft.download_available || !!busy} onClick={downloadWorkingCopy}>{busy === "download" ? "Preparing DOCX…" : "Download tailored DOCX"}</button></div></div><p className={`download-message ${draft.download_available ? "download-message--ready" : ""}`}>{draft.download_message}</p>{draft.layout_check&&<button type="button" className="button" disabled={!!busy} onClick={checkLayout}>{busy==="layout"?"Checking in Word…":"Check Word layout"}</button>}{saved && <p role="status">Saved with this job. <a href={`/jobs/${snapshot.job.id}`}>View versions</a></p>}
         {compare && <div className="studio-diff">{accepted ? draft.suggestions.filter(s => s.action_state === "accepted").map(s => <div key={s.id}><strong>{s.section_name}</strong><del>{s.original_text}</del><ins>{s.current_text}</ins></div>) : "Accept a change to compare it with the original."}</div>}
         <div className="preview-scroll"><DocumentPreview sections={previewSections} showingSource={showingSource} /></div></div></section>}
       <details className="recommendation-detail"><summary>Why this CV was recommended</summary><p>{snapshot.recommended_cv.explanation}</p></details>
@@ -261,13 +271,14 @@ export default function App() {
   const legacyStudio = route === "/" && new URLSearchParams(window.location.search).has("job");
   const scopedApplication = route.match(/^\/jobs\/(\d+)\/application$/);
   const letterMatch = route.match(/^\/jobs\/(\d+)\/letter$/);
-  const workspace = detailMatch || tailorMatch || cvMatch || researchMatch || letterMatch;
+  const finalMatch = route.match(/^\/jobs\/(\d+)\/review$/);
+  const workspace = detailMatch || tailorMatch || cvMatch || researchMatch || letterMatch || finalMatch;
   if (scopedApplication) return <AppShell><LegacyJobApplicationRedirect jobId={Number(scopedApplication[1])} /></AppShell>;
   if (workspace || legacyStudio) {
     const id = workspace ? Number(workspace[1]) : currentJobId();
-    const tab = detailMatch || cvMatch ? "" : researchMatch ? "research" : letterMatch ? "letter" : "tailor";
+    const tab = finalMatch ? "review" : detailMatch || cvMatch ? "" : researchMatch ? "research" : letterMatch ? "letter" : "tailor";
     return <AppShell><JobWorkspace key={id} jobId={id} tab={tab}>
-      {tab === "research" ? <ResearchPage jobId={id} /> : tab === "letter" ? <LetterStudio jobId={id}/> : tab === "tailor" ? <StudioLoader routeJobId={id} /> : null}
+      {tab === "review" ? <FinalReview jobId={id}/> : tab === "research" ? <ResearchPage jobId={id} /> : tab === "letter" ? <LetterStudio jobId={id}/> : tab === "tailor" ? <StudioLoader routeJobId={id} /> : null}
     </JobWorkspace></AppShell>;
   }
   if (applicationMatch) return <AppShell><LegacyApplicationRedirect applicationId={Number(applicationMatch[1])} /></AppShell>;

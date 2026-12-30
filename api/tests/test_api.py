@@ -744,6 +744,39 @@ class ApiTestCase(unittest.TestCase):
         self.assertEqual(pending_download.status_code, 409)
         self.assertEqual(rejected_download.status_code, 409)
 
+    def test_verified_cross_run_export_and_job_review(self):
+        from unittest.mock import patch
+        from app import layout
+        build_database(self.database)
+        original = "Productivity support: Microsoft 365 administration and user support."
+        source = make_docx(original,split_at=10)
+        db = sqlite3.connect(self.database)
+        db.execute("UPDATE resume_profiles SET source_file=? WHERE id=7",(source,))
+        db.commit()
+        db.close()
+        with self.client() as client, patch.dict(layout._verified,{},clear=True):
+            path = "/api/jobs/1/draft"
+            suggestion = client.post(path).json()["suggestions"][0]
+            result = client.patch(path+"/suggestions/"+suggestion["id"],json={"action_state":"accepted","edited_text":None})
+            self.assertTrue(result.json()["layout_check"])
+            def verify(before,after,edits):
+                self.assertEqual(source,before)
+                layout._verified[(layout.sha256_bytes(before),layout.sha256_bytes(after))]=2
+                return 2
+            with patch.object(layout,"verify",side_effect=verify):
+                checked = client.post(path+"/layout",headers={"Host":"127.0.0.1:8765","X-Studio-Settings":"1"})
+            self.assertTrue(checked.json()["download_available"])
+            output = client.get(path+"/download")
+            self.assertEqual(output.status_code,200)
+            self.assertEqual(client.get(path+"/download").content,output.content)
+            review = client.get("/api/jobs/1/review").json()
+            self.assertEqual(len(review["versions"]),1)
+            self.assertEqual(review["provenance"],7)
+            self.assertTrue(review["working"])
+            self.assertEqual(client.get("/api/jobs/1/documents/"+str(review["document"])).content,output.content)
+            layout._verified.clear()
+            self.assertEqual(client.get(path+"/download").status_code,409)
+
     def test_cross_run_docx_target_blocks_download(self) -> None:
         build_database(self.database)
         original = "Productivity support: Microsoft 365 administration and user support."

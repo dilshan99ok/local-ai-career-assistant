@@ -30,6 +30,10 @@ class DocxTarget:
     replacement_text: str
     paragraph_properties_sha256: str
     run_properties_sha256: str
+    segments: tuple = ()
+    source_hash: str = ""
+    original: str = ""
+    approved: str = ""
 
 
 @dataclass(frozen=True)
@@ -73,7 +77,7 @@ def _changed_span(original: str, replacement: str) -> tuple[int, int, str] | Non
     return prefix, original_end, replacement[prefix:replacement_end]
 
 
-def inspect_target(source_docx: bytes, original: str, replacement: str) -> TargetInspection:
+def inspect_target(source_docx: bytes, original: str, replacement: str, *, allow_cross=False) -> TargetInspection:
     if not source_docx or not zipfile.is_zipfile(io.BytesIO(source_docx)):
         return TargetInspection("unavailable", "The selected CV does not contain a valid source DOCX.")
     with zipfile.ZipFile(io.BytesIO(source_docx)) as package:
@@ -100,6 +104,10 @@ def inspect_target(source_docx: bytes, original: str, replacement: str) -> Targe
         return TargetInspection("unsupported", "The approved source passage occurs more than once in the original DOCX.")
 
     paragraph_index, paragraph_xml, prefix = matches[0]
+    from .word_runs import paragraph
+    para = paragraph(document_xml, paragraph_index, _visible_text(paragraph_xml))
+    if para is None or any(c in replacement for c in "\n\r\t"):
+        return TargetInspection("unsupported", "This passage contains a protected Word structure.")
     if any(marker in paragraph_xml for marker in UNSUPPORTED_MARKERS):
         return TargetInspection("unsupported", "The passage is inside an unsupported DOCX structure.")
     changed = _changed_span(original, replacement)
@@ -123,6 +131,10 @@ def inspect_target(source_docx: bytes, original: str, replacement: str) -> Targe
             containing.append((node_index, match, node_start, node_end))
         offset = node_end
     if len(containing) != 1:
+        if allow_cross and change_end > change_start:
+            from .word_runs import cross_target
+            return cross_target(para, paragraph_index, change_start, change_end, replacement_fragment,
+                                original, replacement, source_docx)
         return TargetInspection(
             "unsupported",
             "The approved change crosses formatted DOCX runs and cannot be applied safely.",
@@ -145,6 +157,7 @@ def inspect_target(source_docx: bytes, original: str, replacement: str) -> Targe
         replacement_text=replacement_fragment,
         paragraph_properties_sha256=_property_hash(paragraph_xml, "w:pPr"),
         run_properties_sha256=_property_hash(run_xml, "w:rPr"),
+        source_hash=sha256_bytes(source_docx), original=original, approved=replacement,
     )
     return TargetInspection("ready", "The exact passage maps to one safely editable DOCX text run.", target)
 
@@ -152,6 +165,9 @@ def inspect_target(source_docx: bytes, original: str, replacement: str) -> Targe
 def apply_targets(source_docx: bytes, targets: list[DocxTarget]) -> tuple[bytes, list[dict]]:
     if not targets:
         raise DocxExportError("At least one approved DOCX edit is required.")
+    if any(t.segments for t in targets):
+        from .word_runs import patch_runs
+        return patch_runs(source_docx, targets)
     source_stream = io.BytesIO(source_docx)
     with zipfile.ZipFile(source_stream) as source_package:
         original_parts = {info.filename: source_package.read(info.filename) for info in source_package.infolist()}
@@ -175,7 +191,10 @@ def apply_targets(source_docx: bytes, targets: list[DocxTarget]) -> tuple[bytes,
             + target.replacement_text
             + node_text[target.local_end :]
         )
-        updated_node = text_match.group(1) + escape(updated_text) + text_match.group(3)
+        opening = text_match.group(1)
+        if updated_text.strip() != updated_text and "xml:space" not in opening:
+            opening = opening[:-1] + ' xml:space="preserve">'
+        updated_node = opening + escape(updated_text) + text_match.group(3)
         updated_paragraph = (
             paragraph_xml[: text_match.start()]
             + updated_node

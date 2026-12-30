@@ -714,7 +714,7 @@ class JobIntakeRepository:
                 raise IntakeError("INTAKE_CONFIRMATION_CONFLICT", "The job was already saved.", status_code=409)
         return job_id
 
-    def list_jobs(self, search: str = "", state: str = "", work_mode: str = "", status: str = "", sort: str = "date", field: str = "", page: int = 1, page_size: int | None = None, order: str | None = None) -> list[JobListItem]:
+    def list_jobs(self, search: str = "", state: str = "", work_mode: str = "", status: str = "", sort: str = "date", field: str = "", page: int = 1, page_size: int | None = None, order: str | None = None, eligibility: str = "") -> list[JobListItem]:
         with self._connect() as connection:
             job_columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
             status_expression = "NULL"
@@ -743,6 +743,12 @@ class JobIntakeRepository:
             query = f"SELECT j.id, COALESCE(j.{title}, '') AS title, COALESCE(j.company, '') AS company, j.location, {state_expr} AS state_territory, {mode} AS work_mode, {field_expr} AS field, {source_expr('field_source')} AS field_source, {source_expr('arrangement_source')} AS arrangement_source, {source_expr('state_source')} AS state_source, {status_expression} AS application_status, {app_date} AS date_added, {app_follow} AS follow_up_date, {app_contact} AS contact_name, {app_role} AS contact_role, {app_email} AS contact_email, {app_phone} AS contact_phone FROM jobs j"
             clauses = []
             params: list[str] = []
+            if eligibility:
+                from .job_analysis import _work_rights
+                def mentions(value):
+                    return any(item.category == eligibility for item in _work_rights(value or ""))
+                connection.create_function("mentions_rights", 1, mentions)
+                clauses.append("mentions_rights(j.raw_description)" if "raw_description" in job_columns else "0")
             if search.strip():
                 clauses.append(f"(LOWER(COALESCE(j.{title}, '')) LIKE ? OR LOWER(COALESCE(j.company, '')) LIKE ? OR LOWER(COALESCE(j.location, '')) LIKE ?)")
                 needle = f"%{search.strip().lower()}%"

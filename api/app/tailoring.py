@@ -700,7 +700,7 @@ class TailoringRepository:
         if changed:
             connection.commit()
 
-    def _load_current(self, connection: sqlite3.Connection, context: SourceContext) -> TailoringDraft:
+    def _load_current(self, connection: sqlite3.Connection, context: SourceContext, *, verify_layout=False) -> TailoringDraft:
         draft = connection.execute(
             "SELECT * FROM v2_tailoring_drafts WHERE job_id = ? AND source_profile_id = ? "
             "AND source_text_sha256 = ?",
@@ -731,12 +731,15 @@ class TailoringRepository:
             ),
         )
         suggestions: list[TailoringSuggestion] = []
+        targets = []
         for row in rows:
             if row["review_required"] and str(row["criterion_id"]).startswith("focus:") and row["id"] not in proposal_order:
                 continue
             current_text = row["edited_text"] or row["proposed_text"]
             if row["support_state"] == "supported" and context.source_file:
-                inspection = inspect_target(context.source_file, row["original_text"], current_text)
+                inspection = inspect_target(context.source_file, row["original_text"], current_text, allow_cross=True)
+                if row["action_state"] == "accepted" and inspection.target:
+                    targets.append(inspection.target)
                 export_state = inspection.state
                 export_reason = inspection.reason
             elif row["support_state"] == "ambiguous":
@@ -769,12 +772,37 @@ class TailoringRepository:
                 item["text"] = suggestion.current_text
                 item["edit_state"] = "accepted"
         accepted = [item for item in suggestions if item.action_state == "accepted"]
+        pages = None
+        can_check = bool(accepted) and len(targets)==len(accepted) and not any(s.review_required for s in accepted)
+        if can_check:
+            from . import layout
+            try:
+                candidate, _ = apply_targets(context.source_file, targets)
+                pages = layout.verified(context.source_file, candidate)
+                if verify_layout:
+                    pages = layout.verify(context.source_file, candidate, [(t.original,t.approved) for t in targets])
+                if pages:
+                    for item in accepted:
+                        item.export_state = "ready"
+                        item.export_reason = f"Word layout verified across {pages} pages."
+            except DocxExportError as error:
+                if verify_layout:
+                    raise UnsafeEdit(str(error)) from error
+                can_check = False
+                accepted[0].export_state = "unsupported"
+                accepted[0].export_reason = str(error)
+        elif verify_layout:
+            raise UnsafeEdit("Review the approved passages before checking layout.")
         blocked = [item for item in accepted if item.export_state != "ready"]
-        download_available = bool(accepted) and not blocked
+        download_available = can_check and not blocked
         if not accepted:
             download_message = "Accept at least one supported DOCX edit to enable download."
         elif blocked:
             download_message = blocked[0].export_reason
+        elif not can_check:
+            download_message = "An approved passage requires review."
+        elif pages:
+            download_message = f"Word layout checked · {pages} pages. No changes outside the edited lines."
         else:
             download_message = (
                 f"{len(accepted)} approved edit{'s' if len(accepted) != 1 else ''} can be applied "
@@ -784,6 +812,7 @@ class TailoringRepository:
         for edit in accepted:
             current = current.replace(edit.original_text, edit.current_text, 1)
         return TailoringDraft(
+            layout_check=can_check and not pages, verified_pages=pages,
             optimisation={"reserve_usd": self._estimate_ai(context),
                           "ai_available": all(self.studio_settings.active()) if self.studio_settings else studio_rewrite.configured(),
                           "training": studio_rewrite.training(context.generation.job_description, context.terms),
@@ -798,6 +827,12 @@ class TailoringRepository:
             download_message=download_message,
             created_at=draft["created_at"], updated_at=draft["updated_at"],
         )
+
+    def verify_layout(self, job_id):
+        with closing(self._connect()) as connection:
+            context = self._source_context(connection, job_id)
+            self._load_current(connection, context, verify_layout=True)
+        return self.get_draft(job_id)
 
     def update_suggestion(
         self, job_id: int, suggestion_id: str, action_state: str, edited_text: str | None
@@ -974,9 +1009,9 @@ class TailoringRepository:
             manifest_entries: list[dict[str, Any]] = []
             for suggestion in accepted:
                 inspection = inspect_target(
-                    context.source_file, suggestion.original_text, suggestion.current_text
+                    context.source_file, suggestion.original_text, suggestion.current_text, allow_cross=True
                 )
-                if inspection.state != "ready" or inspection.target is None:
+                if inspection.target is None or (inspection.state != "ready" and not draft_model.verified_pages):
                     raise UnsafeEdit(inspection.reason)
                 targets.append(inspection.target)
                 manifest_entries.append({
@@ -996,8 +1031,13 @@ class TailoringRepository:
             except DocxExportError as error:
                 raise UnsafeEdit(str(error)) from error
             source_hash = sha256_bytes(context.source_file)
+            from . import layout
+            pages = layout.verified(context.source_file, output)
+            if any(t.segments for t in targets) and not pages:
+                raise UnsafeEdit("Check Word layout again before exporting.")
             output_hash = sha256_bytes(output)
             complete_manifest = {
+                "verified_pages": pages,
                 "job_id": context.job_id,
                 "source_profile_id": context.profile_id,
                 "source_text_sha256": context.source_hash,

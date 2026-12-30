@@ -78,6 +78,8 @@ class ExperienceAnswer(StrictModel):
 
 
 class TailoringDraft(StrictModel):
+    layout_check: bool = False
+    verified_pages: int | None = None
     optimisation: dict | None = None
     id: int
     job_id: int

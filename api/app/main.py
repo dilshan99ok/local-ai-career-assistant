@@ -205,9 +205,9 @@ def create_app(
         }
 
     @app.get("/api/jobs", response_model=JobListResponse)
-    def jobs(request: Request, search: str = "", state: str = "", work_mode: str = "", status: str = "", sort: str = "date", order: str | None = None, field: str = "", page: int = 1, page_size: int = 25) -> JobListResponse:
-        items = request.app.state.job_intakes.list_jobs(search, state, work_mode, status, sort, field, page, page_size, order)
-        total = len(request.app.state.job_intakes.list_jobs(search, state, work_mode, status, sort, field, order=order))
+    def jobs(request: Request, search: str = "", state: str = "", work_mode: str = "", status: str = "", sort: str = "date", order: str | None = None, field: str = "", page: int = 1, page_size: int = 25, eligibility: str = "") -> JobListResponse:
+        items = request.app.state.job_intakes.list_jobs(search, state, work_mode, status, sort, field, page, page_size, order, eligibility)
+        total = len(request.app.state.job_intakes.list_jobs(search, state, work_mode, status, sort, field, order=order, eligibility=eligibility))
         return JobListResponse(items=items, total=total)
 
     @app.get("/api/dashboard/summary", response_model=DashboardSummary)
@@ -448,6 +448,9 @@ def create_app(
             raise IntakeError("CONFIRMATION_RECOMMENDATION_FAILED", "The job was saved, but CV recommendation could not be completed. Check the API log.", status_code=500) from error
         return JobConfirmation(job_id=job_id)
 
+    from .review import router as review_router
+    app.include_router(review_router)
+
     @app.post("/api/jobs/{job_id}/recommendation")
     def rerun_recommendation(job_id: int, request: Request) -> dict:
         return request.app.state.recommendation.rerun(job_id)
@@ -500,6 +503,12 @@ def create_app(
         content = request.app.state.tailoring.document(job_id, version)
         return Response(content, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                         headers={"Content-Disposition": f'attachment; filename="job-{job_id}-v{version}.docx"'})
+
+    @app.post("/api/jobs/{job_id}/draft/layout", response_model=TailoringDraft)
+    def check_layout(job_id: int, request: Request):
+        from .ai_settings import local
+        local(request)
+        return request.app.state.tailoring.verify_layout(job_id)
 
     @app.get("/api/jobs/{job_id}/draft/download")
     def download_draft(job_id: int, request: Request) -> StreamingResponse:

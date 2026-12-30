@@ -53,6 +53,16 @@ class RecommendationTests(unittest.TestCase):
         self.assertEqual(connection.execute("SELECT COUNT(*) FROM v2_cv_recommendations").fetchone()[0], 1)
         connection.close()
 
+    def test_job_choice_preserves_ranking_and_history(self):
+        self.repository.recommend(1)
+        self.repository.recommend(1, choice=1)
+        self.assertEqual(self.repository.recommend(1, preview=True)["suggested"], 2)
+        with self.assertRaises(ValueError):
+            self.repository.recommend(1, choice=99)
+        self.assertEqual(self.repository.ensure_for_job(1)["selected_profile_id"], 1)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM v2_recommendation_history").fetchone()[0], 1)
+
     def test_partial_overlap_never_awards_evidence(self):
         from app.job_analysis import JobAnalysisRepository
         JobAnalysisRepository(self.path).analyse(1)

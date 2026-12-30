@@ -260,7 +260,7 @@ def _work_rights(description: str) -> list[WorkRightsFinding]:
     for sentence in re.split(r"(?<=[.!?])\s+|\n", description):
         sentence = _clean(sentence)
         lower = sentence.casefold()
-        if not sentence or not re.search(r"citizen|permanent resident|work rights|visa|sponsor|security clearance", lower):
+        if not sentence or not re.search(r"citizen|permanent residen|pr status|work rights|right to work|unrestricted work|\bvisas?\b|sponsor|security clearance", lower):
             continue
         categories: list[str] = []
         if re.search(r"citizen(?:s|ship)?\s*(?:or|/|and)\s*(?:an?\s+)?(?:australian\s+)?permanent resident|permanent resident(?:s|ship)?\s*(?:or|/)\s*citizen", lower):

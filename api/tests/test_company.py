@@ -175,6 +175,25 @@ class ResearchAPI(unittest.TestCase):
             page.assert_called_once()
             paid.assert_not_called()
 
+    def test_application_review(self):
+        path = "/api/jobs/1/review"
+        with patch("app.ai_usage.post") as paid:
+            data = self.client.get(path).json()
+            self.assertEqual(data["selected"], 7)
+            self.assertTrue(data["check"])
+            self.assertEqual(self.client.post(path+"/source/999").status_code, 409)
+            self.assertEqual(self.client.post(path+"/source/7").json()["selected"], 7)
+            self.assertEqual(self.client.get(path+"?document=918").status_code, 404)
+            paid.assert_not_called()
+
+    def test_rights_filter_before_pagination(self):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE jobs SET raw_description='Must have the right to work in Australia.' WHERE id=1")
+        data = self.client.get("/api/jobs?eligibility=general_work_rights&page_size=1").json()
+        self.assertEqual(data["total"], 1)
+        self.assertEqual(data["items"][0]["id"], 1)
+        self.assertEqual(self.client.get("/api/jobs?eligibility=sponsorship").json()["total"], 0)
+
     def test_letter_versions_export_and_conflicts(self):
         import io, zipfile, xml.etree.ElementTree as ET
         path = "/api/jobs/1/letter"

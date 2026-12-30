@@ -2,7 +2,9 @@
 
 ## Status
 
-Specification only. Cross-run edits remain unsupported and the download gate must stay closed until every acceptance criterion in this document passes.
+Implemented for unique plain main-body passages that can be located on one rendered line. Other cross-run edits remain blocked. This includes wrapped paragraphs and complex structures. A changed span can cross runs with different formatting. Replacement text takes the first affected run's formatting, so check the edited wording in Word.
+
+Install api/requirements.txt in the V2 environment. The Windows worker requires Microsoft Word 16.0.20625.20254, PyMuPDF 1.26.5 and the same fonts for both renders. Use Check Word layout on an accepted draft. The local worker opens temporary copies read-only with macros disabled and exports PDFs. The check compares page counts (up to 20), sizes, rotation, font inventories and 144 dpi pixels. It allows 0.5 pt positional tolerance and masks the union of old and new text rectangles with a 1 pt margin. All pixels outside those masks must match. The check cannot guarantee typography inside a mask. Comparison failures write a text report under %LOCALAPPDATA%/AI Job Assistant v2/logs/layout-check.txt. Temporary page images and PDFs are removed. Success is cached by both file hashes in memory and recorded in the export manifest. Recheck after a restart or an edit. Other Word builds require revalidation.
 
 ## Goal
 

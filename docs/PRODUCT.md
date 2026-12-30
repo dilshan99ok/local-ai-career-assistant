@@ -34,8 +34,8 @@ Its main improvement is an interactive tailoring studio that:
 2. Proposes a small number of evidence-backed changes at exact locations.
 3. Lets the user accept, edit, or reject each proposal. The first slice constrains edits to factual words already present in the verified source passage.
 4. Applies accepted changes only to a job-specific copy.
-5. Rechecks the saved version against the job. *(Planned.)*
-6. Preserves DOCX formatting where targeted editing is safe and identifies manual-only edits clearly. *(Implemented for unique, single-run main-document passages; broader structures remain planned.)*
+5. Compares active CVs and rechecks accepted wording or saved versions against the job in Final review.
+6. Preserves DOCX formatting for supported main-body edits. Changes across runs require a local Word layout check.
 
 ## Product rules
 

@@ -1,5 +1,13 @@
 # Current state
 
+### Final review and local Word checks
+
+Open /jobs/{job_id}/review to compare active CVs, choose the source for this job, review a saved export or accepted working copy, check required passages and open saved letter versions with current research. The default is the latest saved export when present. Working copy checks never change the download. Wording and context warnings require human review. Work rights filters match mentions, including restrictions and preferences, before pagination.
+
+Check Word layout runs locally on demand. Cross-run downloads require successful verification of the exact source and approved output. The gate currently supports unique, single-line main-body edits only. Existing single-run export remains available independently. See CROSS_RUN_DOCX_EDITING_SPEC.md for limits. No schema change.
+
+338 backend, 253 frontend and 254 isolated V1 tests passed. Production build passed. Verified two-page renders on two styled source copies, CV switching and draft restoration on a disposable database, healthy restart after verified backup, and browser checks at 390 and 1440 px. No paid requests. Interview preparation remains out of scope.
+
 ### Cover letter greetings and titles
 
 Named contacts take precedence over generic greetings. Common department labels use Hiring Manager or Recruitment Team. The letter brief strips separated Australian location suffixes and flags the specific “Filed Eng” spelling for review without editing the job. The prompt favours direct examples and ranks CV matches by focused topics within the existing three-example limit. Greeting and title checks are heuristic. All 330 backend tests passed. Verified a database backup, healthy restart and both Podium and Unisys briefs with two selected findings each. No paid generation.
@@ -146,10 +154,7 @@ Studio keyword alignment includes objective wording. Evidence checks still exclu
 
 ## Planned, not implemented
 
-- Alternative-CV selection and comparison controls remain incomplete. The first V2 recommendation run uses deterministic rules. Finding selection and source editing are available for new research. The complete V1 application profile remains outside this release.
-- Broader DOCX targeting across multiple runs, tables, text boxes, fields, headers, or footers.
-- Automated rendered page-count and pixel-level fidelity gating.
-- Rechecking an accepted draft against the job.
+- Broader DOCX targeting for wrapped passages, tables, text boxes, fields, headers or footers.
 - AI generation of new proposals or user-answer workflows for missing evidence.
 - Live-data migration.
 
@@ -168,7 +173,7 @@ Studio keyword alignment includes objective wording. Evidence checks still exclu
 - URL extraction currently uses structured JobPosting JSON-LD and conservative labelled-text fallbacks; blocked, script-rendered or unusually structured sites may require the preserved paste fallback.
 - The frontend cannot start the API or Vite server itself; both local services must be running for the dashboard to load. The UI now reports that dependency clearly after the timeout.
 - The V2 application mirror is seeded from the copied V1 `applications` table during schema setup. It is intentionally not a live synchronization mechanism; cutover import remains a separate planned operation.
-- Job list filters are query-backed; intake now performs a pre-save eligibility review for stated citizenship, residency, work-rights and sponsorship wording. Eligibility-specific list filtering remains planned.
+- Job list filters include work-rights mentions from the saved posting.
 
 ## Verification status
 

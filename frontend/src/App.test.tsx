@@ -172,6 +172,21 @@ describe("job-specific tailoring studio", () => {
     expect(screen.getByRole("button", { name: "Download tailored DOCX" })).toBeEnabled();
   });
 
+  it("keeps download locked until Word verifies the exact edit", async () => {
+    vi.stubGlobal("fetch",vi.fn(async (input:RequestInfo|URL)=>{
+      const url=String(input);
+      if(url.endsWith("/studio")) return Response.json(snapshot);
+      if(url.endsWith("/draft")) return Response.json({...draft("accepted"),layout_check:true,download_available:false});
+      if(url.endsWith("/layout")) return Response.json({...draft("accepted"),verified_pages:2});
+      return Response.json(snapshot.job);
+    }));
+    render(<App/>);
+    const check=await screen.findByText("Check Word layout");
+    expect(screen.getByText("Download tailored DOCX")).toBeDisabled();
+    fireEvent.click(check);
+    await waitFor(()=>expect(screen.getByText("Download tailored DOCX")).toBeEnabled());
+  });
+
   it("opens with an idle unavailable download and sends no export request", async () => {
     const requests: string[] = [];
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {

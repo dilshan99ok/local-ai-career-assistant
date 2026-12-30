@@ -1,0 +1,16 @@
+.final-review {display:grid;gap:20px;overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr)}
+.final-review .detail-card,.review-pool article {display:flex;flex-direction:column;align-items:flex-start;gap:14px;min-width:0}
+.final-review :is(p,h2,h3,blockquote){margin:0;line-height:1.55}
+.final-review h3 {margin-top:8px;font-size:16px}
+.final-review .review-pool,.review-columns {display:grid;gap:16px;width:100%;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr))}
+.review-columns {grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.review-pool article {padding:18px;border:1px solid #dfe4f4;border-radius:14px}
+.review-pool .chosen {background:#f6f6ff;border-color:#7167db}
+.review-actions {display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:auto}
+.final-review details {width:100%;border-top:1px solid #e4e7f4;padding-top:12px}
+.final-review summary {cursor:pointer;font-weight:600;line-height:1.5}
+.final-review details p {margin-top:12px}
+.final-review select {max-width:100%;border:1px solid #d3daec;background:white;border-radius:9px;padding:10px;color:inherit;font:inherit}
+.final-review blockquote,.review-alert {padding:12px;background:#f4f6fe;border-left:3px solid #6659dd}
+.review-alert {background:#fff8eb;border-color:#c37b18;color:#734000}
+@media(max-width:790px){.review-columns{grid-template-columns:minmax(0,1fr)} .job-workspace .job-detail .role-banner nav a:last-child{grid-column:1/-1}}

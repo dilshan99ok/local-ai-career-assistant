@@ -41,8 +41,10 @@ class RecommendationRepository:
         connection.execute("PRAGMA foreign_keys=ON")
         return connection
 
-    def recommend(self, job_id: int, *, force: bool = False) -> dict:
+    def recommend(self, job_id: int, *, force: bool = False, preview=False, choice=None) -> dict:
         with closing(self._connect()) as connection:
+            if choice is not None:
+                connection.execute("BEGIN IMMEDIATE")
             job = connection.execute(
                 "SELECT id, job_title, company, location, raw_description, analyzed_at, field FROM jobs WHERE id=?",
                 (job_id,),
@@ -57,7 +59,7 @@ class RecommendationRepository:
                 "SELECT raw_skill, specific_skill FROM job_skills WHERE job_id=?", (job_id,)
             ).fetchall()]
             profiles = connection.execute(
-                "SELECT p.id, p.profile_name, p.target_domain, p.resume_text, p.skills_json, p.updated_at, pool.category, pool.is_primary "
+                "SELECT p.id, p.profile_name, p.target_domain, p.resume_text, p.skills_json, p.updated_at, pool.category, pool.is_primary, pool.label, pool.id AS cv_id, pool.parse_status "
                 "FROM resume_profiles p LEFT JOIN v2_cv_pool pool ON pool.profile_id=p.id "
                 "WHERE COALESCE(pool.status, 'active')='active' ORDER BY p.profile_name, p.id"
             ).fetchall()
@@ -76,7 +78,7 @@ class RecommendationRepository:
             for profile in profiles:
                 resume_text = str(profile["resume_text"] or "")
                 resume_tokens = _tokens(resume_text)
-                _, keywords = compare_terms(requested, resume_text, profile["skills_json"])
+                terms, keywords = compare_terms(requested, resume_text, profile["skills_json"])
                 demonstrated = 0
                 for criterion in required:
                     criterion_tokens = _tokens(criterion.get("text") or criterion.get("summary"))
@@ -88,6 +90,9 @@ class RecommendationRepository:
                 domain = str(profile["target_domain"] or "").strip()
                 rows.append({
                     "profile_id": int(profile["id"]),
+                    "cv_id": profile["cv_id"], "label": profile["label"],
+                    "available": bool(resume_text.strip()) and profile["parse_status"] != "needs_attention",
+                    "missing": [t["label"] for t in terms if t["state"] == "missing"],
                     "name": str(profile["profile_name"] or "Unnamed CV"),
                     "target_domain": domain or None,
                     "ranking_overlap": demonstrated,
@@ -100,7 +105,12 @@ class RecommendationRepository:
                 item["category_primary"], item["ranking_overlap"], item["keywords"]["numerator"], int(item["domain_match"]),
                 item["name"].casefold(), item["profile_id"],
             ), reverse=True)
-            selected = rows[0]
+            if preview:
+                return {"candidates": rows, "suggested": next((r["profile_id"] for r in rows if r["available"]), None)}
+            selected = rows[0] if choice is None else next(
+                (r for r in rows if r["profile_id"] == choice and r["available"]), None)
+            if selected is None:
+                raise ValueError("Choose an active, readable CV.")
             selected_content_hash = connection.execute("SELECT content_hash FROM v2_cv_pool WHERE profile_id=? ORDER BY version DESC LIMIT 1", (selected["profile_id"],)).fetchone()
             result = {
                 "state": "ready",
@@ -110,8 +120,10 @@ class RecommendationRepository:
                 "source_hash": source_hash,
                 "checklist_version": effective.checklist_version if effective else None,
             }
+            if choice is not None:
+                result["reason"] = "You chose this CV for this job."
             timestamp = _now()
-            if force or connection.execute("SELECT 1 FROM v2_cv_recommendations WHERE job_id=?", (job_id,)).fetchone() is None:
+            if choice is not None or force or connection.execute("SELECT 1 FROM v2_cv_recommendations WHERE job_id=?", (job_id,)).fetchone() is None:
                 connection.execute("INSERT INTO v2_recommendation_history(job_id,result_json) SELECT job_id,result_json FROM v2_cv_recommendations WHERE job_id=?", (job_id,))
                 connection.execute(
                     "INSERT INTO v2_cv_recommendations(job_id,selected_profile_id,selected_content_hash,source_hash,result_json,created_at,updated_at) "

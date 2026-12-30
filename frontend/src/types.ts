@@ -46,6 +46,8 @@ export type Alignment = {
   priority?: Record<string, string>; present: string[]; related: string[]; missing: string[];
 };
 export type TailoringDraft = {
+  layout_check?: boolean;
+  verified_pages?: number | null;
   optimisation?: { reserve_usd?: number; ai_available?: boolean; training?: string[]; before: Alignment; after: Alignment; answers: Record<string, string> } | null;
   id: number;
   job_id: number;
