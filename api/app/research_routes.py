@@ -59,6 +59,19 @@ class Change(Linked):
     remove: bool = False
 
 
+class SourcePage(Linked):
+    url: str = Field(min_length=1,max_length=1500)
+
+
+@router.post("/passages")
+def passages(job_id: int, request: Request, body: SourcePage):
+    local(request)
+    company = repo(request).read(job_id)["company"]
+    if not company or company["id"] != body.employer or request.app.state.job_intakes.get_job(job_id).advertiser["review"]:
+        raise ResearchError("Check the employer before reading this page.")
+    return {"passages": company_search.source_passages(body.url)}
+
+
 def repo(request):
     return Companies(request.app.state.settings.database_path)
 

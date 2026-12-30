@@ -13,7 +13,7 @@ import httpx
 from . import ai_usage
 from .checklist_provider import ENDPOINT
 from .company import ResearchError, domain, source_url
-from .company_sites import lookup_payload, lookup_result
+from .company_sites import homepage, lookup_payload, lookup_result
 from .job_intake import FetchError, validate_public_url
 
 
@@ -48,10 +48,14 @@ class VisibleText(HTMLParser):
         self.hidden = 0
 
     def handle_starttag(self, tag, attrs):
+        if tag in ("p","div","li","h1","h2","h3","h4","section","article","br","footer","nav"):
+            self.parts.append("\n")
         if tag in ("script","style","noscript","template","svg"):
             self.hidden += 1
 
     def handle_endtag(self, tag):
+        if tag in ("p","div","li","h1","h2","h3","h4","section","article","footer","nav"):
+            self.parts.append("\n")
         if tag in ("script","style","noscript","template","svg") and self.hidden:
             self.hidden -= 1
 
@@ -60,7 +64,7 @@ class VisibleText(HTMLParser):
             self.parts.append(data)
 
 
-def page_text(url):
+def page_text(url, *, blocks=False):
     # Pin the validated address for this request. Keep hostname for TLS and Host.
     parsed = urlsplit(source_url(url))
     addresses = socket.getaddrinfo(parsed.hostname,443,type=socket.SOCK_STREAM)
@@ -81,7 +85,27 @@ def page_text(url):
         connection.close()
     parser = VisibleText()
     parser.feed(text)
+    if blocks:
+        return "\n".join(" ".join(line.split()) for line in " ".join(parser.parts).splitlines())
     return " ".join(" ".join(parser.parts).split())
+
+
+def source_passages(url):
+    try:
+        homepage(url)
+        text = page_text(url, blocks=True)
+    except (ValueError, FetchError, OSError, HTTPException):
+        text = ""
+    options = []
+    for line in text.splitlines():
+        if (not 40 <= len(line) <= 1200 or len(line.split()) < 7 or line in options
+                or re.search(r"@|https?://|cookies|copyright|all rights reserved|skip to|privacy policy|"
+                             r"apply now|job alerts|(?:\d[\s()+-]*){9}",line,re.I)):
+            continue
+        options.append(line)
+    if not options:
+        raise ResearchError("Couldn’t read a suitable passage. Try the full HTTPS page address or paste the text below.")
+    return options[:12]
 
 
 def verified_facts(data, site):
@@ -128,7 +152,7 @@ def search(company):
 
 
 def lookup(name):
-    return _request(lambda model: lookup_payload(name,model), lookup_result)
+    return _request(lambda model: lookup_payload(name,model), lambda data: lookup_result(data,name))
 
 
 def _request(build, parse):

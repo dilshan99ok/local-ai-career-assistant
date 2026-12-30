@@ -76,6 +76,32 @@ class CompanyStorage(unittest.TestCase):
 
 
 class ResearchAPI(unittest.TestCase):
+    def test_cited_brand_and_homepage_variants(self):
+        from app.company_sites import lookup_result
+        def find(url, *sources):
+            data = self.reply([], list(sources))
+            data["output"][1]["content"][0]["text"] = json.dumps({"url":url})
+            return lookup_result(data,"Example Australia Limited")["site"]
+        self.assertEqual(find(SITE,"https://www.example.org/about/"),"https://www.example.org")
+        self.assertEqual(find("",SITE+"/news"),SITE)
+        for url,links in [("",[SITE,"https://example.com"]),("",["https://example.org.fake.com"]),
+                          ("https://other.org",[SITE]),("",["https://linkedin.com/example"])]:
+            with self.assertRaises(ResearchError):
+                find(url,*links)
+
+    @patch("app.company_search.page_text")
+    def test_read_source_without_saving_or_spending(self,page):
+        page.return_value="Skip to main content\n"+FACT["passage"]+"\n"+FACT["passage"]
+        path = self.base+"/passages"
+        args = dict(self.link,url=SITE+"/about")
+        with patch("app.ai_usage.post") as paid:
+            self.assertEqual(self.client.post(path,json=args).json()["passages"],[FACT["passage"]])
+            self.assertEqual(self.client.get(self.base).json()["facts"],[])
+            self.assertEqual(self.client.post(path,json=dict(args,employer=999)).status_code,409)
+            self.assertEqual(self.client.post(path,json=dict(args,url="http://localhost")).status_code,409)
+            page.assert_called_once()
+            paid.assert_not_called()
+
     def test_letter_versions_export_and_conflicts(self):
         import io, zipfile, xml.etree.ElementTree as ET
         path = "/api/jobs/1/letter"

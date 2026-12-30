@@ -1,5 +1,11 @@
 # Current state
 
+### Website lookup and source capture
+
+Lookup accepts an official search citation on the same host, normalising www and page paths. If the model returns an empty URL, a unique cited brand domain may be suggested for review. Add a source can confirm a homepage for an employer with no website or read visible text from a public HTTPS page without AI. Review the extracted passage and first-sentence finding before saving. Redirects and JavaScript-only sites may require a direct link or manual entry.
+
+Verified 325 backend tests, 251 frontend tests, production build, desktop and narrow layouts, live public page extraction and healthy V2 restart with verified backup. Search responses were simulated. No schema change.
+
 ### Role insights and Cover Letter Studio
 
 Confirmed undisclosed clients show local ad priorities, labelled excerpts from the recommended CV and a writing prompt under Company research. The job’s Cover letter tab supports manual editing, explicit version saves, previous versions and DOCX export. Migration 18 adds v2_letters. A changed brief flags older letters. Recheck prior versions before reuse.

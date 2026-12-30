@@ -167,12 +167,35 @@ it("keeps stale findings usable if a refresh fails",async()=>{
   expect(screen.getByText(fact.summary)).toBeVisible();
 });
 
+it("reads a page into editable fields without saving a source",async()=>{
+  const writes=open(saved,{passages:[fact.passage,"A second passage from the organisation."]});
+  fireEvent.click(await screen.findByText("Add source"));
+  fireEvent.click(screen.getByText("Read page"));
+  await screen.findByLabelText("Page passages");
+  expect(screen.getByLabelText("Exact source passage")).toHaveValue(fact.passage);
+  expect(screen.getByLabelText("Finding")).toHaveValue(fact.passage);
+  fireEvent.change(screen.getByLabelText("Page passages"),{target:{value:"A second passage from the organisation."}});
+  expect(screen.getByLabelText("Finding")).toHaveValue("A second passage from the organisation.");
+  expect(writes).toEqual([{url:company.site,employer:1}]);
+});
+
+it("accepts a homepage without requiring a manual passage",async()=>{
+  const writes=open({...saved,company:{...company,site:""},reserve:null});
+  vi.stubGlobal("confirm",vi.fn(()=>true));
+  fireEvent.click(await screen.findByText("Add source"));
+  fireEvent.change(screen.getByLabelText("Source URL"),{target:{value:company.site}});
+  fireEvent.click(screen.getByText("Use as official website"));
+  expect(await screen.findByText("Research company")).toBeVisible();
+  expect(writes).toEqual([{kind:"direct",name:"Example",site:company.site}]);
+});
+
 it("adds a manual source without a research model",async()=>{
   const writes=open({...saved,facts:[],reserve:null});
   fireEvent.click(await screen.findByText("Add source"));
   for(const [label,value] of [["Source URL",fact.url],["Exact source passage",fact.passage],["Finding",fact.summary]])
     fireEvent.change(screen.getByLabelText(label),{target:{value}});
   fireEvent.click(screen.getByText("Save source"));
+  await waitFor(()=>expect(screen.queryByText("Save source")).toBeNull());
   expect(await screen.findByText(fact.summary)).toBeVisible();
   expect(writes).toHaveLength(1);
 });

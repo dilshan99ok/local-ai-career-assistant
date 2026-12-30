@@ -88,7 +88,29 @@ function EmployerForm({base,state,legacy,run,cancel}:{base:string;state:Workspac
   </form>;
 }
 
-function ManualForm({run,close}:{run:Action;close:()=>void}) {
+function ManualForm({run,close,base,company}:{run:Action;close:()=>void;base:string;company:Company}) {
+  const [url,setUrl]=useState(company.site||"");
+  const [options,setOptions]=useState<string[]>([]);
+  const [passage,setPassage]=useState("");
+  const [summary,setSummary]=useState("");
+  const [loading,setLoading]=useState(false);
+  const [error,setError]=useState("");
+  function choose(line:string){
+    setPassage(line);
+    const first=line.split(/(?<=[.!?])\s/)[0];
+    setSummary(first.length>320?first.slice(0,317)+"…":first);
+  }
+  async function read(){
+    setLoading(true);setError("");
+    try{
+      const result=await jsonRequest<{passages:string[]}>(base+"/passages",{
+        method:"POST",headers:{"X-Studio-Settings":"1"},body:JSON.stringify({url,employer:company.id})
+      });
+      setOptions(result.passages);
+      if(!passage && !summary)choose(result.passages[0]);
+    }catch(e){setError(formatApiError(e));}
+    finally{setLoading(false);}
+  }
   return <form className="detail-card research-form" onSubmit={async e=>{
     e.preventDefault();
     const values=Object.fromEntries(new FormData(e.currentTarget));
@@ -96,12 +118,38 @@ function ManualForm({run,close}:{run:Action;close:()=>void}) {
   }}>
     <h3>Add a source</h3>
     <label>Category<select name="category" className="form-control">{["Overview","Services","Values","Developments"].map(c=><option key={c}>{c}</option>)}</select></label>
-    <label>Source URL<input type="url" name="url" className="form-control" placeholder="https://…" required/></label>
+    <div className="website-picker">
+      <label>Source URL<input type="url" name="url" className="form-control" placeholder="https://…" required
+        value={url} readOnly={loading} onChange={e=>{
+          setUrl(e.target.value);setError("");
+          if(options.includes(passage)){
+            setPassage("");
+            const first=passage.split(/(?<=[.!?])\s/)[0];
+            if(summary===(first.length>320?first.slice(0,317)+"…":first))setSummary("");
+          }
+          setOptions([]);
+        }}/></label>
+      <button type="button" className="button" disabled={!url.trim()||loading} onClick={read}>{loading?"Reading…":"Read page"}</button>
+    </div>
+    <small>Read a public HTTPS page to fill in a passage and finding. No AI charge.</small>
+    {!company.site && /^https:\/\/[a-z0-9.-]+\/?$/i.test(url) &&
+      <div className="research-actions">
+        <button type="button" disabled={loading} className="button" onClick={()=>{
+          if(window.confirm("Set this as the official website for "+company.name+"? This closes the source form without saving it. Existing manual findings may be shared with linked jobs."))
+            void run("/identify",{kind:company.kind,name:company.name,site:url},"Website saved. You can now research the company.");
+        }}>Use as official website</button>
+        <small>Save the homepage for company research without adding a finding.</small>
+      </div>}
+    {error && <div className="inline-error" role="alert">{error}</div>}
+    {options.length>0 && <label>Page passages<select className="form-control" value={passage} onChange={e=>choose(e.target.value)}>
+      {!options.includes(passage) && <option value="" disabled>Choose a passage</option>}
+      {options.map((line,i)=><option key={line} value={line}>{i+1}. {line.slice(0,100)}</option>)}
+    </select></label>}
     <label>Publication date (optional)<input type="date" className="form-control" name="published"/></label>
-    <label>Exact source passage<textarea className="form-control" rows={3} name="passage" minLength={10} maxLength={1200} required/></label>
-    <label>Finding<textarea className="form-control" rows={2} name="summary" minLength={5} maxLength={320} required/></label>
+    <label>Exact source passage<textarea className="form-control" rows={3} name="passage" readOnly={loading} value={passage} onChange={e=>setPassage(e.target.value)} minLength={10} maxLength={1200} required/></label>
+    <label>Finding<textarea className="form-control" rows={2} name="summary" readOnly={loading} value={summary} onChange={e=>setSummary(e.target.value)} minLength={5} maxLength={320} required/></label>
     <small>Manual sources are shared with this employer’s other jobs. Check the passage before including it.</small>
-    <div className="research-actions"><button className="button button--primary">Save source</button>
+    <div className="research-actions"><button disabled={loading} className="button button--primary">Save source</button>
       <button type="button" className="button" onClick={close}>Cancel</button></div>
   </form>;
 }
@@ -251,7 +299,7 @@ export function ResearchPage({jobId}:{jobId:number}) {
             </>}
           </section>}
         {company?.kind==="unknown" && !editing && <RoleInsights brief={brief}/>}
-        {adding && !editing && <ManualForm run={run} close={()=>setAdding(false)}/>}
+        {adding && !editing && company && <ManualForm run={run} base={base} company={company} close={()=>setAdding(false)}/>}
         {company?.id && <section className="detail-card"><h3>Findings · {facts.length}</h3>
           {!facts.length && <p className="muted">No findings yet. {reserve!=null?"Add a source or run a search.":"Add a source to get started."}</p>}
           {data.advertiser?.review ? facts.map(f=><p key={f.id}>{f.summary}</p>) :
