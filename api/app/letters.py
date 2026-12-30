@@ -29,6 +29,34 @@ class Save(Review):
     latest: int | None
 
 
+def letter_greeting(contact, kind, company):
+    name = " ".join((contact or "").split()).strip(", ")
+    fallback = "Dear Hiring Manager," if kind == "direct" else "Dear Recruitment Team,"
+    if name.casefold() == (company or "").strip().casefold():
+        return fallback
+    if name.casefold() in {"recruitment team", "recruiting team", "talent acquisition team"}:
+        return "Dear Recruitment Team,"
+    if re.search(r"\b(?:recruitment|recruiter|hiring|team|talent acquisition|hr|human resources|"
+                 r"careers|jobs|manager|admin|contact|unknown|unavailable|undisclosed|not provided|"
+                 r"nobody|none|tba|tbc|na|department|people and culture)\b", name, re.I):
+        return fallback
+    if len(name) <= 66 and re.fullmatch(r"[^\W\d_]+(?:[’' -][^\W\d_]+){0,5}", name):
+        return f"Dear {name},"
+    return fallback
+
+
+def letter_title(title, location):
+    title = " ".join(title.split())
+    match = re.fullmatch(r"(.+)\s+[-–—|]\s+(.+)", title)
+    if match:
+        # Only remove the last segment. A specialisation such as ' - AI' is meaningful.
+        role, suffix = match.groups()
+        if (suffix.casefold() == (location or "").strip().casefold() or
+                re.fullmatch(r"[A-Za-z.' -]+(?:,\s*|\s+)(?:ACT|NSW|NT|QLD|SA|TAS|VIC|WA)", suffix, re.I)):
+            title = role
+    return title
+
+
 def payload(model, inputs, voice):
     focus = ("In the opening paragraph, use one selected research point in your own words to explain "
              "why the work is appealing. Never copy a mission statement or list services. "
@@ -38,6 +66,9 @@ def payload(model, inputs, voice):
                 instructions=voice + " " + focus +
                 "Write in first person. Prefer precise verbs and familiar words. Avoid chatty phrases "
                 "like 'keeping people in the loop', personal anecdotes and exaggerated enthusiasm. "
+                "Describe what you did and why it mattered in short, direct sentences. Avoid abstract "
+                "phrases such as 'strengthened my understanding of incident prioritisation and service delivery'. "
+                "Choose the example closest to the actual duties, even if it is a familiar project. "
                 "The app already writes an opening sentence naming the role and adds thanks, an invitation "
                 "to talk and the applicant's name. Supply only three body paragraphs separated by blank lines. "
                 "Aim for 130–185 body words (170–230 words including the app's text). Write less if "
@@ -64,7 +95,8 @@ def prepare(job_id, request):
     ad = state["advertiser"]
     insights = brief["insights"]
     # Names and salutation stay local. Include only active, explicitly selected research.
-    inputs = dict(role=job.title if clean(job.title.lower()) else "advertised role",
+    title = letter_title(job.title, job.location)
+    inputs = dict(role=title if clean(title.lower()) else "advertised role",
                   audience=ad["kind"], priorities=[s for s in insights["priorities"] if clean(s)],
                   topics=[t["term"] for t in brief["topics"]],
                   examples=insights["examples"],
@@ -79,14 +111,15 @@ def prepare(job_id, request):
         reason = "Add a concrete example under Company research or review your CV match first."
     elif not key or model not in ai_usage.RATES:
         reason = "Configure the CV optimisation model in AI settings to generate a draft."
-    greeting = "Dear hiring team," if ad["kind"] == "direct" else "Dear recruitment team,"
-    if job.contact_name and re.fullmatch(r"[^\W\d_][\w’' -]{0,65}", job.contact_name):
-        greeting = "Dear " + job.contact_name + ","
+    greeting = letter_greeting(job.contact_name, ad["kind"], job.company)
+    audience = brief["audience"].copy()
+    if re.search(r"\bfiled eng(?:ineer)?\b", title, re.I):
+        audience["guidance"] += " Check the spelling of “Filed” in the advertised title before saving."
     context = hashlib.sha256(json.dumps([job.company,job.title,greeting,ad,brief["audience"],inputs,
                                          model,brief["profile_id"]],sort_keys=True).encode()).hexdigest()
     body = payload(model,inputs,brief["voice"])
     hold = None if reason else ai_usage.reservation(body)/ai_usage.UNITS
-    return dict(inputs=inputs,context=context,greeting=greeting,audience=brief["audience"],
+    return dict(inputs=inputs,context=context,greeting=greeting,audience=audience,
                 applicant=brief["applicant"],
                 blocked=reason,hold=hold,model=model,
                 omitted=any(v and k not in inputs["notes"] for k,v in brief["notes"].items())), key, body

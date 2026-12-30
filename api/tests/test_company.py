@@ -76,6 +76,22 @@ class CompanyStorage(unittest.TestCase):
 
 
 class ResearchAPI(unittest.TestCase):
+    def test_letter_contact_and_department_fallbacks(self):
+        from app.letters import letter_greeting
+        for contact in (None, "Recruitment", "Podium", "HR", "jobs@example.org", "Hiring team"):
+            self.assertEqual(letter_greeting(contact, "direct", "Podium"), "Dear Hiring Manager,")
+        for contact, kind in [("Recruitment team", "direct"), ("Recruitment", "agency"), (None, "unknown")]:
+            self.assertEqual(letter_greeting(contact, kind, "Example"), "Dear Recruitment Team,")
+        self.assertEqual(letter_greeting("  Ana-Maria O’Neil ", "agency", "Example"), "Dear Ana-Maria O’Neil,")
+
+    def test_letter_title_preserves_specialisation_and_advertised_spelling(self):
+        from app.letters import letter_title
+        self.assertEqual(letter_title("Tech Filed Eng (T2) - Ballarat, VIC", "Melbourne VIC"), "Tech Filed Eng (T2)")
+        role = "Application Integration Specialist - AI"
+        self.assertEqual(letter_title(role, "Melbourne VIC"), role)
+        self.assertEqual(letter_title(role+" – Melbourne VIC", None), role)
+        self.assertEqual(letter_title(role+" | Melbourne", "Melbourne"), role)
+
     def test_complete_letter_local_name_and_audience(self):
         from types import SimpleNamespace as NS
         from app.letter_brief import applicant_name

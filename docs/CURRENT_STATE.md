@@ -1,5 +1,9 @@
 # Current state
 
+### Cover letter greetings and titles
+
+Named contacts take precedence over generic greetings. Common department labels use Hiring Manager or Recruitment Team. The letter brief strips separated Australian location suffixes and flags the specific “Filed Eng” spelling for review without editing the job. The prompt favours direct examples and ranks CV matches by focused topics within the existing three-example limit. Greeting and title checks are heuristic. All 330 backend tests passed. Verified a database backup, healthy restart and both Podium and Unisys briefs with two selected findings each. No paid generation.
+
 ### Professional cover letter wording
 
 The generator asks for short sentences in plain Australian English. It connects one selected finding to motivation, uses an example with related experience where supported and closes with a distinct benefit. The 170–230 word target allows shorter letters when evidence is limited. The local closing distinguishes direct employers from recruiters. All 328 backend tests passed, including 35 focused tests. Verified the database backup and healthy restart. No paid generation was run for this wording change.

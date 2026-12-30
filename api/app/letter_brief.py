@@ -103,7 +103,8 @@ def letter_brief(description, state, snapshot, confirmations):
                             topics=sorted(matches, key=rank)))
     focus = sorted(terms, key=lambda term: (term not in linked, rank(term)))[:4]
     matches = []
-    for section, text, hits in sorted(examples, key=lambda x: (x[0]=="Skills", -len(x[2]))):
+    # Count only matches to the selected topics when ranking otherwise similar examples.
+    for section, text, hits in sorted(examples, key=lambda x: (x[0]=="Skills", -len(set(focus).intersection(x[2])))):
         term = next((t for t in focus if t in hits), None)
         if term and not any(m["text"] == text for m in matches):
             matches.append(dict(section=section, term=term, text=text))
