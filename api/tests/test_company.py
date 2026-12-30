@@ -91,14 +91,27 @@ class ResearchAPI(unittest.TestCase):
         body="What I enjoy is making work easier for staff providing community care."
         letter=compose(data,body)
         self.assertTrue(letter.startswith("Dear Sam,\n\nI’m applying for the Endpoint Administrator role at Example Care."))
-        self.assertIn("Thanks for considering",letter)
+        self.assertIn("Thank you for considering my application.",letter)
+        self.assertNotIn("happy to chat",letter)
         self.assertTrue(letter.endswith("Kind regards,\nAlex Morgan"))
         data["audience"]["kind"]="agency"
         self.assertIn("your client, Example Care",compose(data,body))
         data["audience"]["kind"]="unknown"
         self.assertNotIn("Example Care",compose(data,body))
+        self.assertIn("your client’s team",compose(data,body))
         for item.text in ["IT Support Engineer","alex@example.com","Curriculum Vitae","Alex Morgan | Melbourne"]:
             self.assertEqual(applicant_name(snapshot),"")
+
+    def test_professional_letter_brief_with_limited_evidence(self):
+        from app.letter_brief import VOICE
+        from app.letters import payload
+        inputs = dict(research=[], examples=[dict(text="Assisted with lab troubleshooting.")])
+        request = payload("test", inputs, VOICE)
+        self.assertEqual(json.loads(request["input"]), inputs)
+        for phrase in ("short sentences", "170–230", "only when supported", "lab qualifiers",
+                       "Do not speculate", "Do not repeat the same benefit"):
+            self.assertIn(phrase, request["instructions"])
+        self.assertNotIn("one selected research point", request["instructions"])
 
     def test_letter_job_labels_do_not_grant_candidate_experience(self):
         from app.letters import validate_body

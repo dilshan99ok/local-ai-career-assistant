@@ -30,23 +30,26 @@ class Save(Review):
 
 
 def payload(model, inputs, voice):
-    focus = ("Use one selected research point in your own words. Connect what the organisation does "
-             "to the people this job helps. Never copy its mission statement or list services. "
+    focus = ("In the opening paragraph, use one selected research point in your own words to explain "
+             "why the work is appealing. Never copy a mission statement or list services. "
              if inputs["research"] else
              "Use a specific responsibility from the brief. Do not speculate about the organisation. ")
     return dict(model=model, store=False, max_output_tokens=1200, service_tier="default",
                 instructions=voice + " " + focus +
-                "Write in first person, as if chatting with a hiring manager you have just met. "
-                "Use natural contractions, everyday language and varied short sentences. "
+                "Write in first person. Prefer precise verbs and familiar words. Avoid chatty phrases "
+                "like 'keeping people in the loop', personal anecdotes and exaggerated enthusiasm. "
                 "The app already writes an opening sentence naming the role and adds thanks, an invitation "
-                "to talk and the applicant's name. Supply only the middle, 90–150 words in three short paragraphs. "
+                "to talk and the applicant's name. Supply only three body paragraphs separated by blank lines. "
+                "Aim for 130–185 body words (170–230 words including the app's text). Write less if "
+                "evidence is limited. Never pad the letter. "
                 "No headings, salutation, placeholders, signature or markdown. Do not repeat the application or closing. "
                 "First introduce yourself through the part of the work that appeals to you. Use the applicant’s "
                 "own interest note when available. Avoid invented passion or a personal connection. "
-                "Next share one brief, relevant example in its real context. Preserve assistance and lab qualifiers. "
-                "Finish with a human benefit of hiring you, such as how a colleague or customer would be helped. "
-                "Avoid step-by-step troubleshooting, interview answers and lists of tools. Explain how "
-                "it could help with one listed duty. Only CV examples and applicant notes support claims about "
+                "Next anchor the paragraph in one concrete example. Weave in two or three relevant areas "
+                "of experience only when supported. Keep separate roles distinct. Preserve assistance and lab qualifiers. "
+                "Finish by linking a demonstrated strength to one listed duty and a practical benefit for the team. "
+                "Do not repeat the same benefit across paragraphs. Avoid step-by-step explanations and lists of tools. "
+                "Only CV examples and applicant notes support claims about "
                 "the applicant. Never turn a skill list into work experience. Do not name organisations or people. "
                 "Use plain words like technical support instead of numbered support tiers. Avoid numbers "
                 "unless they are necessary and supported by the applicant's example. "
@@ -158,7 +161,8 @@ def compose(data, text):
     if not re.match(r"^(?:I(?:’m|'m| am) (?:writing to apply|applying|interested in)|I’d like to apply)\b",text,re.I):
         text = "I’m applying for the " + target.rstrip(".") + ". " + text
     if not re.search(r"\b(?:thanks|thank you|welcome the opportunity to (?:talk|discuss)|happy to chat)\b",text,re.I):
-        text += "\n\nThanks for considering my application. I’d be happy to chat about how I could help."
+        team = "your team" if audience["kind"] == "direct" else "your client’s team"
+        text += f"\n\nThank you for considering my application. I’d welcome the opportunity to discuss how I could contribute to {team}."
     return data["greeting"]+"\n\n"+text+"\n\nKind regards,\n"+data["applicant"]
 
 

@@ -1,5 +1,9 @@
 # Current state
 
+### Professional cover letter wording
+
+The generator asks for short sentences in plain Australian English. It connects one selected finding to motivation, uses an example with related experience where supported and closes with a distinct benefit. The 170–230 word target allows shorter letters when evidence is limited. The local closing distinguishes direct employers from recruiters. All 328 backend tests passed, including 35 focused tests. Verified the database backup and healthy restart. No paid generation was run for this wording change.
+
 ### Conversational cover letters
 
 The app adds the greeting, role-specific opening, invitation to chat and plain-text name locally. If the recommended CV has no recognisable applicant name, the editor asks the user to add it. The single AI request asks for a conversational introduction, a selected research point when available, and one supported example showing how the applicant could help the team. Verified 327 backend tests, 251 frontend tests, a production build, synthetic browser checks and a healthy restart after backup. Checked local composition against a saved brief without a paid generation.
