@@ -6,9 +6,10 @@ from pathlib import Path
 from .categories import BUILTIN_CATEGORIES, rebuild_category_check, seed_categories, _backup_database
 
 
-MIGRATION_VERSION = 17
+MIGRATION_VERSION = 18
 
 EXPECTED_COLUMNS = {
+    "v2_letters": ("id", "job_id", "context", "body", "created_at"),
     "v2_letter_notes": ("job_id", "interest", "contribution"),
     "v2_employers": ("id", "name", "identity", "site", "refreshed"),
     "v2_research_jobs": ("job_id", "employer_id", "listed_company", "kind", "confirmed"),
@@ -229,6 +230,10 @@ def ensure_v2_schema(database_path: Path) -> None:
             """
         )
         connection.execute("BEGIN IMMEDIATE")
+        connection.execute("""CREATE TABLE IF NOT EXISTS v2_letters (
+            id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+            context TEXT NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL)""")
+        connection.execute("CREATE INDEX IF NOT EXISTS v2_letters_job ON v2_letters(job_id,id)")
         connection.execute("""CREATE TABLE IF NOT EXISTS v2_letter_notes (
             job_id INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
             interest TEXT NOT NULL, contribution TEXT NOT NULL)""")

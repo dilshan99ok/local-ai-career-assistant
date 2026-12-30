@@ -131,6 +131,16 @@ it("confirms a known agency client without starting a paid search",async()=>{
   expect(writes).toEqual([{name:"Example",kind:"agency",site:company.site}]);
 });
 
+it("shows role priorities and labelled lab evidence for an undisclosed client",async()=>{
+  const writes=open({...saved,company:{kind:"unknown",id:null},advertiser:{kind:"unknown"},facts:[],
+    brief:{...brief,insights:{priorities:["Monitor alerts"],examples:[{section:"Projects & Labs",term:"Linux",text:"Tested Linux in a lab."}],prompt:"What did you test?"}}});
+  expect(await screen.findByText("Role insights")).toBeVisible();
+  expect(screen.getByText("Monitor alerts")).toBeVisible();
+  expect(screen.getByText(/Linux · Projects/)).toBeVisible();
+  expect(screen.queryByText("Research company")).toBeNull();
+  expect(writes).toEqual([]);
+});
+
 it("allows skipping an undisclosed client",async()=>{
   open({...saved,company:null},{...saved,company:{kind:"unknown",id:null},facts:[]});
   fireEvent.change(await screen.findByLabelText("Listing type"),{target:{value:"unknown"}});

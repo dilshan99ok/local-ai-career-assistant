@@ -1,12 +1,20 @@
 # Current state
 
+### Role insights and Cover Letter Studio
+
+Confirmed undisclosed clients show local ad priorities, labelled excerpts from the recommended CV and a writing prompt under Company research. The job’s Cover letter tab supports manual editing, explicit version saves, previous versions and DOCX export. Migration 18 adds v2_letters. A changed brief flags older letters. Recheck prior versions before reuse.
+
+Generate draft uses one metered request with the CV optimisation model and separate letter usage. Review filtered inputs before sending. Only current selected research can be sent, with none for undisclosed clients. Privacy and unsupported-number checks are heuristic. Check claims and add a signature before saving. Manual editing works without AI. Letter generation was tested with a mocked provider, without a live paid call.
+
+Verified 323 backend and 249 frontend tests, production build, synthetic desktop and narrow screens, verified pre-migration backup, migration 17 to 18, health and read-only role and letter checks.
+
 ### Advertiser identification
 
 After a refresh the detector also checks previous findings still selected for the same job and employer. These older selections cannot influence other jobs. Explicit listing decisions still win. Verified the regression with synthetic data, all 321 backend tests, a backup integrity check and read-only checks of both live endpoints after restart.
 
 The shared job header opens the listing type editor in Company research. Local suggestions use the ad, advertiser name, saved contact role and active research for a matching business name. Names and wording can be ambiguous. Confirm the listing type before relying on it. Migration 17 keeps explicit choices per job and flags conflicting older direct listings for review. Switching employer clears that job’s notes and selections.
 
-The Cover Letter Studio brief carries recipient, employer and writing guidance. It excludes disputed research and leaves undisclosed clients unnamed. Letter generation remains separate. No paid call is needed for classification.
+The Cover Letter Studio brief carries recipient, employer and writing guidance. It excludes disputed research and leaves undisclosed clients unnamed. No paid call is needed for classification.
 
 Verified 320 API and 246 frontend tests, production build, synthetic desktop and 390 px navigation, V2 backup integrity, migration 16 to 17 and healthy restart.
 

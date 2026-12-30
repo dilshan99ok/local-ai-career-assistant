@@ -67,6 +67,7 @@ logger = logging.getLogger(__name__)
 from . import ai_usage
 from .company import ResearchError
 from .research_routes import router as research_router
+from .letters import router as letter_router
 from .ai_settings import StudioSettings, router as settings_router
 
 
@@ -102,6 +103,7 @@ def create_app(
     )
     app.include_router(settings_router)
     app.include_router(research_router)
+    app.include_router(letter_router)
 
     @app.exception_handler(ResearchError)
     @app.exception_handler(ai_usage.BudgetError)

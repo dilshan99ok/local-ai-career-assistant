@@ -80,7 +80,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   </>;
 }
 
-type JobTab = "" | "research" | "tailor";
+type JobTab = "" | "research" | "tailor" | "letter";
 export const AdvertiserContext = createContext<{
   edit:number; update:(value:JobListItem["advertiser"])=>void;
 }>({edit:0,update:()=>{}});
@@ -141,6 +141,7 @@ export function JobHeader({ jobId, tab, job, editAdvertiser }: { jobId: number; 
       <a href={base} aria-current={tab===""?"page":undefined}><Icon name="Overview"/>Overview</a>
       <a href={base + "/research"} aria-current={tab==="research"?"page":undefined}><Icon name="External"/>Company research</a>
       <a href={base + "/tailor"} aria-current={tab==="tailor"?"page":undefined}><Icon name="Document"/>Tailor CV</a>
+      <a href={base + "/letter"} aria-current={tab==="letter"?"page":undefined}><Icon name="Mail"/>Cover letter</a>
     </nav>
   </header>;
 }

@@ -8,7 +8,8 @@ html:has(.job-workspace) {scrollbar-gutter:stable}
   & .role-banner nav a:focus-visible {outline:2px solid var(--violet);outline-offset:-3px}
   @media(max-width:800px) {padding-top:18px}
   @media(max-width:540px) {
-    & .role-banner nav {gap:8px;padding:0 8px;font-size:13px}
+    & .job-detail .role-banner nav {display:grid;grid-template-columns:1fr 1.5fr;gap:0 8px;padding:0 8px;font-size:13px}
+    & .job-detail .role-banner nav a {justify-content:center;padding:10px 0}
     & .role-banner nav svg {display:none}
   }
 }

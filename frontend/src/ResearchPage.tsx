@@ -2,13 +2,14 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { formatApiError, jsonRequest, loadResearch } from "./api";
 import type { Advertiser, ResearchWorkspace } from "./types";
 import { CompanyMark, Icon } from "./DashboardArt";
-import { AdvertiserContext, useUnsavedChanges } from "./Dashboard";
+import { AdvertiserContext, navigate, useUnsavedChanges } from "./Dashboard";
 import "./research.css";
 
 type Company = { id:number|null; kind:string; name:string; site:string; stale:boolean; refreshed:string|null };
 type Fact = { id:number; category:string; summary:string; passage:string; origin:string; selected:number;
   published:string|null; retrieved:string; url:string };
-type Brief = {
+export type Brief = {
+  insights?:{priorities:string[];examples:{section:string;term:string;text:string}[];prompt:string};
   audience?:{guidance:string;employer:string|null;recipient:string|null};
   notes:{interest:string; contribution:string};
   topics:{term:string;priority:string;references:string[]}[];
@@ -162,6 +163,23 @@ function PersonalNotes({brief,run}:{brief:Brief;run:Action}) {
   </form>;
 }
 
+function RoleInsights({brief}:{brief:Brief}) {
+  const insights=brief.insights;
+  if(!insights)return null;
+  return <section className="detail-card role-insights">
+    <h3>Role insights</h3>
+    <p className="eyebrow">Priorities from the job ad</p>
+    {insights.priorities.length ? <ul>{insights.priorities.map(line=><li key={line}>{line}</li>)}</ul> :
+      <p>Check the saved description for responsibilities. There’s too little detail to highlight tasks here.</p>}
+    <div className="research-actions">{brief.topics.map(t=><span className="status-chip" key={t.term}>{t.term} · {t.priority}</span>)}</div>
+    <p className="eyebrow">Relevant lines from your CV</p>
+    {insights.examples.length ? insights.examples.map(e=><div className="role-example" key={e.text}>
+      <strong>{e.term} · {e.section}</strong><p>{e.text}</p></div>) :
+      <p>No matching passage available. Add a real example in your notes.</p>}
+    <blockquote><strong>For your letter</strong><br/>{insights.prompt}</blockquote>
+  </section>;
+}
+
 export function ResearchPage({jobId}:{jobId:number}) {
   const {edit,update}=useContext(AdvertiserContext);
   const stack=useRef<HTMLDivElement>(null);
@@ -232,6 +250,7 @@ export function ResearchPage({jobId}:{jobId:number}) {
               {reserve!=null && <small>Estimated hold USD ${(Math.ceil(reserve*100)/100).toFixed(2)} · Sends only the public name and domain to OpenAI. Check summaries against linked passages.</small>}
             </>}
           </section>}
+        {company?.kind==="unknown" && !editing && <RoleInsights brief={brief}/>}
         {adding && !editing && <ManualForm run={run} close={()=>setAdding(false)}/>}
         {company?.id && <section className="detail-card"><h3>Findings · {facts.length}</h3>
           {!facts.length && <p className="muted">No findings yet. {reserve!=null?"Add a source or run a search.":"Add a source to get started."}</p>}
@@ -246,7 +265,7 @@ export function ResearchPage({jobId}:{jobId:number}) {
         </details>}
       </div>
       <aside className="detail-card letter-brief"><p className="eyebrow">For this application</p>
-        <h3>Cover letter notes · {selected.length}</h3>
+        <h3>{company?.kind==="unknown"?"Cover letter notes":"Cover letter notes · "+selected.length}</h3>
         {brief.audience && <div className="research-topics">
           <strong>{data.advertiser?.kind==="direct"?brief.audience.employer || data.listed:
             "Via "+data.listed+(brief.audience.employer?" · Client · "+brief.audience.employer:"")}</strong>
@@ -256,14 +275,14 @@ export function ResearchPage({jobId}:{jobId:number}) {
           {f.topics.length>0 && <small>Also in the job ad · {f.topics.join(", ")}</small>}
           {f.previous && <small className="research-stale">Missing from the latest search. Recheck the source.</small>}</li>)}</ul> :
           data.advertiser?.kind!=="unknown" && !data.advertiser?.review && <p>Choose one or two findings that genuinely interest you. Research is optional.</p>}
-        {brief.topics.length>0 && <details className="research-topics">
+        {company?.kind!=="unknown" && brief.topics.length>0 && <details className="research-topics">
           <summary>Topics from the job ad</summary>
           <ul>{brief.topics.map(t=><li key={t.term}><strong>{t.term}</strong> · {t.priority}
             <small>{t.references.join(" · ") || "No CV reference found"}</small></li>)}</ul>
           <small>Check the original example in your recommended CV before using it. A mention alone doesn’t establish experience.</small>
         </details>}
         {company && !data.advertiser?.review && <PersonalNotes key={company.id ?? "unknown"} brief={brief} run={run}/>}
-        <small>Notes stay with this job. No letter is generated here.</small>
+        <button className="button" onClick={()=>navigate("/jobs/"+jobId+"/letter")}>Open Cover Letter Studio</button>
       </aside>
     </fieldset>
   </main>;

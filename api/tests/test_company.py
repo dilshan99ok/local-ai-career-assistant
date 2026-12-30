@@ -42,7 +42,7 @@ class CompanyStorage(unittest.TestCase):
             self.assertTrue(db.execute("SELECT 1 FROM jobs WHERE id=912").fetchone())
         self.assertTrue(schema_status(self.path)["schema_ok"])
         with closing(self.repo.connect()) as db:
-            self.assertEqual(db.execute("SELECT max(version) FROM v2_schema_migrations").fetchone()[0],17)
+            self.assertEqual(db.execute("SELECT max(version) FROM v2_schema_migrations").fetchone()[0],18)
 
     def test_backup_failure_leaves_database_unchanged(self):
         before = self.path.read_bytes()
@@ -76,6 +76,54 @@ class CompanyStorage(unittest.TestCase):
 
 
 class ResearchAPI(unittest.TestCase):
+    def test_letter_versions_export_and_conflicts(self):
+        import io, zipfile, xml.etree.ElementTree as ET
+        path = "/api/jobs/1/letter"
+        data = self.client.get(path).json()
+        payload = dict(context=data["context"],latest=None,body="Dear team,\n\nSupport & maintenance <test>")
+        saved = self.client.post(path,json=payload).json()
+        self.assertEqual(self.client.post(path,json=payload).status_code,409)
+        self.assertEqual(self.client.get(path).json()["versions"],[saved])
+        doc = self.client.get(path+"/"+str(saved["id"])+"/docx")
+        with zipfile.ZipFile(io.BytesIO(doc.content)) as z:
+            xml = ET.fromstring(z.read("word/document.xml"))
+            self.assertIn("Support & maintenance <test>","".join(xml.itertext()))
+        self.assertEqual(self.client.get("/api/jobs/912/letter/"+str(saved["id"])+"/docx").status_code,409)
+        self.client.post(self.base+"/identify",json={"kind":"unknown"})
+        self.assertEqual(self.client.post(path,json=dict(payload,latest=saved["id"])).status_code,409)
+        self.assertNotEqual(self.client.get(path).json()["context"],saved["context"])
+
+    @patch("app.ai_usage.httpx.post")
+    def test_generate_letter_with_filtered_inputs_and_budget(self, post):
+        path="/api/jobs/1/letter"
+        self.client.post(self.base+"/identify",json={"kind":"unknown"})
+        self.client.post(self.base+"/notes",json=dict(employer=None,interest="email me at private@example.org",
+                         contribution="I helped users troubleshoot connectivity in a lab."))
+        store=self.client.app.state.studio_settings
+        with patch.object(store,"active",return_value=("synthetic","gpt-6-luna")):
+            data = self.client.get(path).json()
+            post.assert_not_called()
+            self.assertTrue(data["omitted"])
+            self.assertFalse(data["inputs"]["research"])
+            self.assertEqual(data["inputs"]["audience"],"unknown")
+            self.assertGreater(data["hold"],0)
+            args=dict(context=data["context"])
+            reply=dict(type="output_text",text="I helped users troubleshoot connectivity in a lab. I would bring that same patience to your client’s team.")
+            post.return_value.status_code=200
+            post.return_value.json.return_value=dict(status="completed",output=[dict(content=[reply])],
+                usage=dict(input_tokens=100,output_tokens=50))
+            response=self.client.post(path+"/generate",json=args)
+            self.assertIn("in a lab",response.json()["body"])
+            self.assertEqual(post.call_count,1)
+            self.assertNotIn("private@",post.call_args.kwargs["json"]["input"])
+            self.assertEqual(self.client.get(path).json()["versions"],[])
+            reply["text"]="I independently managed 9000 production servers across the region."
+            self.assertEqual(self.client.post(path+"/generate",json=args).status_code,409)
+            ai_usage.set_limit(store,0)
+            self.assertEqual(self.client.post(path+"/generate",json=args).status_code,409)
+            self.assertEqual(post.call_count,2)
+            self.assertEqual(ai_usage.summary(store)["rows"][0]["task"],"letter")
+
     def test_refresh_keeps_selected_recruiter_signal_local_to_this_job(self):
         repo = Companies(self.path)
         employer = self.link["employer"]
@@ -138,7 +186,7 @@ class ResearchAPI(unittest.TestCase):
         with closing(sqlite3.connect(self.path)) as db,db:
             db.execute("UPDATE jobs SET raw_description='Our client is looking for a technician.' WHERE id=1")
             db.execute("ALTER TABLE v2_research_jobs DROP COLUMN confirmed")
-            db.execute("UPDATE v2_schema_migrations SET version=16 WHERE version=17")
+            db.execute("UPDATE v2_schema_migrations SET version=16 WHERE version=18")
         # Isolate the fixture setup backup from the simulated next startup.
         (self.path.parent/"backups").rename(self.path.parent/"fixture-backups")
         ensure_v2_schema(self.path)
@@ -289,6 +337,8 @@ class ResearchAPI(unittest.TestCase):
         self.assertEqual(topics,{"Hardware":["Confirmed in a lab","Projects & Labs"],
                                 "Linux":["Confirmed at work","Experience"],"DNS":["Skills"],"Azure":[]})
         self.assertNotIn("Private Employer",json.dumps(brief))
+        self.assertEqual(brief["insights"]["examples"][0]["section"],"Projects & Labs")
+        self.assertIn("Linux and hardware required.",brief["insights"]["priorities"])
         cv.state = "stale"
         self.assertFalse(any(t["references"] for t in letter_brief(jd,state,cv,answers)["topics"]))
 

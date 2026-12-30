@@ -1,5 +1,26 @@
-"""Local talking points for the letter studio. No CV text leaves this module."""
+"""Local talking points from the ad and the recommended CV."""
+import re
+from .optimise import PRIVATE, clean
 from .studio_terms import _mentions, job_terms, priorities
+
+
+def role_insights(description, focus, examples):
+    lines = []
+    for part in re.split(r"[\n•]+|(?<=[.!?])\s+", description):
+        line = " ".join(part.strip(" \t-*").split())
+        if (not 24 <= len(line) <= 350 or PRIVATE.search(line) or
+                re.search(r"\b(apply now|equal opportunity|benefits|recruitment agency|contact|our client is a)\b", line, re.I)):
+            continue
+        hits = _mentions(line, focus)
+        duty = re.search(r"\b(responsible|respond|monitor|resolve|provide|manage|deliver|maintain|support|"
+                         r"escalat\w*|ensure|coordinate|assist|develop|troubleshoot|you will|must|required)\b", line, re.I)
+        if (hits or duty) and line not in lines:
+            lines.append(line)
+    lines.sort(key=lambda line: -len(_mentions(line, focus)))
+    prompt = ("Which part of your " + examples[0]["section"].lower() + " example would help with "
+              + examples[0]["term"] + " in this role?" if examples else
+              "What have you done at work, in a project or in a lab that relates to one of these tasks?")
+    return dict(priorities=lines[:4], examples=examples, prompt=prompt)
 
 VOICE = (
     "Write a short, friendly introduction in plain Australian English. Sound natural and professional. "
@@ -14,11 +35,18 @@ def letter_brief(description, state, snapshot, confirmations):
     terms = job_terms(description, [])
     levels = priorities(description, terms)
     evidence = {term: [] for term in terms}
+    examples = []
     if ready:
         for section in snapshot.sections:
             if section.name not in {"Experience", "Projects", "Projects & Labs", "Skills"}:
                 continue
             text = "\n".join(item.text for item in section.items if item.type != "Entry")
+            for item in section.items:
+                if item.type == "Entry" or not 15 <= len(item.text) <= 480 or not clean(item.text):
+                    continue
+                hits = _mentions(item.text, terms)
+                if hits:
+                    examples.append((section.name, item.text, hits))
             for term in _mentions(text, terms):
                 if section.name not in evidence[term]:
                     evidence[term].append(section.name)
@@ -53,7 +81,15 @@ def letter_brief(description, state, snapshot, confirmations):
                             retrieved=fact["retrieved"], previous=not fact["active"],
                             topics=sorted(matches, key=rank)))
     focus = sorted(terms, key=lambda term: (term not in linked, rank(term)))[:4]
+    matches = []
+    for section, text, hits in sorted(examples, key=lambda x: (x[0]=="Skills", -len(x[2]))):
+        term = next((t for t in focus if t in hits), None)
+        if term and not any(m["text"] == text for m in matches):
+            matches.append(dict(section=section, term=term, text=text))
+        if len(matches) == 3:
+            break
     notes = dict(interest="", contribution="") if advertiser.get("review") else state["notes"]
     return dict(voice=VOICE + " " + guidance, audience=audience, notes=notes, sources=sources,
+                insights=role_insights(description, focus, matches),
                 topics=[dict(term=t, priority=levels[t], references=evidence[t]) for t in focus],
                 profile_id=snapshot.recommended_cv.id if ready else None)
