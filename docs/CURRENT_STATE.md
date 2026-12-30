@@ -1,5 +1,9 @@
 # Current state
 
+### Letter response validation
+
+Recognised support tiers and product versions in explicit references to advertised work are checked separately from applicant numbers. The app removes redundant greetings and sign-offs and distinguishes privacy, format, unsupported number and provider errors. These are heuristic checks. Original rejected text is unavailable. Verified 326 backend tests, a backup and healthy restart, and a synthetic paragraph against the live local job brief. No paid retry.
+
 ### Website lookup and source capture
 
 Lookup accepts an official search citation on the same host, normalising www and page paths. If the model returns an empty URL, a unique cited brand domain may be suggested for review. Add a source can confirm a homepage for an employer with no website or read visible text from a public HTTPS page without AI. Review the extracted passage and first-sentence finding before saving. Redirects and JavaScript-only sites may require a direct link or manual entry.

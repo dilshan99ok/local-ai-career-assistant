@@ -9,7 +9,8 @@ def role_insights(description, focus, examples):
     for part in re.split(r"[\n•]+|(?<=[.!?])\s+", description):
         line = " ".join(part.strip(" \t-*").split())
         if (not 24 <= len(line) <= 350 or PRIVATE.search(line) or
-                re.search(r"\b(apply now|equal opportunity|benefits|recruitment agency|contact|our client is a)\b", line, re.I)):
+                re.search(r"\b(apply now|equal opportunity|benefits|recruitment agency|contact|our client is a|"
+                          r"diverse experiences and perspectives|diversity and inclusion|we welcome applications)\b", line, re.I)):
             continue
         hits = _mentions(line, focus)
         duty = re.search(r"\b(responsible|respond|monitor|resolve|provide|manage|deliver|maintain|support|"

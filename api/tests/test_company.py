@@ -76,6 +76,26 @@ class CompanyStorage(unittest.TestCase):
 
 
 class ResearchAPI(unittest.TestCase):
+    def test_letter_job_labels_do_not_grant_candidate_experience(self):
+        from app.letters import validate_body
+        from app.letter_brief import role_insights
+        duty = "You will provide comprehensive Level 1 and 2 technical support."
+        boilerplate = "We recognise that diverse experiences and perspectives strengthen the communities we support."
+        priorities = role_insights(duty+"\n"+boilerplate,[],[])["priorities"]
+        self.assertEqual(priorities,[duty])
+        inputs = dict(role="Endpoint Administrator",priorities=priorities,topics=["Windows 11"],
+                      examples=[dict(text="Assisted with troubleshooting on Linux servers.")],notes={})
+        body = "I’m drawn to the Level 1 and Level 2 support work. I enjoy helping users resolve issues."
+        self.assertEqual(validate_body("Dear team,\n\n"+body+"\n\nKind regards,\n[Your Name]",inputs),body)
+        for claim in ["I provided Level 1 and 2 technical support in my previous role.",
+                      "I have 2 years of experience troubleshooting devices.",
+                      "I managed Windows 11 deployments across the organisation.",
+                      "The role involves Level 1 and 2 support. I managed 11 people."]:
+            with self.assertRaises(ResearchError):
+                validate_body(claim,inputs)
+        inputs["examples"][0]["text"]="I supported Windows 11 devices in a lab."
+        validate_body("In a lab, I supported Windows 11 devices during training.",inputs)
+
     def test_cited_brand_and_homepage_variants(self):
         from app.company_sites import lookup_result
         def find(url, *sources):
@@ -144,7 +164,10 @@ class ResearchAPI(unittest.TestCase):
             self.assertNotIn("private@",post.call_args.kwargs["json"]["input"])
             self.assertEqual(self.client.get(path).json()["versions"],[])
             reply["text"]="I independently managed 9000 production servers across the region."
-            self.assertEqual(self.client.post(path+"/generate",json=args).status_code,409)
+            rejected=self.client.post(path+"/generate",json=args)
+            self.assertEqual(rejected.status_code,409)
+            self.assertIn("added a number",rejected.json()["message"])
+            self.assertNotIn("9000",rejected.text)
             ai_usage.set_limit(store,0)
             self.assertEqual(self.client.post(path+"/generate",json=args).status_code,409)
             self.assertEqual(post.call_count,2)
