@@ -1,5 +1,11 @@
 # Current state
 
+### UI polish
+
+AI settings groups model choices and puts data use and example costs in one disclosure. Tailor CV keeps download status beside the controls. Company research and Cover Letter Studio use shorter guidance. CV details hide repeated category labels and clear the preview when contact visibility changes.
+
+Production build and all 254 frontend tests passed. Reviewed eleven pages in Chrome at desktop and phone widths. Fixed overflow in the saved letter version selector. Checked the Jobs toolbar at nine widths from 320 to 1440 pixels and verified that clearing an empty search restores results. The results table supports keyboard scrolling on narrow screens. No backend, schema or generation changes. No paid requests.
+
 ### Final review and local Word checks
 
 Open /jobs/{job_id}/review to compare active CVs, choose the source for this job, review a saved export or accepted working copy, check required passages and open saved letter versions with current research. The default is the latest saved export when present. Working copy checks never change the download. Wording and context warnings require human review. Work rights filters match mentions, including restrictions and preferences, before pagination.

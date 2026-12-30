@@ -10,7 +10,7 @@
   & .page-heading {margin-bottom:20px}
   & .page-heading h2 {font-size:clamp(24px,2.3vw,34px);letter-spacing:-.04em;margin:0}
   & .research-grid {display:grid;grid-template-columns:minmax(0,1.9fr) minmax(290px,1fr);gap:22px;align-items:start;border:0;padding:0;margin:0;min-width:0}
-  & .research-stack, & .research-form {display:grid;gap:16px;min-width:0}
+  & .research-stack, & .research-form {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0}
   & .detail-card {margin:0;padding:clamp(16px,2vw,26px);min-width:0}
   & .employer-panel {display:grid;gap:16px}
   & .employer-panel > .research-actions:first-child button {margin-left:auto}
@@ -26,7 +26,7 @@
   & textarea.form-control {min-height:90px;resize:vertical;padding:10px 12px}
   & .letter-editor textarea.form-control {min-height:clamp(350px,58vh,780px);padding:clamp(16px,3vw,42px);
     font:16px/1.7 Georgia,serif;color:var(--ink);background:white}
-  & .letter-editor select {margin-left:auto;width:auto;max-width:100%;min-width:0}
+  & .letter-editor select {margin-left:auto;width:auto;flex:0 1 auto;max-width:100%;min-width:0}
   & .letter-editor a.button {text-decoration:none}
   & .letter-brief p {margin-bottom:0}
   & .employer-panel p {margin:0}
@@ -42,13 +42,16 @@
   & .letter-brief ul {padding-left:20px}
   & .letter-brief li {margin-bottom:12px}
   & .research-topics {padding:12px 0;border-block:1px solid #dbdeef;margin-bottom:16px}
-  & .personal-notes {margin:18px 0}
+  & .personal-notes {margin:16px 0 10px}
+  & .letter-brief > .button {width:100%}
+  & .letter-brief > .research-topics {margin-top:14px}
   & .personal-notes textarea {background:white;font-weight:400;line-height:1.5}
   & .letter-brief .eyebrow {color:#5241bb;margin:0 0 8px}
   & .research-stale {color:#8c4f00;font-weight:600;margin:0}
   & [role=status] {color:#096457}
   @media(max-width:820px) {
     & .letter-editor + .letter-brief {grid-row:1}
+    & .letter-editor select {width:100%}
     & .letter-editor textarea.form-control {min-height:360px}
     & .research-grid {grid-template-columns:minmax(0,1fr)}
     & .employer-panel > .research-actions:first-child button {margin-left:0}

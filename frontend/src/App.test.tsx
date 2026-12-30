@@ -161,7 +161,10 @@ describe("job-specific tailoring studio", () => {
     expect(screen.getByText("Microsoft 365")).toBeInTheDocument();
     expect(screen.getByText("Active Directory")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Suggested changes" })).toBeInTheDocument();
-    expect(screen.getByText("Simplified content preview")).toBeInTheDocument();
+    const help = screen.getByText("About this preview");
+    expect(help.parentElement).not.toHaveAttribute("open");
+    fireEvent.click(help);
+    expect(help.parentElement).toHaveAttribute("open");
     expect(screen.getByRole("button", { name: "Download tailored DOCX" })).toBeDisabled();
     expect(screen.getByText("Original")).toBeInTheDocument();
     expect(screen.getByText("Proposed")).toBeInTheDocument();

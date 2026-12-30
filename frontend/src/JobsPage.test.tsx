@@ -37,6 +37,7 @@ describe("Jobs page pagination and query state", () => {
     expect(await screen.findByDisplayValue("VIC")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Cloud")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Title")).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name:"Job results" })).toHaveAttribute("tabindex","0");
     fireEvent.change(screen.getByRole("combobox", { name: "Filter application status" }), { target: { value: "Applied" } });
     await waitFor(() => expect(new URL(window.location.href).searchParams.get("status")).toBe("Applied"));
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));

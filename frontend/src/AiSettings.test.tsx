@@ -16,6 +16,10 @@ function response(data:object,status=200) { return new Response(JSON.stringify(d
 it("tests a selected model before saving and clears the password on save",async()=>{
   const calls = setup(response(config),response({ok:true}),response(saved));
   const key = await screen.findByLabelText("API key");
+  const disclosure = screen.getByText("What goes to OpenAI and what it costs");
+  expect(disclosure.parentElement).not.toHaveAttribute("open");
+  fireEvent.click(disclosure);
+  expect(screen.getByText(/Filtering may miss/)).toBeVisible();
   expect(screen.getByText("Test connection")).toBeDisabled();
   fireEvent.change(key,{target:{value:"synthetic-key"}});
   fireEvent.change(screen.getByRole("combobox"),{target:{value:"two"}});
@@ -54,7 +58,7 @@ it("shows cost per job and token counts and pauses requests at zero",async()=>{
   setup(response(data),response({...data,usage:{...usage,cents:0}}));
   expect(await screen.findByText("<$0.01 of $5.00")).toBeVisible();
   expect(screen.getByText("$5.00 available")).toBeVisible();
-  fireEvent.click(screen.getByText(/CV optimisation ·/));
+  fireEvent.click(screen.getByText(/CV optimisation ·/,{selector:"summary"}));
   expect(screen.getByText(/100 in/)).toBeVisible();
   fireEvent.click(screen.getByText("Tailoring cost per job"));
   expect(screen.getByText("Job #7")).toHaveAttribute("href","/jobs/7");

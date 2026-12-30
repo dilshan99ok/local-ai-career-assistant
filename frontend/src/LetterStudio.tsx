@@ -60,7 +60,7 @@ export function LetterStudio({jobId}:{jobId:number}) {
   const {inputs,audience,versions}=studio;
   return <main className="page-shell dashboard-page company-research">
     <div className="page-heading"><div><h2>Cover Letter Studio</h2>
-      <p className="muted">Introduce yourself, share one example and explain how it would help the team.</p></div></div>
+    </div></div>
     <fieldset className="research-grid" disabled={!!busy}>
       <section className="detail-card research-form letter-editor">
         <div className="research-actions">
@@ -99,7 +99,7 @@ export function LetterStudio({jobId}:{jobId:number}) {
         <button className="button" onClick={()=>navigate("/jobs/"+jobId+"/research")}>Edit notes and research</button>
         {studio.blocked?<small>{studio.blocked} You can still write and save manually.</small>:<>
           <button className="button button--primary" onClick={()=>run("generate")}>{busy==="generate"?"Writing…":"Generate draft with AI"}</button>
-          <small>Sends the filtered brief to OpenAI using {studio.model}. Estimated budget hold USD ${(Math.ceil(studio.hold!*100)/100).toFixed(2)}.</small>
+          <small>Filtered brief · OpenAI {studio.model} · Estimated hold USD ${(Math.ceil(studio.hold!*100)/100).toFixed(2)}.</small>
         </>}
       </aside>
     </fieldset>

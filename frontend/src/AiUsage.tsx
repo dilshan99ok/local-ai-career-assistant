@@ -26,10 +26,10 @@ export function AiUsage({data,limit,setLimit,busy,run}:{
         value={limit} onChange={e=>setLimit(e.target.value)}/></label>
       <div className="ai-actions">
         <button className="button" disabled={busy}>Update limit</button>
-        <button type="button" className="plain-link" disabled={busy} onClick={()=>run("refresh")}>Refresh usage</button>
+        <button type="button" className="button" disabled={busy} onClick={()=>run("refresh")}>Refresh usage</button>
       </div>
     </form>
-    <p className="muted">Set $0 to pause. This app reserves the estimated maximum before each call. Resets on the first of each month.</p>
+    <p className="muted">$0 pauses calls. Resets on the first of each month.</p>
     {Object.entries(names).map(([id,name])=>{
       const rows=data.rows.filter(r=>r.task===id);
       if(!rows.length) return null;
@@ -40,6 +40,8 @@ export function AiUsage({data,limit,setLimit,busy,run}:{
     {!data.rows.length && <p>No tracked requests this month.</p>}
     {!!jobs.size && <details><summary>Tailoring cost per job</summary>{[...jobs].map(([id,cost])=>
       <p key={id}><a href={"/jobs/"+id}>Job #{id}</a> · {money(cost)}</p>)}</details>}
-    <small>Estimated from reported tokens and standard rates. Only calls from this app are tracked. Check OpenAI billing for actual charges.</small>
+    <details><summary>How usage is estimated</summary>
+      <p>Each call reserves its estimated maximum. Totals use reported tokens and standard rates for this app only. Check OpenAI billing for actual charges.</p>
+    </details>
   </section>;
 }

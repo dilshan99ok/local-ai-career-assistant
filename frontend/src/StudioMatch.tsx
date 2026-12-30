@@ -21,18 +21,20 @@ export function StudioMatch({data: {before, after, answers, training, ai_availab
     <details><summary>How it works</summary>
       Required terms count three times, core terms twice and preferred terms once.
       Equivalent wording earns half credit. Training-only topics are excluded.
-      Repetition adds nothing. This measures wording, not experience or hiring chances.
+      Repeated terms earn no extra credit. Alignment measures wording only.
+      <p>Only related skills get suggestions. Add others manually.</p>
+      {ai_available && <p>Reopen reviewed passages to include them in AI optimisation.</p>}
     </details>
     {!ai_available && <section>
       <button className="button" disabled>Optimise CV with AI</button>
       <p>Save your key and model in <a href="/ai-settings">AI settings</a> to enable refinement.</p>
     </section>}
     {ai_available && <section>
-      {reserve_usd != null && <p>Estimated budget hold · USD {money(reserve_usd)}</p>}
+      {reserve_usd != null && <p>Estimated hold · USD {money(reserve_usd)}</p>}
       <button className="button button--primary" disabled={busy} onClick={refine}>
         {refining ? "Optimising…" : "Optimise CV with AI"}
       </button>
-      <p>Sends filtered CV and job excerpts and confirmations to OpenAI. Reopen reviewed passages to include them.</p>
+      <p>OpenAI receives filtered CV and job excerpts plus confirmed skills.</p>
     </section>}
     {[["Exact wording", after.present], ["Equivalent", after.related], ["Missing", after.missing]].map(([label, terms]) =>
       <section key={String(label)}><h3>{label} · {terms.length}</h3>
@@ -42,7 +44,7 @@ export function StudioMatch({data: {before, after, answers, training, ai_availab
       <p>{training.join(", ")}</p>
     </details>}
     {before.missing.length > 0 && <section><h3>Where have you used these?</h3>
-      <p>Answers are remembered locally for this base CV. Review proposed skills before accepting. Only related Skills lines get suggestions. Add other confirmed skills manually.</p>
+      <p>Saved locally for this CV.</p>
       {before.missing.map(term => <fieldset key={term} disabled={busy}><legend>{term}</legend>
         {Object.entries(choices).map(([id,label]) => <button key={id} aria-pressed={answers[term] === id}
           onClick={() => answer(term,id)}>{label}</button>)}

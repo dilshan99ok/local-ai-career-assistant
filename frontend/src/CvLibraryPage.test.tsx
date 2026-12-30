@@ -1,10 +1,31 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CvLibraryPage } from "./Dashboard";
+import { CvDetailPage, CvLibraryPage } from "./Dashboard";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("CV Library", () => {
+  it("shows the category once and clears visible contacts while masking them", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/cvs/4") return Response.json({
+        name:"Networking", category:"Networking", versions:[{version:1}]
+      });
+      const text = url.endsWith("hide_contact=true") ? "[hidden]" : "test@example.org";
+      return Response.json({sections:[{name:"Header",items:[{text}]}]});
+    }));
+    render(<CvDetailPage cvId={4}/>);
+    expect(await screen.findByText("[hidden]")).toBeVisible();
+    expect(screen.getAllByText("Networking")).toHaveLength(1);
+    expect(screen.getByRole("link",{name:"Back to CV Library"})).toHaveAttribute("href","/cv-library");
+    const toggle = screen.getByLabelText("Contact details hidden");
+    fireEvent.click(toggle);
+    expect(await screen.findByText("test@example.org")).toBeVisible();
+    fireEvent.click(toggle);
+    expect(screen.queryByText("test@example.org")).toBeNull();
+    expect(await screen.findByText("[hidden]")).toBeVisible();
+  });
+
   it("renders the pool cards and the CV table from the API", async () => {
     window.history.replaceState({}, "", "/cv-library");
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {

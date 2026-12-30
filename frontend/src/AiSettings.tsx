@@ -58,7 +58,7 @@ export function AiSettings() {
   useEffect(() => { void run("load"); }, []);
   const ready = !!(config?.has_key || key.trim()) && !!config?.models[model];
   return <main className="page-shell dashboard-page ai-settings">
-    <div className="page-heading"><div><h1>AI settings</h1><p className="muted">Choose models and control spending across this app.</p></div></div>
+    <div className="page-heading"><div><h1>AI settings</h1></div></div>
     <section className="detail-card">
       <div className="detail-card__heading"><h2><Icon name="AI settings"/> OpenAI</h2>
         {config && <span className="status-chip">{config.enabled ? "Configured" : "Local only"}</span>}
@@ -71,37 +71,46 @@ export function AiSettings() {
         </label>
         <small>{config.source === "Environment" ? "Using an environment key. Saving creates a protected copy." :
           config.has_key ? "Key saved for this Windows account." : "Windows encrypts your key for this account when you save."}</small>
-        <label>CV optimisation<select className="form-control" value={model} onChange={e=>{reset();setModel(e.target.value);}}>
-          {!config.models[model] && <option value={model}>Choose a supported model</option>}
-          {Object.entries(config.models).map(([id,name])=><option value={id} key={id}>{name}</option>)}
-        </select></label>
-        {config.usage && <>
-          <small>Example cost per optimisation · {estimate(config.usage,model,1000,100)} for 1,000 input and 100 output tokens.</small>
-          {(["analysis","field"] as const).map(task=><div key={task}>
-            <label>{task==="analysis"?"Job requirements":"Field detection"}
-              <select className="form-control" value={routes[task]} onChange={e=>{reset();setProbe("profile");setRoutes({...routes,[task]:e.target.value});}}>
-                <option value="">Local only</option>
-                {Object.entries(config.models).map(([id,name])=><option key={id} value={id}>{name}</option>)}
-              </select>
-            </label>
-            <small>{task==="analysis"?"Sends the job description for analysis.":"Sends the title and a filtered excerpt when rules are uncertain."}
-              {routes[task] && (task==="analysis"?" Example (2,000 in / 1,000 out) · ":" Example (600 in / 100 out) · ")+estimate(config.usage,routes[task],task==="analysis"?2000:600,task==="analysis"?1000:100)}</small>
-          </div>)}
-          <label>Company research
-            <select className="form-control" value={routes.research ?? ""} onChange={e=>{reset();setProbe("profile");setRoutes({...routes,research:e.target.value});}}>
-              <option value="">Manual sources only</option>
-              {Object.entries(config.models).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+        <div className="model-grid">
+          <label>CV optimisation
+            <select className="form-control" value={model} onChange={e=>{reset();setModel(e.target.value);}}>
+              {!config.models[model] && <option value={model}>Choose a supported model</option>}
+              {Object.entries(config.models).map(([id,name])=><option value={id} key={id}>{name}</option>)}
             </select>
           </label>
-          <small>Website lookup uses the employer name. Research also uses the confirmed domain. Web search and token charges apply when you click Find website, Research company or Refresh research.</small>
-          <label>Test connection for<select className="form-control" value={probe} onChange={e=>{reset();setProbe(e.target.value);}}>
+          {config.usage && (["analysis","field","research"] as const).map(task=>
+            <label key={task}>{task==="analysis"?"Job requirements":task==="field"?"Field detection":"Company research"}
+              <select className="form-control" value={routes[task] ?? ""} onChange={e=>{
+                reset(); setProbe("profile"); setRoutes({...routes,[task]:e.target.value});
+              }}>
+                <option value="">{task==="research"?"Manual sources only":"Local only"}</option>
+                {Object.entries(config.models).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>)}
+        </div>
+        <details className="model-info">
+          <summary>What goes to OpenAI and what it costs</summary>
+          <p>CV optimisation sends filtered CV and job excerpts plus confirmed skills. Filtering may miss identifying details.</p>
+          {config.usage && <>
+            <p>Example costs by input and output tokens</p>
+            <ul>
+              <li>CV optimisation · 1,000 in / 100 out · {estimate(config.usage,model,1000,100)}</li>
+              {routes.analysis && <li>Job requirements · full job description · 2,000 in / 1,000 out · {estimate(config.usage,routes.analysis,2000,1000)}</li>}
+              {routes.field && <li>Field detection · title and filtered excerpt when uncertain · 600 in / 100 out · {estimate(config.usage,routes.field,600,100)}</li>}
+            </ul>
+            {routes.research && <p>Website lookup sends the employer name. Research also sends the confirmed domain. Web search and token charges apply.</p>}
+          </>}
+          <p>Local suggestions, keyword matching, CV ranking and DOCX export are free.</p>
+        </details>
+        {config.usage && <label>Test connection for
+          <select className="form-control" value={probe} onChange={e=>{reset();setProbe(e.target.value);}}>
             <option value="profile">CV optimisation</option>
             {routes.analysis && <option value="analysis">Job requirements</option>}
             {routes.field && <option value="field">Field detection</option>}
             {routes.research && <option value="research">Company research (model only)</option>}
-          </select></label>
-        </>}
-        <small>Testing sends a short sample to OpenAI and may incur a small API charge. It saves nothing.</small>
+          </select>
+        </label>}
+        <small>Tests send a sample to OpenAI and may cost a small amount. Settings stay unchanged.</small>
         <div className="ai-actions">
           <button className="button button--primary" disabled={!ready} onClick={()=>run("save")}>{busy==="save"?"Saving…":"Save settings"}</button>
           <button className="button" disabled={!ready} onClick={()=>run("test")}>{busy==="test"?"Testing…":"Test connection"}</button>
@@ -114,13 +123,9 @@ export function AiSettings() {
         (confirm ? <div className="ai-actions"><p>Remove the saved key and model? Environment settings will still apply.</p>
           <button className="button button--danger" onClick={()=>run("remove")}>Confirm removal</button>
           <button className="button" onClick={()=>setConfirm(false)}>Cancel</button></div> :
-          <button disabled={!!busy} className="plain-link" onClick={()=>setConfirm(true)}>Remove saved settings</button>)}
+          <button disabled={!!busy} className="button button--danger remove-settings" onClick={()=>setConfirm(true)}>Remove saved settings</button>)}
     </section>
     {config?.usage && <AiUsage data={config.usage} limit={limit} setLimit={setLimit} busy={!!busy} run={run}/>}
-    <aside><h2>What leaves this device?</h2>
-      <p>When you choose <strong>Optimise CV with AI</strong>, the studio sends filtered profile, skills, experience and job excerpts and confirmed skills to OpenAI. Filtering may miss identifying details.</p>
-      <p>Review every suggestion before applying it. You can keep using local suggestions without a key.</p>
-      <p>Keyword matching, CV ranking, confirmed skills and DOCX export run locally at no API cost.</p>
-    </aside>
+
   </main>;
 }

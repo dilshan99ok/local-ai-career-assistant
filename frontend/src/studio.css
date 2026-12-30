@@ -1,8 +1,11 @@
 #root .studio-shell {
   width:min(95%,1800px);padding-top:14px;overflow-wrap:anywhere;
-  & > .workspace-heading {align-items:center;margin-bottom:18px;color:var(--muted)}
+  & > .workspace-heading {align-items:baseline;margin-bottom:18px;color:var(--muted)}
   & h2, & h3 {color:var(--ink)}
   & h2 {font-size:18px}
+  & > .workspace-heading h2 {font-size:clamp(24px,2.3vw,34px);letter-spacing:-.035em}
+  & .preview-help {margin-top:6px;color:var(--muted);font-size:13px;line-height:1.5}
+  & .preview-help summary {cursor:pointer}
   & h3 {font-size:14px}
   & .workspace {grid-template-columns:1fr 1fr;gap:18px}
   & :is(.workspace-heading,.preview-toolbar,.suggestion-card__top) {flex-wrap:wrap;gap:10px}

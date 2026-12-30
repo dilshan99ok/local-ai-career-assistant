@@ -78,7 +78,7 @@ function EmployerForm({base,state,legacy,run,cancel}:{base:string;state:Workspac
       </div>
       {error && <div role="alert" className="inline-error">{error}</div>}
       {reason && <div role="status" className="research-actions"><Source url={site}/><small>{reason} · {reason.endsWith("email")?"Check whether this belongs to the employer or a recruiter.":"Check the domain before confirming."}</small></div>}
-      {state.lookup_hold!=null ? <small id="lookup-cost">Find website sends only the employer name to OpenAI. Estimated hold USD ${(Math.ceil(state.lookup_hold*100)/100).toFixed(2)}.</small> :
+      {state.lookup_hold!=null ? <small id="lookup-cost">OpenAI receives only the employer name. Estimated hold USD ${(Math.ceil(state.lookup_hold*100)/100).toFixed(2)}.</small> :
         !site && <small>You can save notes without a website or <a href="/ai-settings">enable company research</a> to search by name.</small>}
     </> : <p>Skip company research until the employer is disclosed. You can still prepare your application.</p>}
     {company && <small className="research-stale">Switching employers clears this job’s notes and selections.</small>}
@@ -200,13 +200,12 @@ function PersonalNotes({brief,run}:{brief:Brief;run:Action}) {
   }}>
     <label>What drew you to this role?
       <textarea className="form-control" maxLength={600} value={interest} onChange={e=>setInterest(e.target.value)}
-        placeholder="What caught your attention about the team or its work?"/>
+        placeholder="What stood out?"/>
     </label>
     <label>How could you help the team?
       <textarea className="form-control" maxLength={600} value={contribution} onChange={e=>setContribution(e.target.value)}
-        placeholder="Give one real example and say why it would matter here."/>
+        placeholder="Give one relevant example."/>
     </label>
-    <small>Write as you’d speak to a hiring manager. A couple of sentences is plenty.</small>
     <button className="button" disabled={!dirty}>Save my notes</button>
   </form>;
 }
@@ -270,7 +269,7 @@ export function ResearchPage({jobId}:{jobId:number}) {
   const selected=brief.sources;
   const refresh=!!company?.refreshed;
   return <main className="page-shell dashboard-page company-research">
-    <div className="page-heading"><div><h2>Company research</h2><p className="muted">Find a specific reason to apply and connect it to what you can offer.</p></div></div>
+    <div className="page-heading"><div><h2>Company research</h2></div></div>
     {error?<div className="inline-error" role="alert">{error}</div>:notice && <p role="status">{notice}</p>}
     <fieldset disabled={!!busy} className="research-grid">
       <div className="research-stack" ref={stack}>
@@ -295,7 +294,7 @@ export function ResearchPage({jobId}:{jobId:number}) {
                   <a href="/ai-settings">Enable web research in AI settings</a>}
                 <button className="button" onClick={()=>setAdding(true)} disabled={adding}>Add source</button>
               </div>
-              {reserve!=null && <small>Estimated hold USD ${(Math.ceil(reserve*100)/100).toFixed(2)} · Sends only the public name and domain to OpenAI. Check summaries against linked passages.</small>}
+              {reserve!=null && <small>Estimated hold USD ${(Math.ceil(reserve*100)/100).toFixed(2)} · OpenAI receives only the public name and domain.</small>}
             </>}
           </section>}
         {company?.kind==="unknown" && !editing && <RoleInsights brief={brief}/>}
@@ -312,22 +311,22 @@ export function ResearchPage({jobId}:{jobId:number}) {
           {legacy.findings?.map(f=><article key={f.id}><p>{f.approved_use||f.proposed_use}</p><blockquote>{f.source_passage}</blockquote>{f.source_url && <Source url={f.source_url}/>}</article>)}
         </details>}
       </div>
-      <aside className="detail-card letter-brief"><p className="eyebrow">For this application</p>
+      <aside className="detail-card letter-brief">
         <h3>{company?.kind==="unknown"?"Cover letter notes":"Cover letter notes · "+selected.length}</h3>
-        {brief.audience && <div className="research-topics">
-          <strong>{data.advertiser?.kind==="direct"?brief.audience.employer || data.listed:
+        {brief.audience && data.advertiser?.kind!=="direct" && <div className="research-topics">
+          <strong>{
             "Via "+data.listed+(brief.audience.employer?" · Client · "+brief.audience.employer:"")}</strong>
           <p>{brief.audience.guidance}</p>
         </div>}
         {selected.length ? <ul>{selected.map(f=><li key={f.id}>{f.summary}
           {f.topics.length>0 && <small>Also in the job ad · {f.topics.join(", ")}</small>}
           {f.previous && <small className="research-stale">Missing from the latest search. Recheck the source.</small>}</li>)}</ul> :
-          data.advertiser?.kind!=="unknown" && !data.advertiser?.review && <p>Choose one or two findings that genuinely interest you. Research is optional.</p>}
+          data.facts.length>0 && data.advertiser?.kind!=="unknown" && !data.advertiser?.review && <p>Select findings to include in your letter.</p>}
         {company?.kind!=="unknown" && brief.topics.length>0 && <details className="research-topics">
           <summary>Topics from the job ad</summary>
           <ul>{brief.topics.map(t=><li key={t.term}><strong>{t.term}</strong> · {t.priority}
             <small>{t.references.join(" · ") || "No CV reference found"}</small></li>)}</ul>
-          <small>Check the original example in your recommended CV before using it. A mention alone doesn’t establish experience.</small>
+          <small>Verify each example against your CV.</small>
         </details>}
         {company && !data.advertiser?.review && <PersonalNotes key={company.id ?? "unknown"} brief={brief} run={run}/>}
         <button className="button" onClick={()=>navigate("/jobs/"+jobId+"/letter")}>Open Cover Letter Studio</button>

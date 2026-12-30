@@ -226,19 +226,22 @@ export function JobsPage() {
   if (!jobs) return <PageStatus label="Loading jobs" />;
   return <main className="page-shell dashboard-page">
     <section className="page-heading"><div><h1>Jobs</h1></div><button className="button button--primary" onClick={requestAddJob}><Icon name="Plus"/>Add job</button></section>
-    <div className="list-controls"><input aria-label="Search jobs" placeholder="Search title, company or location" value={search} onChange={(event) => setSearch(event.target.value)} /><select aria-label="Filter state" value={state} onChange={(event) => changeFilter("state", event.target.value)}><option value="">All states</option>{["ACT", "NSW", "NT", "QLD", "SA", "TAS", "VIC", "WA", "Unknown"].map((item) => <option key={item}>{item}</option>)}</select><select className="jobs-filter--arrangement" aria-label="Filter work arrangement" value={workMode} onChange={(event) => changeFilter("work_mode", event.target.value)}><option value="">All arrangements</option>{["On-site", "Hybrid", "Remote", "Unclear", "Unknown"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter field" value={field} onChange={(event) => changeFilter("field", event.target.value)}><option value="">All fields</option>{jobCategories.filter(c => c.status === "active" || c.job_count > 0).map(c => <option key={c.id} value={c.name}>{categoryLabel(c)}</option>)}</select><select aria-label="Filter application status" value={status} onChange={(event) => changeFilter("status", event.target.value)}><option value="">All statuses</option>{["Saved", "Applied", "In progress", "Interview", "Offer", "Rejected", "Withdrawn", "Archived", "Not started"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter work-rights mentions" value={eligibility} onChange={e=>changeFilter("eligibility",e.target.value)}>
+    <div className="list-controls jobs-controls"><input aria-label="Search jobs" placeholder="Search title, company or location" value={search} onChange={(event) => setSearch(event.target.value)} /><select aria-label="Filter state" value={state} onChange={(event) => changeFilter("state", event.target.value)}><option value="">All states</option>{["ACT", "NSW", "NT", "QLD", "SA", "TAS", "VIC", "WA", "Unknown"].map((item) => <option key={item}>{item}</option>)}</select><select className="jobs-filter--arrangement" aria-label="Filter work arrangement" value={workMode} onChange={(event) => changeFilter("work_mode", event.target.value)}><option value="">All arrangements</option>{["On-site", "Hybrid", "Remote", "Unclear", "Unknown"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter field" value={field} onChange={(event) => changeFilter("field", event.target.value)}><option value="">All fields</option>{jobCategories.filter(c => c.status === "active" || c.job_count > 0).map(c => <option key={c.id} value={c.name}>{categoryLabel(c)}</option>)}</select><select aria-label="Filter application status" value={status} onChange={(event) => changeFilter("status", event.target.value)}><option value="">All statuses</option>{["Saved", "Applied", "In progress", "Interview", "Offer", "Rejected", "Withdrawn", "Archived", "Not started"].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter work-rights mentions" value={eligibility} onChange={e=>changeFilter("eligibility",e.target.value)}>
       <option value="">Work rights</option>
       {(["citizenship","permanent_residency","citizenship_or_permanent_residency","general_work_rights","sponsorship","security_clearance","no_requirement_stated"] as const).map(k=><option key={k} value={k}>{rightsLabel(k)}</option>)}
-    </select><select aria-label="Sort jobs" value={sort} onChange={(event) => changeSort(event.target.value)}><option value="date">Newest</option><option value="title">Title</option><option value="follow_up">Follow-up</option></select>{active && <button className="button button--quiet" onClick={clear}>Clear filters</button>}</div>{Boolean(categoryError) && <p role="alert">Categories could not be loaded. <button onClick={() => void refreshCategories()}>Retry</button></p>}
-    <p className="muted result-count">{total} matching job{total === 1 ? "" : "s"}{eligibility && " · Filtered by wording in the ad. Check the full conditions."}</p>
-    {jobs.length === 0 ? active ? <section className="empty-state jobs-empty"><h2>No jobs match these filters</h2><button className="button button--quiet" onClick={clear}>Clear filters</button></section> : <section className="empty-state jobs-empty"><h2>No jobs yet</h2><p>Add a job URL or paste a description to get started.</p><button className="button button--primary" onClick={requestAddJob}>Add your first job</button></section> : <JobsTable jobs={jobs} sort={sort} direction={order} onSort={changeSort} />}
+    </select><select aria-label="Sort jobs" value={sort} onChange={(event) => changeSort(event.target.value)}><option value="date">Newest</option><option value="title">Title</option><option value="follow_up">Follow-up</option></select></div>{Boolean(categoryError) && <p role="alert">Categories could not be loaded. <button onClick={() => void refreshCategories()}>Retry</button></p>}
+    <div className="jobs-results">
+      <p className="muted result-count">{total} matching job{total === 1 ? "" : "s"}{eligibility && " · Filtered by wording in the ad. Check the full conditions."}</p>
+      {active && <button className="button button--quiet" onClick={clear}>Clear filters</button>}
+    </div>
+    {jobs.length === 0 ? active ? <section className="empty-state jobs-empty"><h2>No jobs match these filters</h2></section> : <section className="empty-state jobs-empty"><h2>No jobs yet</h2><p>Add a job URL or paste a description to get started.</p><button className="button button--primary" onClick={requestAddJob}>Add your first job</button></section> : <JobsTable jobs={jobs} sort={sort} direction={order} onSort={changeSort} />}
     {total > pageSize && <nav className="jobs-pager" aria-label="Jobs pages"><button className="button" disabled={page <= 1} onClick={() => writeQuery({ page: String(page - 1) })}>Previous</button><span>Showing {Math.min((page - 1) * pageSize + 1, total)} to {Math.min(page * pageSize, total)} of {total}</span><button className="button" disabled={page * pageSize >= total} onClick={() => writeQuery({ page: String(page + 1) })}>Next</button></nav>}
   </main>;
 }
 
 function JobsTable({ jobs, sort, direction, onSort }: { jobs: JobListItem[]; sort: string; direction: string; onSort: (key: string) => void }) {
   const header = (label: string, key?: string) => key ? <button className="table-sort-button" onClick={() => onSort(key)} aria-sort={sort === key ? (direction === "asc" ? "ascending" : "descending") : "none"}>{label}{sort === key && <span aria-hidden="true">{direction === "asc" ? " ↑" : " ↓"}</span>}</button> : label;
-  return <div className="jobs-table-wrap"><table className="jobs-table"><thead><tr><th>{header("Job", "title")}</th><th>Field</th><th>Location</th><th>Arrangement</th><th>Status</th><th>{header("Added", "date")}</th><th>{header("Next follow-up", "follow_up")}</th></tr></thead><tbody>{jobs.map((job) => { const location = formatJobLocation(job); return <tr key={job.id} tabIndex={0} onClick={() => navigate(`/jobs/${job.id}`)} onKeyDown={(event) => { if (event.key === "Enter") navigate(`/jobs/${job.id}`); }}><td><div className="job-identity"><CompanyMark company={job.company}/><strong>{job.title}</strong><span>{job.company}</span></div></td><td>{job.field || <span className="muted">—</span>}</td><td>{location.label}{job.state_conflict && <span className="state-conflict-chip" tabIndex={0} title={`Location says ${location.detected || "a different state"}, saved state is ${job.state_territory || "unknown"}`}>Check state</span>}</td><td>{job.work_mode || <span className="muted">Unknown</span>}</td><td><span className={`status-chip status-chip--${(job.application_status || "Saved").toLowerCase().replace(/\s+/g, "-")}`}>{job.application_status || "Saved"}</span></td><td>{job.date_added ? formatDate(job.date_added) : <span className="muted">—</span>}</td><td>{job.follow_up_date ? dueLabel(job.follow_up_date) : <span className="muted">None</span>}</td></tr>; })}</tbody></table></div>;
+  return <div className="jobs-table-wrap" role="region" aria-label="Job results" tabIndex={0}><table className="jobs-table"><thead><tr><th>{header("Job", "title")}</th><th>Field</th><th>Location</th><th>Arrangement</th><th>Status</th><th>{header("Added", "date")}</th><th>{header("Next follow-up", "follow_up")}</th></tr></thead><tbody>{jobs.map((job) => { const location = formatJobLocation(job); return <tr key={job.id} tabIndex={0} onClick={() => navigate(`/jobs/${job.id}`)} onKeyDown={(event) => { if (event.key === "Enter") navigate(`/jobs/${job.id}`); }}><td><div className="job-identity"><CompanyMark company={job.company}/><strong>{job.title}</strong><span>{job.company}</span></div></td><td>{job.field || <span className="muted">—</span>}</td><td>{location.label}{job.state_conflict && <span className="state-conflict-chip" tabIndex={0} title={`Location says ${location.detected || "a different state"}, saved state is ${job.state_territory || "unknown"}`}>Check state</span>}</td><td>{job.work_mode || <span className="muted">Unknown</span>}</td><td><span className={`status-chip status-chip--${(job.application_status || "Saved").toLowerCase().replace(/\s+/g, "-")}`}>{job.application_status || "Saved"}</span></td><td>{job.date_added ? formatDate(job.date_added) : <span className="muted">—</span>}</td><td>{job.follow_up_date ? dueLabel(job.follow_up_date) : <span className="muted">None</span>}</td></tr>; })}</tbody></table></div>;
 }
 
 export function formatJobLocation(job: JobListItem) {
@@ -394,7 +397,66 @@ function LegacyCvLibraryPage() {
 
 function CvUploadDialog({ category, onClose, onSaved }: { category: string; onClose: () => void; onSaved: () => void }) { const [file, setFile] = useState<File | null>(null); const [label, setLabel] = useState(""); const [selectedCategory, setSelectedCategory] = useState(category); const [error, setError] = useState(""); const [busy, setBusy] = useState(false); async function submit(e: FormEvent) { e.preventDefault(); if (!file || !label || !selectedCategory) { setError("Choose a file, label and category."); return; } setBusy(true); try { await createCv(file, label, selectedCategory, false); onSaved(); } catch (reason) { setError(formatApiError(reason)); } finally { setBusy(false); } } return <div className="overlay-backdrop"><section className="overlay-card" role="dialog" aria-modal="true" aria-labelledby="cv-dialog-title"><div className="detail-card__heading"><h2 id="cv-dialog-title">Add CV</h2><button className="button" onClick={onClose} disabled={busy}>×</button></div><form onSubmit={submit}><label>CV file<input type="file" accept=".docx" onChange={e => setFile(e.target.files?.[0] || null)} /></label><label>Label<input required value={label} onChange={e => setLabel(e.target.value)} /></label><label>Category<select required value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)}><option value="">Choose a category</option>{["Networking","Cloud","Cybersecurity","IT Support","Infrastructure and Systems"].map(item => <option key={item}>{item}</option>)}</select></label>{error && <div className="inline-error" role="alert">{error}</div>}<div className="card-actions"><button className="button button--primary" disabled={busy}>{busy ? "Uploading…" : "Add CV"}</button><button type="button" className="button" onClick={onClose} disabled={busy}>Cancel</button></div></form></section></div>; }
 
-export function CvDetailPage({ cvId }: { cvId: number }) { const [detail, setDetail] = useState<CvDetail | null>(null); const [preview, setPreview] = useState<{ sections: { name: string; items: { text: string; type: string }[] }[] } | null>(null); const [error, setError] = useState(""); useEffect(() => { Promise.all([loadCvDetail(cvId), loadCvPreview(cvId)]).then(([d,p]) => { setDetail(d); setPreview(p); }).catch(e => setError(formatApiError(e, "CV not found"))); }, [cvId]); if (error) return <main className="page-shell"><PageError error={error} /></main>; if (!detail || !preview) return <PageStatus label="Loading CV" />; return <main className="page-shell dashboard-page"><a className="back-link" href="/cv-library">← Back to CV Library</a><section className="page-heading"><div><h1>{detail.label || detail.name}</h1><p className="muted">{detail.category || "Not set"}</p></div><span className="status-chip">{detail.status === "archived" ? "Archived" : "Ready"}</span></section><div className="cv-detail-grid"><section className="detail-card"><div className="detail-card__heading"><h2>Preview</h2><label><input type="checkbox" defaultChecked onChange={e => loadCvPreview(cvId, e.target.checked).then(setPreview)} /> Contact details hidden</label></div><p className="muted">Read only, simplified layout. Your original file is never changed.</p>{preview.sections.map(section => <section className="cv-section" key={section.name}><h3>{section.name}</h3>{section.items.map((item,i) => <p key={i}>{item.text}</p>)}</section>)}</section><aside className="detail-card"><h2>File</h2><p>{detail.original_file_name || detail.source_filename}</p><p className="muted">Version {detail.version || 1}</p><h2>Versions</h2>{detail.versions.map(v => <a className="plain-link" key={v.version} href={`/api/cvs/${cvId}/download?version=${v.version}`}>Download version {v.version}</a>)}</aside></div></main>; }
+export function CvDetailPage({ cvId }: { cvId: number }) {
+  const [detail, setDetail] = useState<CvDetail | null>(null);
+  const [preview, setPreview] = useState<Awaited<ReturnType<typeof loadCvPreview>> | null>(null);
+  const [hidden, setHidden] = useState(true);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    loadCvDetail(cvId).then(value => {
+      if (active) setDetail(value);
+    }).catch(e => { if (active) setError(formatApiError(e, "CV not found")); });
+    return () => { active = false; };
+  }, [cvId]);
+
+  useEffect(() => {
+    let active = true;
+    loadCvPreview(cvId, hidden).then(value => {
+      if (active) setPreview(value);
+    }).catch(e => { if (active) setError(formatApiError(e, "Preview unavailable")); });
+    return () => { active = false; };
+  }, [cvId, hidden]);
+
+  if (error) return <main className="page-shell"><PageError error={error} /></main>;
+  if (!detail) return <PageStatus label="Loading CV" />;
+  const title = detail.label || detail.name;
+  return <main className="page-shell dashboard-page cv-detail">
+    <a className="button" href="/cv-library"><Icon name="Back"/>Back to CV Library</a>
+    <section className="page-heading">
+      <div>
+        <h1>{title}</h1>
+        {detail.category && detail.category.trim().toLowerCase() !== title.trim().toLowerCase() &&
+          <p className="muted">{detail.category}</p>}
+      </div>
+      <span className="status-chip">{detail.status === "archived" ? "Archived" : "Ready"}</span>
+    </section>
+    <div className="cv-detail-grid">
+      <section className="detail-card">
+        <div className="detail-card__heading">
+          <h2>Preview</h2>
+          <label><input type="checkbox" checked={hidden} onChange={e => {
+            setPreview(null);
+            setHidden(e.target.checked);
+          }} /> Contact details hidden</label>
+        </div>
+        {preview ? preview.sections.map(section => <section className="cv-section" key={section.name}>
+          <h3>{section.name}</h3>
+          {section.items.map((item,i) => <p key={i}>{item.text}</p>)}
+        </section>) : <p role="status">Loading preview…</p>}
+      </section>
+      <aside className="detail-card">
+        <h2>File</h2>
+        <p>{detail.original_file_name || detail.source_filename}</p>
+        <p className="muted">Version {detail.version || 1}</p>
+        <div className="cv-downloads">
+          {detail.versions.map(v => <a className="button" key={v.version}
+            href={`/api/cvs/${cvId}/download?version=${v.version}`}>Download version {v.version}</a>)}
+        </div>
+      </aside>
+    </div>
+  </main>;
+}
 
 export function CvReviewPage({ jobId }: { jobId: number }) {
   const [snapshot, setSnapshot] = useState<StudioSnapshot | null>(null);
