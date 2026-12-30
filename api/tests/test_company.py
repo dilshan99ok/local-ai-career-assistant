@@ -76,6 +76,30 @@ class CompanyStorage(unittest.TestCase):
 
 
 class ResearchAPI(unittest.TestCase):
+    def test_complete_letter_local_name_and_audience(self):
+        from types import SimpleNamespace as NS
+        from app.letter_brief import applicant_name
+        from app.letters import compose, payload
+        item=NS(type="Detail",text="Alex Morgan")
+        snapshot=NS(state="ready",sections=[NS(name="Header",items=[item])])
+        inputs=dict(role="Endpoint Administrator",research=["The organisation provides community care."])
+        data=dict(applicant=applicant_name(snapshot),greeting="Dear Sam,",inputs=inputs,
+                  audience=dict(kind="direct",employer="Example Care"))
+        request=payload("test",inputs,"")
+        self.assertIn("one selected research point",request["instructions"])
+        self.assertNotIn("Alex Morgan",json.dumps(request))
+        body="What I enjoy is making work easier for staff providing community care."
+        letter=compose(data,body)
+        self.assertTrue(letter.startswith("Dear Sam,\n\nI’m applying for the Endpoint Administrator role at Example Care."))
+        self.assertIn("Thanks for considering",letter)
+        self.assertTrue(letter.endswith("Kind regards,\nAlex Morgan"))
+        data["audience"]["kind"]="agency"
+        self.assertIn("your client, Example Care",compose(data,body))
+        data["audience"]["kind"]="unknown"
+        self.assertNotIn("Example Care",compose(data,body))
+        for item.text in ["IT Support Engineer","alex@example.com","Curriculum Vitae","Alex Morgan | Melbourne"]:
+            self.assertEqual(applicant_name(snapshot),"")
+
     def test_letter_job_labels_do_not_grant_candidate_experience(self):
         from app.letters import validate_body
         from app.letter_brief import role_insights

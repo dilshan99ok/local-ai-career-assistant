@@ -45,9 +45,9 @@ export function LetterStudio({jobId}:{jobId:number}) {
     const context=studio.context;
     try{
       if(action==="generate"){
-        const draft=await jsonRequest<{body:string}>(path+"/generate",{...options,body:JSON.stringify({context})});
+        const draft=await jsonRequest<{body:string;has_name:boolean}>(path+"/generate",{...options,body:JSON.stringify({context})});
         setVersion(undefined);setText(draft.body);
-        setNotice("Draft ready. Check every claim and sign your name before saving.");
+        setNotice(draft.has_name?"Draft ready. Check the details and your name before saving.":"Draft ready. Check the details and add your name before saving.");
       }else{
         const saved=await jsonRequest<Version>(path,{...options,body:JSON.stringify({context,latest:studio.versions[0]?.id??null,body:text})});
         setVersion(saved);setText(saved.body);setStudio({...studio,versions:[saved,...studio.versions]});

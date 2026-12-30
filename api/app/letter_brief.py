@@ -31,6 +31,26 @@ VOICE = (
 )
 
 
+def applicant_name(snapshot):
+    """Read only a standalone name at the top of the recommended CV."""
+    if not snapshot or snapshot.state != "ready":
+        return ""
+    header = next((s for s in snapshot.sections if s.name == "Header"), None)
+    if not header or not header.items or header.items[0].type != "Detail":
+        return ""
+    name = " ".join(header.items[0].text.split())
+    if not 2 <= len(name.split()) <= 5 or len(name) > 80:
+        return ""
+    if re.search(r"\b(cv|resume|résumé|curriculum|profile|support|engineer|administrator|analyst|"
+                 r"technical|specialist|technician|consultant|manager|graduate|developer|it|network|"
+                 r"contact|details|your|name|address|australia|professional)\b",name,re.I):
+        return ""
+    if not all(re.fullmatch(r"[^\W\d_]+(?:[’'-][^\W\d_]+)*", word) and
+               (word[0].isupper() or word in {"de","van","von","da","del"}) for word in name.split()):
+        return ""
+    return name
+
+
 def letter_brief(description, state, snapshot, confirmations):
     ready = snapshot is not None and snapshot.state == "ready"
     terms = job_terms(description, [])
@@ -91,6 +111,7 @@ def letter_brief(description, state, snapshot, confirmations):
             break
     notes = dict(interest="", contribution="") if advertiser.get("review") else state["notes"]
     return dict(voice=VOICE + " " + guidance, audience=audience, notes=notes, sources=sources,
+                applicant=applicant_name(snapshot),
                 insights=role_insights(description, focus, matches),
                 topics=[dict(term=t, priority=levels[t], references=evidence[t]) for t in focus],
                 profile_id=snapshot.recommended_cv.id if ready else None)

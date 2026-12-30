@@ -30,10 +30,22 @@ class Save(Review):
 
 
 def payload(model, inputs, voice):
+    focus = ("Use one selected research point in your own words. Connect what the organisation does "
+             "to the people this job helps. Never copy its mission statement or list services. "
+             if inputs["research"] else
+             "Use a specific responsibility from the brief. Do not speculate about the organisation. ")
     return dict(model=model, store=False, max_output_tokens=1200, service_tier="default",
-                instructions=voice + " Write only 2 or 3 short body paragraphs, 100–170 words. "
-                "No headings, salutation, placeholders, signature or markdown. Begin with why this role interests "
-                "the applicant. Use one concrete example with its actual level of responsibility. Explain how "
+                instructions=voice + " " + focus +
+                "Write in first person, as if chatting with a hiring manager you have just met. "
+                "Use natural contractions, everyday language and varied short sentences. "
+                "The app already writes an opening sentence naming the role and adds thanks, an invitation "
+                "to talk and the applicant's name. Supply only the middle, 90–150 words in three short paragraphs. "
+                "No headings, salutation, placeholders, signature or markdown. Do not repeat the application or closing. "
+                "First introduce yourself through the part of the work that appeals to you. Use the applicant’s "
+                "own interest note when available. Avoid invented passion or a personal connection. "
+                "Next share one brief, relevant example in its real context. Preserve assistance and lab qualifiers. "
+                "Finish with a human benefit of hiring you, such as how a colleague or customer would be helped. "
+                "Avoid step-by-step troubleshooting, interview answers and lists of tools. Explain how "
                 "it could help with one listed duty. Only CV examples and applicant notes support claims about "
                 "the applicant. Never turn a skill list into work experience. Do not name organisations or people. "
                 "Use plain words like technical support instead of numbered support tiers. Avoid numbers "
@@ -72,6 +84,7 @@ def prepare(job_id, request):
     body = payload(model,inputs,brief["voice"])
     hold = None if reason else ai_usage.reservation(body)/ai_usage.UNITS
     return dict(inputs=inputs,context=context,greeting=greeting,audience=brief["audience"],
+                applicant=brief["applicant"],
                 blocked=reason,hold=hold,model=model,
                 omitted=any(v and k not in inputs["notes"] for k,v in brief["notes"].items())), key, body
 
@@ -133,6 +146,22 @@ def validate_body(text, inputs):
     return text
 
 
+def compose(data, text):
+    audience = data["audience"]
+    title = data["inputs"]["role"]
+    target = title if re.search(r"\b(role|position)$",title,re.I) else title+" role"
+    employer = audience["employer"]
+    if audience["kind"] == "unknown":
+        target += " you’re recruiting for"
+    elif employer:
+        target += (" at " if audience["kind"]=="direct" else " with your client, ") + employer
+    if not re.match(r"^(?:I(?:’m|'m| am) (?:writing to apply|applying|interested in)|I’d like to apply)\b",text,re.I):
+        text = "I’m applying for the " + target.rstrip(".") + ". " + text
+    if not re.search(r"\b(?:thanks|thank you|welcome the opportunity to (?:talk|discuss)|happy to chat)\b",text,re.I):
+        text += "\n\nThanks for considering my application. I’d be happy to chat about how I could help."
+    return data["greeting"]+"\n\n"+text+"\n\nKind regards,\n"+data["applicant"]
+
+
 @router.post("/generate")
 def generate(job_id:int, request:Request, review:Review):
     data,key,body = checked(job_id,request,review)
@@ -158,7 +187,7 @@ def generate(job_id:int, request:Request, review:Review):
         raise ResearchError("Could not reach OpenAI. Check your connection. Your draft is unchanged.") from None
     except (ValueError,KeyError,TypeError,AttributeError):
         raise ResearchError("The response could not be read as a letter. Your draft is unchanged.") from None
-    return {"body":data["greeting"]+"\n\n"+text+"\n\nKind regards,\n"}
+    return {"body":compose(data,text),"has_name":bool(data["applicant"])}
 
 
 @router.post("")

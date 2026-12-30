@@ -15,7 +15,7 @@ function open(blocked=""){
     if(init?.body){
       const payload=JSON.parse(String(init.body));
       writes.push(payload);
-      return Response.json(url.endsWith("/generate")?{body:"My draft"}:{...payload,id:3,created_at:"2026-01-01"});
+      return Response.json(url.endsWith("/generate")?{body:"My draft",has_name:true}:{...payload,id:3,created_at:"2026-01-01"});
     }
     return Response.json(url.endsWith("/letter")?data:{title:"Support",company:"Agency",id:1});
   }));
@@ -28,6 +28,7 @@ it("keeps generation separate from version saving and exports only saved text",a
   expect(writes).toHaveLength(0);
   fireEvent.click(screen.getByText("Generate draft with AI"));
   const editor=await screen.findByDisplayValue("My draft");
+  expect(screen.getByText(/Check the details and your name/)).toBeVisible();
   expect(screen.queryByText("Download DOCX")).toBeNull();
   fireEvent.change(editor,{target:{value:"Reviewed letter"}});
   fireEvent.click(screen.getByText("Save version"));
