@@ -280,6 +280,7 @@ class FollowUpEvent(StrictModel):
 
 
 class JobDetail(JobListItem):
+    advertiser: dict | None = None
     tailored_versions: list[dict] = []
     work_mode: str | None
     source_url: str | None

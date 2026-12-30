@@ -42,7 +42,7 @@ class CompanyStorage(unittest.TestCase):
             self.assertTrue(db.execute("SELECT 1 FROM jobs WHERE id=912").fetchone())
         self.assertTrue(schema_status(self.path)["schema_ok"])
         with closing(self.repo.connect()) as db:
-            self.assertEqual(db.execute("SELECT max(version) FROM v2_schema_migrations").fetchone()[0],16)
+            self.assertEqual(db.execute("SELECT max(version) FROM v2_schema_migrations").fetchone()[0],17)
 
     def test_backup_failure_leaves_database_unchanged(self):
         before = self.path.read_bytes()
@@ -76,6 +76,57 @@ class CompanyStorage(unittest.TestCase):
 
 
 class ResearchAPI(unittest.TestCase):
+    def test_listing_signals(self):
+        from app.advertiser import detect
+        self.assertEqual(detect("Orbit Recruitment","Join our internal team")[0],"direct")
+        self.assertEqual(detect("Orbit","We support our clients.","IT Recruiter")[0],"direct")
+        self.assertEqual(detect("Orbit","Our client is a national bank")[0],"unknown")
+        self.assertEqual(detect("Orbit","", "Recruitment Consultant")[0],"unknown")
+        self.assertEqual(detect("Orbit","", evidence="Offers recruitment services")[0],"unknown")
+        self.assertEqual(detect("Orbit","Our client, West Health, needs support.")[:2],("agency","West Health"))
+
+    def test_review_and_manual_override(self):
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("UPDATE v2_research_jobs SET confirmed=0")
+            db.execute("UPDATE jobs SET raw_description='Recruiting on behalf of West Health.' WHERE id=1")
+        result = self.client.get(self.base).json()
+        self.assertTrue(result["advertiser"]["review"])
+        self.assertIsNone(result["suggestion"])
+        self.assertEqual(self.search().status_code,409)
+        path = self.base+"/identify"
+        self.assertEqual(self.client.post(path,json=dict(kind="agency",name=result["listed"])).status_code,409)
+        result = self.client.post(path,json=dict(kind="agency",name="South Health")).json()
+        self.assertEqual(result["brief"]["audience"]["employer"],"South Health")
+        self.assertEqual(result["brief"]["audience"]["recipient"],result["listed"])
+        self.assertEqual(self.client.get("/api/jobs/1").json()["advertiser"],result["advertiser"])
+        self.client.post(path,json=dict(kind="direct",name="Orbit"))
+        result = self.client.get(self.base).json()
+        self.assertEqual(result["advertiser"]["kind"],"direct")
+        self.assertTrue(result["advertiser"]["confirmed"])
+        result = self.client.post(path,json=dict(kind="unknown")).json()
+        self.assertIsNone(result["brief"]["audience"]["employer"])
+        self.assertIn("without guessing",result["brief"]["voice"])
+
+    def test_version_16_upgrade_preserves_choice_and_blocks_conflicting_facts(self):
+        fact = self.client.post(self.base+"/facts",json=dict(FACT,**self.link)).json()["facts"][0]
+        self.client.patch(self.base+"/facts/"+str(fact["id"]),json=dict(self.link,selected=True))
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("UPDATE jobs SET raw_description='Our client is looking for a technician.' WHERE id=1")
+            db.execute("ALTER TABLE v2_research_jobs DROP COLUMN confirmed")
+            db.execute("UPDATE v2_schema_migrations SET version=16 WHERE version=17")
+        # Isolate the fixture setup backup from the simulated next startup.
+        (self.path.parent/"backups").rename(self.path.parent/"fixture-backups")
+        ensure_v2_schema(self.path)
+        backup, = (self.path.parent/"backups").glob("premigration_research_*.db")
+        with closing(sqlite3.connect(backup)) as db:
+            self.assertEqual(db.execute("SELECT max(version) FROM v2_schema_migrations").fetchone()[0],16)
+        state = self.client.get(self.base).json()
+        self.assertTrue(state["facts"][0]["selected"])
+        self.assertFalse(state["brief"]["sources"])
+        self.assertTrue(state["advertiser"]["review"])
+        state = self.client.post(self.base+"/identify",json=dict(kind="direct",name="Example",site=SITE)).json()
+        self.assertEqual(len(state["brief"]["sources"]),1)
+
     def test_contact_suggests_only_matching_domain_without_search(self):
         with closing(sqlite3.connect(self.path)) as db,db:
             db.execute("DELETE FROM v2_research_jobs")

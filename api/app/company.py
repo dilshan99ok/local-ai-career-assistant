@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import re
 import sqlite3
 from urllib.parse import urlsplit
+from .advertiser import key
 
 
 class ResearchError(ValueError):
@@ -97,6 +98,8 @@ class Companies:
             job = db.execute("SELECT company FROM jobs WHERE id=?", (job_id,)).fetchone()
             if not job:
                 raise ResearchError("Job no longer available.")
+            if kind == "agency" and key(name) in {key(job[0]), "", "unknown", "undisclosed", "confidential"}:
+                raise ResearchError("Enter a distinct client name or choose Client undisclosed.")
             previous = db.execute("""SELECT j.employer_id,j.listed_company,e.name,e.site
                 FROM v2_research_jobs j LEFT JOIN v2_employers e ON e.id=j.employer_id
                 WHERE j.job_id=?""", (job_id,)).fetchone()
@@ -115,7 +118,8 @@ class Companies:
             elif previous and tuple(previous)[:2] != (employer,job[0]):
                 db.execute("DELETE FROM v2_letter_notes WHERE job_id=?", (job_id,))
                 db.execute("DELETE FROM v2_fact_choices WHERE job_id=?", (job_id,))
-            db.execute("INSERT OR REPLACE INTO v2_research_jobs VALUES(?,?,?,?)", (job_id,employer,job[0],kind))
+            db.execute("""INSERT OR REPLACE INTO v2_research_jobs
+                (job_id,employer_id,listed_company,kind,confirmed) VALUES(?,?,?,?,1)""", (job_id,employer,job[0],kind))
 
     @staticmethod
     def check(db, job_id, employer):

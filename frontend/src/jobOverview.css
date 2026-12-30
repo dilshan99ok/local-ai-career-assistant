@@ -37,6 +37,11 @@ html:has(.job-workspace) {scrollbar-gutter:stable}
   & .role-identity h1 { margin:0 0 10px; font-size:clamp(23px,2vw,32px); letter-spacing:-.035em; line-height:1.2; }
   & .role-meta { display:flex; gap:9px 19px; flex-wrap:wrap; align-items:center; color:var(--muted); }
   & .role-meta strong { color:var(--ink); }
+  & .advertiser-chip { display:inline-flex; align-items:center; gap:7px; max-width:100%; overflow-wrap:anywhere;
+    font:inherit; font-size:13px; font-weight:600; color:#4338ca; background:#eeedff; border:1px solid #dcdafa;
+    border-radius:9px; padding:6px 10px; cursor:pointer; text-align:left; }
+  & .advertiser-chip:hover { background:#dfddff; }
+  & .advertiser-chip svg { width:14px; height:14px; flex-shrink:0; }
   & .role-meta span { display:inline-flex; align-items:center; gap:6px; }
   & .role-banner nav { padding:0 28px; display:flex; gap:22px; border-top:1px solid #e6e9f5; background:#ffffffbd; }
   & .role-banner nav a { display:flex; gap:8px; align-items:center; text-decoration:none; font-weight:600; color:var(--muted); padding:14px 4px; }

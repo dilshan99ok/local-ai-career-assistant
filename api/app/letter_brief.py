@@ -29,10 +29,22 @@ def letter_brief(description, state, snapshot, confirmations):
     def rank(term):
         return (["Required","Core","Preferred"].index(levels[term]), not evidence[term], term)
 
+    advertiser = state.get("advertiser") or {"kind":"direct"}
+    kind = advertiser["kind"]
+    employer = (state.get("company") or {}).get("name")
+    if kind == "unknown" or advertiser.get("review"):
+        employer = None
+    guidance = {
+        "direct": "Address the hiring team and explain how you could contribute to its work.",
+        "agency": "Address the recruiter. Focus on the client’s needs and use only the client’s research.",
+        "unknown": "Address the recruiter. Focus on the role and your contribution without guessing the client or describing the agency.",
+    }[kind]
+    audience = dict(kind=kind, recipient=state.get("listed") if kind != "direct" else employer,
+                    employer=employer, guidance=guidance)
     sources = []
     linked = set()
     for fact in state["facts"]:
-        if not fact["selected"]:
+        if not fact["selected"] or kind == "unknown" or advertiser.get("review"):
             continue
         matches = _mentions(fact["passage"], terms)
         linked.update(matches)
@@ -41,6 +53,7 @@ def letter_brief(description, state, snapshot, confirmations):
                             retrieved=fact["retrieved"], previous=not fact["active"],
                             topics=sorted(matches, key=rank)))
     focus = sorted(terms, key=lambda term: (term not in linked, rank(term)))[:4]
-    return dict(voice=VOICE, notes=state["notes"], sources=sources,
+    notes = dict(interest="", contribution="") if advertiser.get("review") else state["notes"]
+    return dict(voice=VOICE + " " + guidance, audience=audience, notes=notes, sources=sources,
                 topics=[dict(term=t, priority=levels[t], references=evidence[t]) for t in focus],
                 profile_id=snapshot.recommended_cv.id if ready else None)

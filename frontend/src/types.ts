@@ -86,7 +86,11 @@ export type StudioSnapshot = {
 
 export type ApiError = { code: string; message: string };
 
+export type Advertiser = {
+  kind:"direct"|"agency"|"unknown"; client:string|null; reason:string; confirmed:boolean; review:boolean;
+};
 export type JobListItem = {
+  advertiser?:Advertiser;
   id: number;
   title: string;
   company: string;

@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { createContext, FormEvent, useEffect, useRef, useState } from "react";
 import { applyDetectedDetails, detectJobDetails, loadJobDetailsOptions } from "./api";
 import { JobDetailsForm } from "./JobDetailsForm";
 import { RecruiterCard } from "./RecruiterCard";
@@ -81,9 +81,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 type JobTab = "" | "research" | "tailor";
+export const AdvertiserContext = createContext<{
+  edit:number; update:(value:JobListItem["advertiser"])=>void;
+}>({edit:0,update:()=>{}});
 
 export function JobWorkspace({jobId,tab,children}:{jobId:number;tab:JobTab;children:React.ReactNode}) {
   const [job,setJob] = useState<JobListItem>();
+  const [edit,setEdit] = useState(0);
+  const [advertiser,update] = useState<JobListItem["advertiser"]>();
+  useEffect(()=>{if(tab!=="research") setEdit(0);},[tab]);
+  useEffect(()=>{if(advertiser) setJob(prev=>prev && {...prev,advertiser});},[advertiser,job?.id]);
+  function editAdvertiser(){
+    if(tab!=="research") navigate("/jobs/"+jobId+"/research");
+    if(window.location.pathname==="/jobs/"+jobId+"/research") setEdit(n=>n+1);
+  }
   useEffect(() => {
     if (!tab || job) return;
     let active = true;
@@ -91,13 +102,16 @@ export function JobWorkspace({jobId,tab,children}:{jobId:number;tab:JobTab;child
     return () => { active = false; };
   }, [jobId,job,tab]);
   return <div className="job-workspace">
-    <div className="job-detail job-banner-wrap"><JobHeader jobId={jobId} job={job} tab={tab}/></div>
-    {tab ? children : <JobDetailPage jobId={jobId} onJob={setJob}/>}
+    <div className="job-detail job-banner-wrap"><JobHeader jobId={jobId} job={job} tab={tab} editAdvertiser={editAdvertiser}/></div>
+    <AdvertiserContext.Provider value={{edit,update}}>
+      {tab ? children : <JobDetailPage jobId={jobId} onJob={setJob}/>}
+    </AdvertiserContext.Provider>
   </div>;
 }
 
-export function JobHeader({ jobId, tab, job }: { jobId: number; tab: JobTab; job?: JobListItem }) {
+export function JobHeader({ jobId, tab, job, editAdvertiser }: { jobId: number; tab: JobTab; job?: JobListItem; editAdvertiser?:()=>void }) {
   const base = `/jobs/${jobId}`;
+  const ad=job?.advertiser;
   return <header className="job-header role-banner">
     <a className="return-jobs" href="/jobs"><Icon name="Back"/>Back to jobs</a>
     {job ? <div className="role-identity">
@@ -105,6 +119,11 @@ export function JobHeader({ jobId, tab, job }: { jobId: number; tab: JobTab; job
       <div><h1>{job.title}</h1>
         <div className="role-meta">
           <strong>{job.company}</strong>
+          {ad && <button className="advertiser-chip" title={"Edit advertiser · "+ad.reason} onClick={editAdvertiser}>
+            {ad.confirmed?"":ad.review?"Review · ":"Likely "}
+            {ad.kind==="direct"?"Direct employer":ad.kind==="agency"?"Recruiter for "+ad.client:"Recruiter · Client undisclosed"}
+            <Icon name="Edit"/>
+          </button>}
           {job.location && <span><Icon name="Pin"/>{formatJobLocation(job).label}</span>}
           {job.work_mode && job.work_mode !== "Unknown" && <span><Icon name="Jobs"/>{job.work_mode}</span>}
           {job.state_conflict && <span className="state-conflict-chip">Check state</span>}

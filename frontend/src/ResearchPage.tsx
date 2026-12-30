@@ -1,20 +1,22 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { formatApiError, jsonRequest, loadResearch } from "./api";
-import type { ResearchWorkspace } from "./types";
+import type { Advertiser, ResearchWorkspace } from "./types";
 import { CompanyMark, Icon } from "./DashboardArt";
-import { useUnsavedChanges } from "./Dashboard";
+import { AdvertiserContext, useUnsavedChanges } from "./Dashboard";
 import "./research.css";
 
 type Company = { id:number|null; kind:string; name:string; site:string; stale:boolean; refreshed:string|null };
 type Fact = { id:number; category:string; summary:string; passage:string; origin:string; selected:number;
   published:string|null; retrieved:string; url:string };
 type Brief = {
+  audience?:{guidance:string;employer:string|null;recipient:string|null};
   notes:{interest:string; contribution:string};
   topics:{term:string;priority:string;references:string[]}[];
   sources:{id:number;summary:string;previous:boolean;topics:string[]}[];
 };
 type Website = {site:string; reason:string};
 type Workspace = { listed:string; company:Company|null; facts:Fact[]; reserve:number|null; brief:Brief;
+  advertiser?:Advertiser;
   suggestion:Website|null; lookup_hold:number|null };
 type Action = (route:string, body:object, message:string)=>Promise<boolean>;
 
@@ -30,12 +32,13 @@ function Source({url}:{url:string}) {
 
 function EmployerForm({base,state,legacy,run,cancel}:{base:string;state:Workspace;legacy?:ResearchWorkspace;run:Action;cancel:()=>void}) {
   const company=state.company;
-  const [kind,setKind]=useState(company?.kind || "direct");
-  const [name,setName]=useState(company?.name || state.listed);
+  const ad=state.advertiser;
+  const [kind,setKind]=useState(ad?.kind || company?.kind || "direct");
+  const [name,setName]=useState(kind==="agency"?ad?.client || (company?.kind==="agency"?company.name:""):company?.name || state.listed);
   const [choice,setChoice]=useState<Website>();
   const [finding,setFinding]=useState(false);
   const [error,setError]=useState("");
-  const initial = company?.site ? {site:company.site,reason:""} : state.suggestion ??
+  const initial = company?.site && company.kind===kind ? {site:company.site,reason:""} : kind!=="direct"?{site:"",reason:""}:state.suggestion ??
     {site:!company && legacy?.official_url || "",reason:!company && legacy?.official_url?"Previously saved for this job":""};
   const {site,reason}=choice ?? initial;
   useUnsavedChanges(!!choice || finding);
@@ -53,9 +56,11 @@ function EmployerForm({base,state,legacy,run,cancel}:{base:string;state:Workspac
     if(!finding) void run("/identify",{kind,name:kind==="unknown"?"":name,site:kind==="unknown"?"":site},"Employer saved.");
   }}>
     <h3>Who is hiring?</h3>
+    {ad && <small>{ad.reason}</small>}
     <label>Listing type<select className="form-control" disabled={finding} value={kind} onChange={e=>{
       const value=e.target.value; setKind(value); setError("");
-      setChoice(value==="direct" && !company?undefined:{site:"",reason:""}); setName(value==="direct"?state.listed:"");
+      setChoice(value===company?.kind || (value==="direct" && !company)?undefined:{site:"",reason:""});
+      setName(value===company?.kind?company.name || "":value==="direct"?state.listed:ad?.client || "");
     }}>
       <option value="direct">Direct employer</option><option value="agency">Agency with a known client</option>
       <option value="unknown">Client undisclosed</option>
@@ -158,6 +163,8 @@ function PersonalNotes({brief,run}:{brief:Brief;run:Action}) {
 }
 
 export function ResearchPage({jobId}:{jobId:number}) {
+  const {edit,update}=useContext(AdvertiserContext);
+  const stack=useRef<HTMLDivElement>(null);
   const base="/api/jobs/"+jobId+"/company";
   const [data,setData]=useState<Workspace>();
   const [legacy,setLegacy]=useState<ResearchWorkspace>();
@@ -168,6 +175,9 @@ export function ResearchPage({jobId}:{jobId:number}) {
   const [adding,setAdding]=useState(false);
   const [all,setAll]=useState(false);
   useUnsavedChanges(adding || editing);
+  useEffect(()=>{if(data?.advertiser)update(data.advertiser);},[data,update]);
+  useEffect(()=>{if(edit)setEditing(true);},[edit]);
+  useEffect(()=>{if(edit && editing && data)stack.current?.querySelector("select")?.focus();},[edit,editing,!!data]);
   useEffect(()=>{
     let active=true;
     jsonRequest<Workspace>(base).then(s=>{if(active)setData(s);}).catch(e=>{if(active)setError(formatApiError(e));});
@@ -197,7 +207,12 @@ export function ResearchPage({jobId}:{jobId:number}) {
     <div className="page-heading"><div><h2>Company research</h2><p className="muted">Find a specific reason to apply and connect it to what you can offer.</p></div></div>
     {error?<div className="inline-error" role="alert">{error}</div>:notice && <p role="status">{notice}</p>}
     <fieldset disabled={!!busy} className="research-grid">
-      <div className="research-stack">
+      <div className="research-stack" ref={stack}>
+        {data.advertiser?.review && <div role="status" className="detail-card research-stale">
+          <strong>Check the advertiser</strong>
+          <p>{data.advertiser.reason} Saved findings and notes are excluded from the letter until you confirm the employer.</p>
+          {!editing && <button className="button" onClick={()=>setEditing(true)}>Review advertiser</button>}
+        </div>}
         {(!company || editing) ? <EmployerForm base={base} state={data} legacy={legacy} run={run} cancel={()=>setEditing(false)}/> :
           <section className="detail-card employer-panel">
             <div className="research-actions">
@@ -205,7 +220,7 @@ export function ResearchPage({jobId}:{jobId:number}) {
               <div><h3>{company.name || "Client undisclosed"}</h3>{company.site && <Source url={company.site}/>}</div>
               <button className="button" disabled={adding} onClick={()=>setEditing(true)}>{company.id && !company.site?"Add website or change employer":"Change employer"}</button>
             </div>
-            {company.id && <>
+            {company.id && !data.advertiser?.review && <>
               {refresh && <p className={company.stale?"research-stale":"muted"}>{company.stale?"Over 30 days old · ":""}Last search {date(company.refreshed!)}</p>}
               <div className="research-actions">
                 {reserve!=null ? <button className="button button--primary" onClick={()=>void run("/search",{refresh},"Research updated.")}>
@@ -220,8 +235,9 @@ export function ResearchPage({jobId}:{jobId:number}) {
         {adding && !editing && <ManualForm run={run} close={()=>setAdding(false)}/>}
         {company?.id && <section className="detail-card"><h3>Findings · {facts.length}</h3>
           {!facts.length && <p className="muted">No findings yet. {reserve!=null?"Add a source or run a search.":"Add a source to get started."}</p>}
-          {facts.slice(0,all?facts.length:3).map(f=><Finding key={f.id} fact={f} run={run}/>)}
-          {facts.length>3 && <button className="button" onClick={()=>setAll(!all)}>{all?"Show fewer":"Show all findings"}</button>}
+          {data.advertiser?.review ? facts.map(f=><p key={f.id}>{f.summary}</p>) :
+            facts.slice(0,all?facts.length:3).map(f=><Finding key={f.id} fact={f} run={run}/>)}
+          {!data.advertiser?.review && facts.length>3 && <button className="button" onClick={()=>setAll(!all)}>{all?"Show fewer":"Show all findings"}</button>}
         </section>}
         {legacy && (legacy.official_url || legacy.findings?.length>0) && <details className="detail-card">
           <summary>Previously saved research</summary>
@@ -231,17 +247,22 @@ export function ResearchPage({jobId}:{jobId:number}) {
       </div>
       <aside className="detail-card letter-brief"><p className="eyebrow">For this application</p>
         <h3>Cover letter notes · {selected.length}</h3>
+        {brief.audience && <div className="research-topics">
+          <strong>{data.advertiser?.kind==="direct"?brief.audience.employer || data.listed:
+            "Via "+data.listed+(brief.audience.employer?" · Client · "+brief.audience.employer:"")}</strong>
+          <p>{brief.audience.guidance}</p>
+        </div>}
         {selected.length ? <ul>{selected.map(f=><li key={f.id}>{f.summary}
           {f.topics.length>0 && <small>Also in the job ad · {f.topics.join(", ")}</small>}
           {f.previous && <small className="research-stale">Missing from the latest search. Recheck the source.</small>}</li>)}</ul> :
-          <p>Choose one or two findings that genuinely interest you. Research is optional.</p>}
+          data.advertiser?.kind!=="unknown" && !data.advertiser?.review && <p>Choose one or two findings that genuinely interest you. Research is optional.</p>}
         {brief.topics.length>0 && <details className="research-topics">
           <summary>Topics from the job ad</summary>
           <ul>{brief.topics.map(t=><li key={t.term}><strong>{t.term}</strong> · {t.priority}
             <small>{t.references.join(" · ") || "No CV reference found"}</small></li>)}</ul>
           <small>Check the original example in your recommended CV before using it. A mention alone doesn’t establish experience.</small>
         </details>}
-        {company && <PersonalNotes key={company.id ?? "unknown"} brief={brief} run={run}/>}
+        {company && !data.advertiser?.review && <PersonalNotes key={company.id ?? "unknown"} brief={brief} run={run}/>}
         <small>Notes stay with this job. No letter is generated here.</small>
       </aside>
     </fieldset>

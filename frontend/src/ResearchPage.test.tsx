@@ -27,6 +27,30 @@ function open(initial:object=saved,next:object=saved,fail=false){
 }
 
 const unlinked={...saved,company:null,facts:[],lookup_hold:0.03};
+it("suggests a client without borrowing the advertiser website and updates the header after correction",async()=>{
+  const advertiser={kind:"agency",client:"West Health",reason:"Named in ad",confirmed:false};
+  const writes=open({...unlinked,advertiser,suggestion:{site:company.site,reason:"Contact email"}},
+    {...saved,advertiser:{kind:"unknown",confirmed:true},company:{id:null,kind:"unknown"},facts:[],
+      brief:{...brief,audience:{guidance:"Focus on the role."}}});
+  expect(await screen.findByLabelText("Client name")).toHaveValue("West Health");
+  expect(screen.getByLabelText("Official website")).toHaveValue("");
+  expect(writes).toHaveLength(0);
+  fireEvent.change(screen.getByLabelText("Listing type"),{target:{value:"unknown"}});
+  fireEvent.click(screen.getByText("Skip research"));
+  expect(await screen.findByText("Focus on the role.")).toBeVisible();
+  fireEvent.click(await screen.findByRole("button",{name:/Recruiter · Client undisclosed/}));
+  expect(await screen.findByLabelText("Listing type")).toHaveValue("unknown");
+  expect(writes).toEqual([{kind:"unknown",name:"",site:""}]);
+});
+
+it("holds back conflicting research until the listing is reviewed",async()=>{
+  open({...saved,advertiser:{kind:"unknown",review:true,reason:"Agency services"}});
+  fireEvent.click(await screen.findByText("Review advertiser"));
+  expect(screen.getByLabelText("Listing type")).toHaveValue("unknown");
+  expect(screen.queryByText("Include in cover letter")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Listing type"),{target:{value:"direct"}});
+  expect(screen.getByLabelText("Official website")).toHaveValue(company.site);
+});
 it("shows the contact domain with a recruiter warning even with paid lookup off",async()=>{
   const writes=open({...unlinked,lookup_hold:null,suggestion:{site:company.site,reason:"Contact email"}});
   expect(await screen.findByLabelText("Official website")).toHaveValue(company.site);

@@ -6,12 +6,12 @@ from pathlib import Path
 from .categories import BUILTIN_CATEGORIES, rebuild_category_check, seed_categories, _backup_database
 
 
-MIGRATION_VERSION = 16
+MIGRATION_VERSION = 17
 
 EXPECTED_COLUMNS = {
     "v2_letter_notes": ("job_id", "interest", "contribution"),
     "v2_employers": ("id", "name", "identity", "site", "refreshed"),
-    "v2_research_jobs": ("job_id", "employer_id", "listed_company", "kind"),
+    "v2_research_jobs": ("job_id", "employer_id", "listed_company", "kind", "confirmed"),
     "v2_facts": ("id", "employer_id", "category", "summary", "url", "passage", "published", "retrieved", "origin", "active"),
     "v2_fact_choices": ("job_id", "fact_id", "selected"),
     "v2_job_documents": ("id", "job_id", "digest", "document", "created_at"),
@@ -239,6 +239,9 @@ def ensure_v2_schema(database_path: Path) -> None:
             job_id INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
             employer_id INTEGER REFERENCES v2_employers(id), listed_company TEXT NOT NULL,
             kind TEXT NOT NULL CHECK(kind IN ('direct','agency','unknown')))""")
+        if "confirmed" not in {r[1] for r in connection.execute("PRAGMA table_info(v2_research_jobs)")}:
+            connection.execute("ALTER TABLE v2_research_jobs ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0")
+            connection.execute("UPDATE v2_research_jobs SET confirmed=1 WHERE kind!='direct'")
         connection.execute("""CREATE TABLE IF NOT EXISTS v2_facts (
             id INTEGER PRIMARY KEY, employer_id INTEGER NOT NULL REFERENCES v2_employers(id),
             category TEXT NOT NULL, summary TEXT NOT NULL, url TEXT NOT NULL, passage TEXT NOT NULL,

@@ -74,18 +74,19 @@ def workspace(job_id: int, request: Request):
         # A missing or malformed saved CV review must not block independent research.
         snapshot = None
     answers = store.confirmations(snapshot.recommended_cv.id) if snapshot and snapshot.state == "ready" else {}
+    state["advertiser"] = job.advertiser
     state["brief"] = letter_brief(job.raw_description or "", state, snapshot, answers)
     del state["notes"]
     model = request.app.state.studio_settings.routes().get("research")
     company = state["company"]
-    state["suggestion"] = None if company and (company["site"] or company["kind"]!="direct" or
+    state["suggestion"] = None if job.advertiser["kind"] != "direct" or company and (company["site"] or company["kind"]!="direct" or
         company["name"].casefold()!=job.company.casefold()) else suggest(
         job.company, store.known_sites(job.company), job.source_url, job.raw_description, job.contact_email)
     # Bound the reservation for an edited client name of up to 120 Unicode characters.
     state["lookup_hold"] = (ai_usage.reservation(lookup_payload("🌏"*120,model))/ai_usage.UNITS
                             if model in ai_usage.RATES else None)
     state["reserve"] = None
-    if company and company["id"] and company["site"] and model in ai_usage.RATES:
+    if not job.advertiser["review"] and company and company["id"] and company["site"] and model in ai_usage.RATES:
         body = company_search.payload(company["name"],company["site"],model)
         state["reserve"] = ai_usage.reservation(body)/ai_usage.UNITS
     return state
@@ -129,7 +130,8 @@ def research(job_id: int, request: Request, body: Search):
     try:
         data = repo(request)
         company = data.read(job_id)["company"]
-        if not company or not company["site"] or company["id"] != body.employer:
+        if (not company or not company["site"] or company["id"] != body.employer
+                or request.app.state.job_intakes.get_job(job_id).advertiser["review"]):
             raise ResearchError("Confirm the employer before starting research.")
         if body.refresh or not company["refreshed"]:
             facts = company_search.search(company)
@@ -154,5 +156,7 @@ def update(job_id: int, fact_id: int, request: Request, body: Change):
     local(request)
     if sum((body.selected is not None,body.summary is not None,body.remove)) != 1:
         raise ResearchError("Choose one change at a time.")
+    if body.selected and request.app.state.job_intakes.get_job(job_id).advertiser["review"]:
+        raise ResearchError("Review the advertiser before including findings.")
     repo(request).change(job_id,body.employer,fact_id,body.selected,body.summary)
     return workspace(job_id,request)

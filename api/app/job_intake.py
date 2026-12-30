@@ -810,6 +810,9 @@ class JobIntakeRepository:
         values.update(dict(application) if application else {})
         with self._connect() as connection:
             tables = {item[0] for item in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "v2_research_jobs" in tables:
+                from .advertiser import advertiser
+                values["advertiser"] = advertiser(connection, values)
             if "v2_job_documents" in tables:
                 values["tailored_versions"] = [dict(row) for row in connection.execute(
                     "SELECT id, created_at FROM v2_job_documents WHERE job_id=? ORDER BY id DESC", (job_id,)

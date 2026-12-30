@@ -1,5 +1,13 @@
 # Current state
 
+### Advertiser identification
+
+The shared job header opens the listing type editor in Company research. Local suggestions use the ad, advertiser name, saved contact role and active research for a matching business name. Names and wording can be ambiguous. Confirm the listing type before relying on it. Migration 17 keeps explicit choices per job and flags conflicting older direct listings for review. Switching employer clears that job’s notes and selections.
+
+The Cover Letter Studio brief carries recipient, employer and writing guidance. It excludes disputed research and leaves undisclosed clients unnamed. Letter generation remains separate. No paid call is needed for classification.
+
+Verified 320 API and 246 frontend tests, production build, synthetic desktop and 390 px navigation, V2 backup integrity, migration 16 to 17 and healthy restart.
+
 ### Shared job navigation
 Overview, Company research and Tailor CV share one persistent job banner and a common content width. Ordinary tab clicks update the URL and switch the panel in place. Modified clicks retain native link behaviour. Application and recruiter edits now use the unsaved changes prompt too.
 
